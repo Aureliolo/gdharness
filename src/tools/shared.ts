@@ -23,6 +23,7 @@ interface ToolSpecBase {
   readonly parameters: Readonly<Record<string, Parameter>>;
   readonly requires: readonly string[];
   readonly defaultOperation?: string;
+  readonly openWorld?: true;
 }
 
 export type ToolSpec = ToolSpecBase &
@@ -42,6 +43,22 @@ export const RUNNING_PID: JsonSchema = {
 export const SCENE_PATH: JsonSchema = {
   type: 'string',
   description: 'Such as "scenes/main.tscn".',
+};
+export const PICTURE_CHECK: Readonly<Record<'baseline' | 'tolerance' | 'createMissing', JsonSchema>> = {
+  baseline: {
+    type: 'string',
+    description: 'Saved PNG to compare with, absolute path. Missing fails.',
+  },
+  tolerance: {
+    type: 'integer',
+    minimum: 0,
+    maximum: 255,
+    description: 'Difference per colour channel still a match. Default 0.',
+  },
+  createMissing: {
+    type: 'boolean',
+    description: 'Save a missing baseline, outside the project, instead of failing. Default false.',
+  },
 };
 export const WITHOUT_AN_EDITOR =
   'Goes through the editor when one serves the project, and otherwise through a headless engine. writtenBy (readBy for a read) says which.';

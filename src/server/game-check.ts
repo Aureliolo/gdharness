@@ -23,7 +23,7 @@ export function bootLimits(args: OperationParams): { readonly frames: number; re
 
 const MOST_PRINTED_LINES = 50;
 
-async function bootOnce(
+export async function bootOnce(
   server: GodotServer,
   godotPath: string,
   cmdArgs: string[],

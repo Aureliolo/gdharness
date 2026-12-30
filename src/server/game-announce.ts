@@ -179,6 +179,9 @@ function untilItAnnounces(servesAProject: boolean): string {
     : "Until it does, a runtime_* call naming no projectPath reaches whichever game is the only one announced, another project's included, so pass projectPath to be sure the answer is this game's.";
 }
 
+const WITHOUT_ADDON =
+  "The project has no gdharness addon, so this server added its runtime to the running game and changed no file of the project. It needs a scene file instanced once in the tree, and arrives after the main scene's first frames: a game that quits at once, or a _ready that calls add_command, does not meet it. Exported builds, games the editor plays, a game that restarts itself, gdharness playtest and test suites need the addon, which gdharness setup installs.";
+
 export async function runtimeUp(
   server: GodotServer,
   started: GodotProcess,
@@ -188,7 +191,7 @@ export async function runtimeUp(
   withArgs: boolean,
 ): Promise<Record<string, unknown>> {
   const budgetMs = budget.ms;
-  if (!existsSync(join(projectPath, RUNTIME_SCRIPT))) {
+  if (started.shippedRuntime === undefined && !existsSync(join(projectPath, RUNTIME_SCRIPT))) {
     return runtimeVerdict(null, {
       addon: false,
       budgetMs,
@@ -225,7 +228,8 @@ export async function runtimeUp(
       fresh.length === 0 ? 'nothing announced' : `pid ${fresh.map((one) => one.pid).join(', ')} announced`
     }, ${asked}, ended at ${waitEnded}`,
   );
-  return await verdictOnTheAnnouncement(server, started, fresh, { budget, withArgs });
+  const verdict = await verdictOnTheAnnouncement(server, started, fresh, { budget, withArgs });
+  return started.shippedRuntime === undefined ? verdict : { ...verdict, withoutAddon: WITHOUT_ADDON };
 }
 
 function giveUpOnTheAnnouncement(server: GodotServer, run: GodotProcess, probe: AnnounceProbe): boolean {

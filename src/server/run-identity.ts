@@ -85,7 +85,7 @@ export function isTheGameOf(
   run: GodotProcess | null,
   endpoint: RuntimeEndpoint,
 ): boolean {
-  if (run === null) {
+  if (run === null || isAnotherRunsGame(server, run, endpoint.pid)) {
     return false;
   }
   if (run.throughEditor) {
@@ -93,6 +93,10 @@ export function isTheGameOf(
   }
   const editor = server.godotBridge.getStatus().editorPid;
   return endpoint.editorPid === undefined || endpoint.editorPid !== editor;
+}
+
+function isAnotherRunsGame(server: GodotServer, run: GodotProcess, pid: number): boolean {
+  return server.runs.some((other) => other !== run && (other.pid === pid || other.announcedPid === pid));
 }
 
 export function servedBy(server: GodotServer): { servedBy?: string } {

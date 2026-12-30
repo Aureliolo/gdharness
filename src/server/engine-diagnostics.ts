@@ -33,6 +33,7 @@ export async function compileScripts(
   server: GodotServer,
   projectPath: string,
   paths: readonly string[],
+  unwritten: { content?: string } = {},
 ): Promise<
   | {
       ok: true;
@@ -50,7 +51,12 @@ export async function compileScripts(
       classesRebuiltFirst: [],
     };
   }
-  const ran = await headlessOperation(server, 'check_scripts', { paths: [...paths] }, projectPath);
+  const ran = await headlessOperation(
+    server,
+    'check_scripts',
+    { paths: [...paths], ...unwritten },
+    projectPath,
+  );
   if (!ran.ok) {
     return { ok: false, message: ran.message };
   }
@@ -74,8 +80,17 @@ async function engineWarnings(
   server: GodotServer,
   projectPath: string,
   paths: readonly string[],
+  unwritten: { content?: string },
 ): Promise<Map<string, { line: number; message: string }[]> | null> {
-  const ran = await headlessOperation(server, 'check_warnings', { paths: [...paths] }, projectPath);
+  if (paths.every((path) => path.endsWith('.gdshader'))) {
+    return new Map();
+  }
+  const ran = await headlessOperation(
+    server,
+    'check_warnings',
+    { paths: [...paths], ...unwritten },
+    projectPath,
+  );
   if (!ran.ok) {
     server.logDebug(`check_warnings did not answer: ${ran.message}`);
     return null;
@@ -96,12 +111,13 @@ export async function engineDiagnostics(
   projectPath: string,
   scripts: readonly string[],
   why: Unanswered,
+  unwritten: { content?: string } = {},
 ): Promise<{ answers: OperationParams[]; classesRebuiltFirst: string[] } | { refusal: ToolResponse }> {
   const resPaths = scripts.map((script) => {
     const contained = resolveWithinProject(projectPath, script);
     return contained.ok ? `res://${contained.relativePath}` : script;
   });
-  const checked = await compileScripts(server, projectPath, resPaths);
+  const checked = await compileScripts(server, projectPath, resPaths, unwritten);
   if (!checked.ok) {
     return {
       refusal: server.createErrorResponse(
@@ -117,7 +133,7 @@ export async function engineDiagnostics(
     ]),
   );
   const errorsOf = scripts.map((_, at) => readArray(failures.get(resPaths[at] ?? '') ?? {}, 'errors') ?? []);
-  const warned = await engineWarnings(server, projectPath, resPaths);
+  const warned = await engineWarnings(server, projectPath, resPaths, unwritten);
   const uncachedPer = uncachedFor(
     projectPath,
     errorsOf.map((errors) => errors.map((entry) => String(asParams(entry)['message']))),

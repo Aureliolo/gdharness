@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 
 import { fileURLToPath } from 'node:url';
+import { PROTECT_FLAG, READ_ONLY_FLAG } from './access.js';
 import { args, asksForHelp, checkFlags, projectArgument, UsageError } from './cli/arguments.js';
+import { check } from './cli/check.js';
+import { ci } from './cli/ci.js';
 import { doctorReport } from './cli/doctor.js';
 import { engine, said } from './cli/engine.js';
 import { printHarnesses, printHelp } from './cli/help.js';
+import { hook } from './cli/hook.js';
 import { runtime } from './cli/runtime.js';
 import { setup } from './cli/setup.js';
 import { uninstall } from './cli/uninstall.js';
@@ -13,17 +17,21 @@ import { editorOpenOptionsOf, holdTheEditors, openTheEditor } from './editor-ope
 import { sayWaitsTo } from './engine-slots.js';
 import { letWindowsReportCrashes } from './error-mode.js';
 import { EngineUsageError, Refusal } from './errors.js';
+import { runGutCommand } from './gut-command.js';
 import { runOperation } from './headless.js';
 import { defectReport } from './issues.js';
 import { lspOptionsOf, runLspBridge } from './lsp-bridge.js';
+import { runMergeDriver } from './merge-driver.js';
 import { nearest } from './nearest.js';
+import { playTestOptionsOf, runPlayTests } from './playtest-run.js';
 import { ownLine } from './server-version.js';
-import { shippedListedRunner } from './setup.js';
+import { shippedListedRunner, testRunnerOf } from './setup.js';
 import { runSpreadCommand, spreadOptionsOf } from './spread-run.js';
 import { testOptionsOf } from './suite-options.js';
 import { wholeTreeSaid } from './suite-passes.js';
 import { writeRefusedResult } from './suite-report.js';
 import { runTestCommand } from './suite-run.js';
+import { TOOLS_FLAG } from './tool-listing.js';
 import { getLocalVersion } from './version.js';
 import { prepareWholeExits } from './whole-exit.js';
 
@@ -34,10 +42,14 @@ const COMMANDS = [
   'upgrade',
   'uninstall',
   'harnesses',
+  'hook',
+  'check',
+  'ci',
   'doctor',
   'runtime',
   'classes',
   'test',
+  'playtest',
   'lsp',
   'editor',
   'version',
@@ -51,7 +63,8 @@ export async function test(): Promise<void> {
     return;
   }
   const options = testOptionsOf(rest, process.cwd());
-  if (options.wholeTree) {
+  const gut = rest.includes('--gut') || testRunnerOf(options.projectPath, undefined) === 'gut';
+  if (options.wholeTree && !gut) {
     for (const line of wholeTreeSaid(options)) {
       console.log(line);
     }
@@ -60,11 +73,19 @@ export async function test(): Promise<void> {
   const startedAt = Date.now();
   try {
     const godotPath = (await engine(options.projectPath, options.godotPath ?? undefined)).godotPath;
-    process.exitCode = await runTestCommand(options, godotPath);
+    process.exitCode = gut
+      ? await runGutCommand(options, rest, godotPath)
+      : await runTestCommand(options, godotPath);
   } catch (error) {
     writeRefusedResult(options, startedAt, error);
     throw error;
   }
+}
+
+async function playtest(): Promise<void> {
+  const options = playTestOptionsOf(args.slice(1), process.cwd());
+  const godotPath = (await engine(options.projectPath, options.godotPath ?? undefined)).godotPath;
+  process.exitCode = await runPlayTests(options, godotPath);
 }
 
 export async function spread(): Promise<void> {
@@ -115,12 +136,20 @@ export async function classes(): Promise<void> {
 }
 
 async function ranOwnOptionsCommand(): Promise<boolean> {
+  if (command === 'merge-driver') {
+    process.exitCode = runMergeDriver(args.slice(1));
+    return true;
+  }
   if (command !== undefined && asksForHelp()) {
     printHelp();
     return true;
   }
   if (command === 'test') {
     await test();
+    return true;
+  }
+  if (command === 'playtest') {
+    await playtest();
     return true;
   }
   if (command === 'spread') {
@@ -130,6 +159,10 @@ async function ranOwnOptionsCommand(): Promise<boolean> {
   if (command === 'lsp') {
     // Exited rather than returned: the piped standard input holds the process open.
     process.exit(await runLspBridge(lspOptionsOf(args.slice(1), process.cwd())));
+  }
+  if (command === 'hook') {
+    await hook();
+    return true;
   }
   if (command === 'editor') {
     await editorOpen();
@@ -167,21 +200,28 @@ async function main(): Promise<void> {
       console.error(`gdharness: ${line}`);
     });
   }
+  const serverFlags = [TOOLS_FLAG, READ_ONLY_FLAG, PROTECT_FLAG];
+  if (command === undefined || serverFlags.includes(command.split('=', 1)[0] ?? '')) {
+    const { runGodotServer } = await import('./server.js');
+    await runGodotServer();
+    return;
+  }
   if (await ranOwnOptionsCommand()) {
     return;
   }
   checkFlags();
   switch (command) {
-    case undefined: {
-      const { runGodotServer } = await import('./server.js');
-      await runGodotServer();
-      return;
-    }
     case 'setup':
       await setup();
       return;
     case 'doctor':
       doctorReport(projectArgument(1), { namesConfigs: true });
+      return;
+    case 'check':
+      await check();
+      return;
+    case 'ci':
+      await ci();
       return;
     case 'runtime':
       await runtime();

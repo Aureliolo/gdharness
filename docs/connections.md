@@ -25,10 +25,30 @@ The agent's side is MCP over stdio. The client's first message decides the revis
 `initialize`, as Cursor and Codex do, is served the 2025 revision it asks for. The tools, resources
 and prompts are the same in both.
 
+## What leaves the machine
+
+The connections above stay on this machine. These reach outside it.
+
+- The server asks the npm registry for a newer release, as it starts and every ten minutes while in
+  use. [Updating](install.md#updating) says how to stop it.
+- `editor_classes page` reads the official manual from `docs.godotengine.org` over https, when
+  asked. A redirect is refused. What it read is kept for a week in gdharness's cache folder, and
+  longer while the site cannot be reached.
+- `project_import search_assets` and `fetch_asset` ask Poly Haven and ambientCG and download from
+  the addresses they give, when asked. Every address and every redirect has to be https.
+- `project_export deploy` and `device_log` talk to an Android device through `adb`, over USB or
+  the network, whichever the device is connected by.
+- `script_diagnostics` on a `.cs` script runs `dotnet build`, which restores packages from the
+  feeds the project names.
+
 ### What the server offers beside the tools
 
 - The `godot://` resources, with their paths completed from the project.
-- Three prompts, written as the tool calls they make.
+- Guides under `godot://guide/`: the skill, the tool reference and common Godot pitfalls.
+- What the editor and the game answer now: `godot://editor/status`, `godot://editor/output` and
+  `godot://game/tree`.
+- Seven prompts, written as the tool calls they make: run and check, diagnose, run tests, start a
+  scene, triage an error, review a scene and check motion.
 - A few lines of instructions a client puts in front of its agent.
 
 Each tool tells a client whether it reads, adds or can destroy, worked out from its ops. A client
@@ -218,18 +238,24 @@ printed last. An editor somebody opened by hand has no log and is refused saying
 
 ## Which tools use which
 
-| Tools                                                                                                                | Route                                                                                                                                  | Needs running                                   |
-| -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `editor_rescan`, `editor_capture`, `editor_launch restart`, `close`                                                  | Editor bridge                                                                                                                          | The editor, addon enabled                       |
-| `scene_tree`, `scene_animation read` and `read_states`, `resource_edit read`                                         | Editor bridge when an editor serves the project, otherwise headless operations                                                         | Nothing                                         |
-| `scene_create`, `scene_node`, `scene_signal`, `scene_animation` but its reads, `resource_edit` but `read` and `move` | Editor bridge when an editor serves the project, otherwise the editor addon's own tool in headless operations                          | Nothing                                         |
-| `script_diagnostics`                                                                                                 | Language server when this project's editor is open, otherwise headless operations, which report errors without columns and no warnings | Nothing                                         |
-| `script_info` except `structure`, `script_edit rename` of a member                                                   | Language server                                                                                                                        | The editor                                      |
-| `debug_*`, and the console `editor_output` returns                                                                   | Debug adapter for a game the editor plays, the keeper for one the server started                                                       | A game started with `editor_run`                |
-| `runtime_*`                                                                                                          | Runtime                                                                                                                                | A game with the runtime autoload                |
-| `project_*`, `editor_classes`, `script_info structure`, `script_edit` otherwise, `resource_edit move`                | Headless operations                                                                                                                    | Nothing                                         |
-| `editor_run`                                                                                                         | A game the server starts, or the editor bridge when a connected editor plays it (`silent: false`, or a `--headless` project)           | Nothing, though the editor changes what it does |
-| `editor_status`                                                                                                      | All of them, to report what answers                                                                                                    | Nothing                                         |
+| Tools                                                                                                                                                                     | Route                                                                                                                                  | Needs running                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `editor_rescan`, `editor_capture`, `editor_launch` but `open` and `rebind`, `project_settings` with `scope: "editor"`                                                     | Editor bridge                                                                                                                          | The editor, addon enabled                       |
+| `scene_tree`, `scene_animation read` and `read_states`, `resource_edit read`                                                                                              | Editor bridge when an editor serves the project, otherwise headless operations                                                         | Nothing                                         |
+| `scene_create`, `scene_node`, `scene_signal`, `scene_animation` but its reads, `resource_edit`'s other resource ops                                                       | Editor bridge when an editor serves the project, otherwise the editor addon's own tool in headless operations                          | Nothing                                         |
+| `script_diagnostics`                                                                                                                                                      | Language server when this project's editor is open, otherwise headless operations, which report errors without columns and no warnings | Nothing                                         |
+| `script_info` except `structure`, `script_edit rename` of a member                                                                                                        | Language server                                                                                                                        | The editor                                      |
+| `debug_*`, and the console `editor_output` returns                                                                                                                        | Debug adapter for a game the editor plays, the keeper for one the server started                                                       | A game started with `editor_run`                |
+| `runtime_*`                                                                                                                                                               | Runtime                                                                                                                                | A game with the runtime autoload                |
+| `project_*`, `editor_classes`, `script_info structure`, `script_edit` otherwise, `resource_edit move`, `copy`, `delete`, `replace`, `write_text`, `history` and `restore` | Headless operations                                                                                                                    | Nothing                                         |
+| `editor_run`                                                                                                                                                              | A game the server starts, or the editor bridge when a connected editor plays it (`silent: false`, or a `--headless` project)           | Nothing, though the editor changes what it does |
+| `editor_classes page`                                                                                                                                                     | `docs.godotengine.org` or the kept copy, and no engine                                                                                 | A network the first time                        |
+| `editor_status`                                                                                                                                                           | All of them, to report what answers                                                                                                    | Nothing                                         |
+
+A `.cs` script takes none of those script routes. The server reads and changes it itself,
+`script_diagnostics` builds the project with `dotnet build`, and the other `script_info` ops and
+`script_edit rename` ask Microsoft's C# language server over stdio. The server starts that one on
+the first such call and stops it as it exits.
 
 ## Finding a running game
 

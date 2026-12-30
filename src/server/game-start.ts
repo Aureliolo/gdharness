@@ -4,6 +4,7 @@ import type { ToolResponse } from '../answer-json.js';
 import { limitSlotWaits } from '../call-signal.js';
 import { runtimeAddonOfAnotherRelease } from '../editor-open.js';
 import { resolveHeadless } from '../launch.js';
+import { linkAsked, namesTheRelay, RELAY_PORT } from '../netplay/run-network.js';
 import { exportedBuild, resolveWithinProject } from '../paths.js';
 import { ProjectScripts } from '../project-scripts.js';
 import { currentRunner, runLine } from '../runner.js';
@@ -16,7 +17,12 @@ import { type OperationParams, readBoolean, readNonEmptyString, readStringArray 
 import { bootLimits, checkBoot } from './game-check.js';
 import { startAfterTheCheck } from './game-launch.js';
 import { mainSceneOf, type RunBase, type RunEngine, type RunExported, type RunOptions } from './game-run.js';
-import { afterTheImport, importWhatChanged, refreshStaleClasses } from './import-scan.js';
+import {
+  afterTheImport,
+  importWhatAddsNoFile,
+  importWhatChanged,
+  refreshStaleClasses,
+} from './import-scan.js';
 import {
   checkedProject,
   chosenEngine,
@@ -25,6 +31,7 @@ import {
   runEnvironment,
 } from './project-checks.js';
 import { PATH_SOLUTIONS } from './refusals.js';
+import { damageSave, saveRefusal } from './save-damage.js';
 import { untilTheEditorsScanIsWritten } from './scan-wait.js';
 import { gdUnit4From } from './test-checks.js';
 import { testPathsIn } from './test-paths.js';
@@ -88,12 +95,16 @@ export async function handleRunProject(
   args: OperationParams,
   op: string,
 ): Promise<ToolResponse> {
-  if (op === 'check') {
+  if (op !== 'start') {
     limitSlotWaits(bootLimits(args).timeoutMs);
   }
   const project = checkedProject(server, args);
   if (!project.ok) {
     return project.response;
+  }
+  const refusedSave = op === 'save_damage' ? saveRefusal(args) : null;
+  if (refusedSave !== null) {
+    return server.createErrorResponse(refusedSave);
   }
   const suites = suitesToPlay(server, args, project.value.path);
   if (!suites.ok) {
@@ -136,6 +147,11 @@ async function runBuildChecks(server: GodotServer, base: RunBase): Promise<ToolR
 
 async function runEngineArguments(server: GodotServer, run: RunExported): Promise<ToolResponse> {
   const { args, op, project, suites } = run;
+  if (run.exported !== null && readBoolean(args, 'stopOnError') === true) {
+    return server.createErrorResponse(
+      'An exported build is started without the debugger, so it cannot stop on a script error. Leave out executable to run the project, or leave out stopOnError.',
+    );
+  }
   const engineCalls = readBoolean(args, 'engineCalls') === true;
   if (engineCalls && readBoolean(args, 'profile') !== true) {
     return server.createErrorResponse(
@@ -148,7 +164,7 @@ async function runEngineArguments(server: GodotServer, run: RunExported): Promis
   const flags = engineArguments(server, args, {
     projectPath: project.value.path,
     headless:
-      op === 'check' ||
+      op !== 'start' ||
       resolveHeadless(args['headless'], { platform: process.platform, variables: process.env }),
     judged: false,
   });
@@ -170,8 +186,16 @@ async function runEnvironmentAndEngine(server: GodotServer, run: RunOptions): Pr
       'Choose the main scene with project_settings set_main_scene',
     ]);
   }
+  if (op === 'start' && linkAsked(args) !== undefined && !namesTheRelay(run.given, asked.value.env)) {
+    return server.createErrorResponse(
+      `network puts a relay between this game and the host, and nothing tells the game its port: write ${RELAY_PORT} in args or env where the game reads the port to connect to.`,
+      [
+        `Such as args ["--port=${RELAY_PORT}"] or env {"GAME_PORT": "${RELAY_PORT}"}, with the game connecting to 127.0.0.1`,
+      ],
+    );
+  }
   const anotherRuntime =
-    exported === null && op !== 'check' ? runtimeAddonOfAnotherRelease(project.value.path) : null;
+    exported === null && op === 'start' ? runtimeAddonOfAnotherRelease(project.value.path) : null;
   if (anotherRuntime !== null) {
     return server.createErrorResponse(
       `${anotherRuntime.why}, so a game started on it would be asked nothing.`,
@@ -203,10 +227,24 @@ async function runAfterTheEngine(server: GodotServer, run: RunEngine): Promise<T
   if (!refreshed.ok) {
     return refreshed.response;
   }
-  const imported = exported === null ? await importWhatChanged(server, project.value.path) : undefined;
+  const importFirst = op === 'start' ? importWhatAddsNoFile : importWhatChanged;
+  const imported = exported === null ? await importFirst(server, project.value.path) : undefined;
   const scanned = await afterTheImport(server, project.value.path, waited, imported);
 
   const sceneArgument = sceneToRun?.ok ? sceneToRun.relativePath : null;
+  if (op === 'save_damage') {
+    return await damageSave(server, {
+      godotPath: engine.value,
+      projectPath: project.value.path,
+      scene: sceneArgument,
+      args,
+      userArgs: given,
+      engineArgs: flags,
+      engineNote: engine.note,
+      scanned,
+      asked,
+    });
+  }
   if (op === 'check') {
     return await checkBoot(
       server,
@@ -221,5 +259,11 @@ async function runAfterTheEngine(server: GodotServer, run: RunEngine): Promise<T
       engine.note,
     );
   }
-  return await startAfterTheCheck(server, { ...run, refreshed: refreshed.value, scanned, sceneArgument });
+  return await startAfterTheCheck(server, {
+    ...run,
+    refreshed: refreshed.value,
+    scanned,
+    sceneArgument,
+    link: linkAsked(args),
+  });
 }

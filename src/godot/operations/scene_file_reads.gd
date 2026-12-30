@@ -4,23 +4,98 @@ const GdhRead = preload("reading.gd")
 const GdhSame = preload("same_values.gd")
 const GdhSerialisation = preload("serialisation.gd")
 const GdhSceneLaying = preload("scene_laying.gd")
+const MATCH_LIMIT: int = 100
+const NEEDS_EDITOR: String = (
+	"from editor reads what an open editor holds, and no editor serves this project: open it in "
+	+ "Godot with the gdharness plugin enabled, or leave from out to read the saved file."
+)
 
 
 static func scene_tree(
-	scene_path: String, depth: int, include_properties: bool, include_defaults: bool
+	scene_path: String,
+	depth: int,
+	include_properties: bool,
+	include_defaults: bool,
+	filters: Dictionary = {}
 ) -> Dictionary:
-	var laid: Dictionary = GdhSceneLaying.laid(scene_path)
+	return tree_of(
+		GdhSceneLaying.laid(scene_path), depth, include_properties, include_defaults, filters
+	)
+
+
+static func tree_of(
+	laid: Dictionary,
+	depth: int,
+	include_properties: bool,
+	include_defaults: bool,
+	filters: Dictionary
+) -> Dictionary:
 	if not laid.get("ok", false):
 		return laid
 	var nodes: Dictionary = laid["nodes"]
-	var answer: Dictionary = {
-		"ok": true,
-		"tree": _entry(nodes, ".", include_properties, include_defaults, depth, 0),
-	}
+	var answer: Dictionary = { "ok": true }
+	if filtering(filters):
+		var found: Array[String] = []
+		_find(nodes, ".", filters, depth, found)
+		var matches: Array[Dictionary] = []
+		for path: String in found.slice(0, MATCH_LIMIT):
+			var entry: Dictionary = _entry(
+				nodes, path, include_properties, include_defaults, 0, 0
+			)
+			var _erased: bool = entry.erase("children")
+			var _also_erased: bool = entry.erase("childrenNotListed")
+			matches.append(entry)
+		answer["matches"] = matches
+		answer["matchCount"] = found.size()
+		if found.size() > MATCH_LIMIT:
+			answer["matchesNotListed"] = found.size() - MATCH_LIMIT
+	else:
+		answer["tree"] = _entry(nodes, ".", include_properties, include_defaults, depth, 0)
 	var unread: Dictionary = laid["unread"]
 	if not unread.is_empty():
 		answer["notRead"] = unread
 	return answer
+
+
+static func filtering(filters: Dictionary) -> bool:
+	return filters.values().any(func(value: Variant) -> bool: return not str(value).is_empty())
+
+
+static func fits(
+	filters: Dictionary, name: String, type: String, script: Script, groups: Array
+) -> bool:
+	var pattern: String = str(filters.get("namePattern", ""))
+	var group: String = str(filters.get("group", ""))
+	var kind: String = str(filters.get("className", ""))
+	if not pattern.is_empty() and not name.match(pattern):
+		return false
+	if not group.is_empty() and not groups.has(group):
+		return false
+	if kind.is_empty() or ClassDB.class_exists(type) and ClassDB.is_parent_class(type, kind):
+		return true
+	var at: Script = script
+	while at != null:
+		if str(at.get_global_name()) == kind:
+			return true
+		at = at.get_base_script()
+	return false
+
+
+static func _find(
+	nodes: Dictionary, path: String, filters: Dictionary, depth: int, found: Array[String]
+) -> void:
+	var node: Dictionary = nodes[path]
+	var held: Dictionary = node["properties"]
+	var groups: Array[String] = node["groups"]
+	var attached: Variant = held.get("script")
+	var script: Script = attached if attached is Script else null
+	if fits(filters, str(node["name"]), str(node["type"]), script, groups):
+		found.append(path)
+	if depth == 0:
+		return
+	var below: Array[String] = node["children"]
+	for child: String in below:
+		_find(nodes, child, filters, depth - 1, found)
 
 
 static func scene_node(scene_path: String, node_path: String) -> Dictionary:

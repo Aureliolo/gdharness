@@ -14,10 +14,9 @@ Pick another one when:
 
 - **Your project is on Godot 4.6 or older.** gdharness is not tested there. For breakpoints there,
   take Godot MCP Native or GoPeak. The table lists the versions the others name.
-- **Your game is written in C#.** The script tools of gdharness read GDScript only.
-  [IvanMurzak/Godot-MCP](https://github.com/IvanMurzak/Godot-MCP) is itself written in C# and works
-  with C# projects. Godot MCP Pro, godot-ai, tugcantopaloglu/godot-mcp, Godot MCP Native and Fennara
-  work with C# scripts too.
+- **You want C# tooling written in C#.** gdharness is written in TypeScript, and its C# lookups and
+  renames go through Microsoft's C# language server, installed beside it.
+  [IvanMurzak/Godot-MCP](https://github.com/IvanMurzak/Godot-MCP) is itself written in C#.
 - **You want nothing added to the project.** gdharness installs addons. Godot MCP Runtime adds its
   bridge when the game starts and takes it out afterwards.
 - **You do not want to install Node.js.** Godot MCP Native and DaxianLee/godot-mcp are written in
@@ -27,15 +26,12 @@ Pick another one when:
 - **You want to chat with a model inside the editor.** Fennara has a chat dock for that, which uses
   your own provider or a local model.
 - **You want to record a bug and replay the same input.** The paid version of Godot MCP Pro does that.
-- **Your tests use GUT.** gdharness runs gdUnit4 only.
-  [tugcantopaloglu/godot-mcp](https://github.com/tugcantopaloglu/godot-mcp) and the command
-  line of IvanMurzak/Godot-MCP run both. Godot MCP Native runs GUT.
 
 ## Side by side
 
 | Server                                                                    | Plays the running game             | Breakpoints and stepping | Runs test suites                       | Godot                     | Price                            |
 | ------------------------------------------------------------------------- | ---------------------------------- | ------------------------ | -------------------------------------- | ------------------------- | -------------------------------- |
-| **gdharness**                                                             | Yes                                | Yes                      | gdUnit4, over several engines          | 4.7 and 4.8               | Free, MIT                        |
+| **gdharness**                                                             | Yes                                | Yes                      | GUT and gdUnit4                        | 4.7 and 4.8               | Free, MIT                        |
 | [Godot MCP Native](https://github.com/yurineko73/Godot-MCP-Native)        | Yes                                | Yes                      | GUT and Python scripts                 | 4.x, 4.5 or later advised | Free, MIT                        |
 | [GoPeak](https://github.com/HaD0Yun/Doyunha-Gopeak)                       | Yes                                | Yes                      | No                                     | 4.x                       | Free, MIT                        |
 | [Coding-Solo/godot-mcp](https://github.com/Coding-Solo/godot-mcp)         | No, starts it and reads its output | No                       | No                                     | 4.x                       | Free, MIT                        |

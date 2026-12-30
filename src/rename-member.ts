@@ -166,7 +166,7 @@ function codeMentionWhy(
     : 'not resolved to this member by the language server, which gave no single declaration for it';
 }
 
-function planScenes(
+export function planScenes(
   texts: readonly ProjectText[],
   heirs: ReadonlySet<ClassId>,
   kind: DeclarationKind,

@@ -30,7 +30,7 @@ export function feedbackNotice(every: number): string {
   );
 }
 
-function runtime(): string {
+export function defectRuntime(): string {
   return currentRunner() === 'bunx' ? `bun ${process.versions.bun}` : `node ${process.versions.node}`;
 }
 
@@ -98,7 +98,7 @@ function facts(
     ['Where', where],
     ['Error', message],
     ['Version', `gdharness ${SERVER_VERSION}`],
-    ['Runtime', `${runtime()}, ${process.platform} ${process.arch}`],
+    ['Runtime', `${defectRuntime()}, ${process.platform} ${process.arch}`],
     ['Godot', godotVersion ?? 'not known at the point this failed'],
     ['Signature', signature],
   ];
@@ -108,7 +108,7 @@ function filledTemplate(where: string, message: string, signature: string, godot
   return [
     `**gdharness version**: ${SERVER_VERSION}`,
     `**Godot version**: ${godotVersion ?? ''}`,
-    `**Runtime**: ${runtime()}`,
+    `**Runtime**: ${defectRuntime()}`,
     `**OS**: ${process.platform} ${process.arch}`,
     '**MCP client**:',
     '',

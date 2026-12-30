@@ -25,7 +25,7 @@ import {
   withoutTrailingSeparator,
 } from './bridge-messages.js';
 import type { BridgeStatus, GodotConnectionInfo, TurnedAway } from './bridge-status.js';
-import { callProgress } from './call-signal.js';
+import { callProgress, clientCall } from './call-signal.js';
 import { BUSY_RETRY_MS, type BusyWait, busyWaitMs, EditorBusy, noteBusy } from './editor-busy.js';
 import { errorCode, errorMessage, Refusal, toError } from './errors.js';
 import { idleClosed } from './idle-close.js';
@@ -498,6 +498,9 @@ export class GodotBridge extends EventEmitter {
     info.hidden = message.hidden;
     this.log('info', `Godot ready: ${message.project_path}`);
     info.greeted = true;
+    if (this.socket?.readyState === WebSocket.OPEN) {
+      this.sendMessage({ type: 'server_ready', version: SERVER_VERSION });
+    }
     if (!message.opened_by_a_server && this.oneShotReader !== null) {
       this.identify(message.editor_pid, info, this.oneShotReader);
       return;
@@ -544,6 +547,7 @@ export class GodotBridge extends EventEmitter {
       id: requestId,
       tool: toolName,
       args,
+      asked: clientCall(),
     };
 
     const startedAt = Date.now();

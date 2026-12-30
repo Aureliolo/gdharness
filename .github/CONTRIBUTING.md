@@ -82,7 +82,7 @@ it matches a digest written in this repository:
 - gdstyle (`scripts/install-gdstyle.ts`)
 - actionlint (`workflows.yml`)
 - the engine (`scripts/install-godot.ts`)
-- the gdUnit4 the runner fixture drives (`scripts/install-gdunit4.ts`)
+- the gdUnit4 and GUT the runner fixtures drive (`scripts/install-gdunit4.ts`, `scripts/install-gut.ts`)
 
 npm packages carry theirs in `bun.lock`. Actions are pinned by commit. zizmor runs from a container
 image whose digest is fixed by the action's commit. A tool that arrives without a digest arrives
@@ -147,7 +147,8 @@ when one is not.
 
 Install the engine locally and the fixtures that need it stop skipping: `bun scripts/install-godot.ts`
 and `bun scripts/install-gdunit4.ts` each print a path to export as `GODOT_PATH` and `GDUNIT4_PATH`.
-Both verify a published digest and refuse anything else.
+Both verify a published digest and refuse anything else. The GUT cases want `GUT_PATH`, from
+`bun scripts/install-gut.ts`, which verifies its digest too.
 
 The suites take four engine slots, and fewer where the machine has fewer processors. Set
 `GDHARNESS_TEST_ENGINES` to a whole number above 0 to cap that count, such as `1` on a machine
@@ -167,6 +168,7 @@ checker covers everything Bun runs.
 ├── src/
 │   ├── server.ts          # The MCP server: its state and wiring
 │   ├── server/            # One module per job of the server: dispatch, answers, editor, games, tests
+│   ├── netplay/           # The relay between a host game and a client, with delay and loss
 │   ├── cli.ts             # CLI entry point: the server by default, setup, doctor, runtime, classes, test
 │   ├── cli/               # One module per command: setup, upgrade, uninstall, doctor, runtime, help
 │   ├── setup.ts           # What the CLI does to a project
@@ -208,6 +210,8 @@ checker covers everything Bun runs.
 │   ├── lsp-tools.ts       # The LSP tool calls, checked and answered
 │   ├── lsp-answers.ts     # Reading and shaping what the language server sends
 │   ├── lsp-errors.ts      # The LSP failures and how each one reads
+│   ├── csharp-lsp.ts      # The C# language server client
+│   ├── csharp-rename.ts   # What a C# rename changes, scenes included
 │   ├── dap-wire.ts        # Godot debug adapter connection and requests
 │   ├── dap-breakpoints.ts # The breakpoints held in the adapter
 │   ├── dap-client.ts      # Godot debug adapter client: stepping, stack, values

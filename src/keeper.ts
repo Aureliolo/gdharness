@@ -36,6 +36,7 @@ import {
   writeRunRecord,
 } from './run-record.js';
 import { discard, scratchDirectory } from './scratch.js';
+import { shippedRuntimeObserver } from './shipped-runtime.js';
 import { type ChildProcess, spawnHidden, spawnShown } from './spawn.js';
 import { type ExitWatch, followSuccessor, watchExit } from './successor.js';
 import { holdChildExit, holdExit, prepareWholeExits, type WholeExit } from './whole-exit.js';
@@ -332,7 +333,10 @@ async function openDebuggerFor(
   }
   return await GameDebugger.open(
     run.breakpoints ?? [],
-    profiled === null ? [] : [profiled.observer],
+    [
+      ...(profiled === null ? [] : [profiled.observer]),
+      ...(run.shippedRuntime === undefined ? [] : [shippedRuntimeObserver(run.shippedRuntime)]),
+    ],
     (by, text, file) => {
       try {
         appendFileSync(run.transcript, raisedMark(by, text, file));
@@ -341,6 +345,7 @@ async function openDebuggerFor(
       }
     },
     run.engineVersion ?? null,
+    run.stopOnError ?? false,
   );
 }
 

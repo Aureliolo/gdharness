@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="../addons/gdharness_runtime/runtime_autoload.gd" id="1"]
+
+[node name="GdharnessRuntime" type="Node"]
+script = ExtResource("1")

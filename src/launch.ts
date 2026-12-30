@@ -348,6 +348,12 @@ export function savesStayPut(platform: NodeJS.Platform = process.platform): bool
 
 export const RESERVED_VARIABLE_PREFIX = 'GDHARNESS_';
 
+export const RECORDING_VARIABLES: readonly string[] = [
+  'GDHARNESS_RECORD',
+  'GDHARNESS_REPLAY',
+  'GDHARNESS_SEED',
+];
+
 export function environmentFor(
   options: { savesIn?: string; env?: Readonly<Record<string, string>>; runtimeDirectory: string },
   variables: NodeJS.ProcessEnv = process.env,

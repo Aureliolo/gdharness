@@ -50,6 +50,15 @@
   ],
   "customManagers": [
     {
+      "description": "The actions pinned in the workflow that gdharness ci writes into a game.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^src/cli/ci\\.ts$/"],
+      "matchStrings": [
+        "'(?<depName>[\\w.-]+/[\\w.-]+)@(?<currentDigest>[0-9a-f]{40}) # (?<currentValue>v[\\d.]+)'"
+      ],
+      "datasourceTemplate": "github-tags"
+    },
+    {
       "description": "A version with the SHA-256 or SHA-512 of the file it names on the next line: Bun, uv, actionlint, mcp-publisher, syft and the engine. The tag and the digest move together, and the datasource finds the new digest in the checksum file the release publishes.",
       "customType": "regex",
       "managerFilePatterns": ["/^\\.github/.+\\.ya?ml$/", "/^scripts/.+\\.ts$/"],
@@ -89,6 +98,14 @@
       "managerFilePatterns": ["/^\\.github/.+\\.ya?ml$/"],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>github-runners) depName=(?<depName>ubuntu|windows|macos)\\n\\s*runner: (?:ubuntu|windows|macos)-(?<currentValue>[0-9.]+(?:-[a-z0-9]+)?)"
+      ]
+    },
+    {
+      "description": "A dotnet tool a workflow installs by version: the C# language server the Linux engine leg drives.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/.+\\.ya?ml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>nuget) depName=(?<depName>\\S+)\\n\\s*run: dotnet tool install .*--version (?<currentValue>\\S+)"
       ]
     },
     {

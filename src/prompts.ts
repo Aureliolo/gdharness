@@ -13,6 +13,7 @@ interface PromptStep {
   readonly op?: string;
   readonly passes: readonly string[];
   readonly fixed?: Readonly<Record<string, unknown>>;
+  readonly chooses?: readonly string[];
   readonly why: string;
 }
 
@@ -35,19 +36,24 @@ const PROJECT_PATH = {
   required: true,
 } as const;
 
+const SCENE_TO_RUN = {
+  name: 'scene',
+  description: 'A scene to run instead of the main one, as res:// or project-relative.',
+  required: false,
+} as const;
+
+const SCENE_PATH = {
+  name: 'scenePath',
+  description: 'The scene file, as res:// or project-relative.',
+  required: true,
+} as const;
+
 export const PROMPT_SPECS: readonly PromptSpec[] = [
   {
     name: 'run_and_check',
     title: 'Run the game and check it',
     description: 'Run the project from the editor, let the run end, and report every error it raised.',
-    arguments: [
-      PROJECT_PATH,
-      {
-        name: 'scene',
-        description: 'A scene to run instead of the main one, as res:// or project-relative.',
-        required: false,
-      },
-    ],
+    arguments: [PROJECT_PATH, SCENE_TO_RUN],
     steps: [
       {
         tool: 'editor_status',
@@ -110,6 +116,164 @@ export const PROMPT_SPECS: readonly PromptSpec[] = [
     report:
       'Report how many passed and failed, then each failure with its suite, case, file and line and the assertion message.',
   },
+  {
+    name: 'start_scene',
+    title: 'Start a new scene',
+    description: 'Create a scene, add its first nodes and check that it loads.',
+    arguments: [
+      PROJECT_PATH,
+      SCENE_PATH,
+      { name: 'rootNodeType', description: 'The class of the root node, such as Node2D.', required: false },
+      { name: 'goal', description: 'What the scene is for.', required: false },
+    ],
+    steps: [
+      {
+        tool: 'scene_create',
+        op: 'create',
+        passes: ['projectPath', 'scenePath', 'rootNodeType'],
+        why: 'create the scene',
+      },
+      {
+        tool: 'scene_node',
+        op: 'add',
+        passes: ['projectPath', 'scenePath'],
+        chooses: ['nodeName', 'nodeType'],
+        why: 'add each node the scene needs, one call each, with parentNodePath for a node below another',
+      },
+      { tool: 'scene_tree', passes: ['projectPath', 'scenePath'], why: 'read back what the file holds' },
+      {
+        tool: 'editor_run',
+        op: 'check',
+        passes: ['projectPath'],
+        chooses: ['scene'],
+        why: 'boot the new scene, giving its path as scene, and see that it raises nothing',
+      },
+    ],
+    report: 'Report the node tree and anything the check raised.',
+  },
+  {
+    name: 'triage_error',
+    title: 'Triage an error',
+    description: 'Reproduce an error, find its line and read the state there.',
+    arguments: [
+      PROJECT_PATH,
+      { name: 'error', description: 'The error text, as the engine printed it.', required: true },
+      { name: 'repro', description: 'What leads to the error.', required: false },
+      SCENE_TO_RUN,
+    ],
+    steps: [
+      { tool: 'editor_run', op: 'start', passes: ['projectPath', 'scene'], why: 'reproduce the error' },
+      {
+        tool: 'editor_output',
+        op: 'run',
+        passes: [],
+        why: 'find the error with its backtrace, after the steps that lead to it',
+      },
+      {
+        tool: 'script_diagnostics',
+        passes: ['projectPath'],
+        chooses: ['scriptPath'],
+        why: 'check the script the backtrace points at',
+      },
+      {
+        tool: 'debug_breakpoint',
+        op: 'set',
+        passes: ['projectPath'],
+        chooses: ['scriptPath', 'line'],
+        why: 'hold the game just before the line that fails',
+      },
+      { tool: 'editor_run', op: 'start', passes: ['projectPath', 'scene'], why: 'run into the breakpoint' },
+      {
+        tool: 'debug_state',
+        op: 'stack',
+        passes: [],
+        why: 'see that the game is held there, and how it got there',
+      },
+      { tool: 'debug_state', op: 'variables', passes: [], why: 'read what is in scope' },
+      {
+        tool: 'debug_breakpoint',
+        op: 'remove',
+        passes: ['projectPath'],
+        chooses: ['scriptPath', 'line'],
+        why: 'take the breakpoint off again, since it is kept for every later start',
+      },
+      { tool: 'editor_run', op: 'stop', passes: ['projectPath'], why: 'end the run' },
+    ],
+    report: 'Report the cause with its script and line, the values that show it, and what would fix it.',
+  },
+  {
+    name: 'review_scene',
+    title: 'Review a scene',
+    description: "Read a scene's nodes and scripts and check that it loads cleanly.",
+    arguments: [PROJECT_PATH, SCENE_PATH],
+    steps: [
+      {
+        tool: 'scene_tree',
+        passes: ['projectPath', 'scenePath'],
+        fixed: { includeProperties: true },
+        why: 'read every node, its class, its script and what it sets',
+      },
+      {
+        tool: 'script_diagnostics',
+        passes: ['projectPath'],
+        chooses: ['scriptPath'],
+        why: 'check each script the nodes use, one call each',
+      },
+      {
+        tool: 'editor_run',
+        op: 'check',
+        passes: ['projectPath'],
+        chooses: ['scene'],
+        why: 'boot the scene, giving its path as scene, and see that it raises nothing',
+      },
+    ],
+    report:
+      'Report what is wrong, most serious first, naming the node or the script and line for each, and what would fix it.',
+  },
+  {
+    name: 'check_motion',
+    title: 'Check that something moves',
+    description: 'Record a property of a running game while something changes it.',
+    arguments: [
+      PROJECT_PATH,
+      { name: 'nodePath', description: 'The node in the running game, as /root/....', required: true },
+      { name: 'property', description: 'The property to record, such as position:x.', required: true },
+      SCENE_TO_RUN,
+    ],
+    steps: [
+      { tool: 'editor_run', op: 'start', passes: ['projectPath', 'scene'], why: 'start the game' },
+      {
+        tool: 'runtime_wait',
+        op: 'watch',
+        passes: ['projectPath', 'nodePath', 'property'],
+        why: 'record every change from here on, before anything causes one',
+      },
+      {
+        tool: 'runtime_input',
+        op: 'action',
+        passes: ['projectPath'],
+        chooses: ['action'],
+        why: 'start the motion. Leave this out for one that starts by itself, or make the click or runtime_invoke call that starts it instead',
+      },
+      {
+        tool: 'runtime_wait',
+        op: 'seconds',
+        passes: ['projectPath'],
+        chooses: ['seconds'],
+        why: 'let it move',
+      },
+      {
+        tool: 'runtime_wait',
+        op: 'recorded',
+        passes: ['projectPath'],
+        chooses: ['watch'],
+        why: 'read the changes, giving as watch what the watch call answered',
+      },
+      { tool: 'editor_run', op: 'stop', passes: ['projectPath'], why: 'end the run' },
+    ],
+    report:
+      'Report whether it moved, from which value to which, over how much game_time, and any jump or stall between the readings.',
+  },
 ];
 
 function listedPrompts(): Prompt[] {
@@ -149,10 +313,15 @@ function renderedPrompt(
       ([name, value]) => `${name}: ${JSON.stringify(value)}`,
     );
     const withArguments = [...passed, ...fixed];
-    const arguments_ = withArguments.length > 0 ? ` with ${withArguments.join(', ')}` : '';
+    const chosen = step.chooses === undefined ? '' : ` and your own ${step.chooses.join(', ')}`;
+    const arguments_ = withArguments.length > 0 ? ` with ${withArguments.join(', ')}${chosen}` : '';
     return `${index + 1}. Call ${call}${arguments_}, to ${step.why}.`;
   });
-  const text = [spec.description, '', ...lines, '', spec.report].join('\n');
+  const told = spec.arguments
+    .map((argument) => argument.name)
+    .filter((name) => given[name] && !spec.steps.some((step) => step.passes.includes(name)))
+    .map((name) => `${name}: ${JSON.stringify(given[name])}`);
+  const text = [spec.description, ...told, '', ...lines, '', spec.report].join('\n');
   return {
     ok: true,
     result: { description: spec.description, messages: [{ role: 'user', content: { type: 'text', text } }] },

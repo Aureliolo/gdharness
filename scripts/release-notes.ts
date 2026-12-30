@@ -5,7 +5,15 @@ function version(tag: string): string {
   return tag.startsWith('v') ? tag.slice(1) : tag;
 }
 
-const SHIPPED = ['src/', 'package.json', 'README.md', 'LICENSE', 'scripts/build-release.ts'];
+const SHIPPED = [
+  'src/',
+  'package.json',
+  'README.md',
+  'LICENSE',
+  'scripts/build-release.ts',
+  '.claude-plugin/',
+  'plugins/',
+];
 
 const IS_THE_RELEASE_ITSELF = 'release';
 

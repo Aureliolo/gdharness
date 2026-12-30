@@ -15,7 +15,7 @@ import { Refusal } from './errors.js';
 import { configPath } from './harness-detection.js';
 import { entryFor, type Launch, SERVER_KEY } from './harness-entry.js';
 import { reach } from './harness-recorded.js';
-import type { Harness } from './harnesses.js';
+import { type Harness, jsonSnippet } from './harnesses.js';
 import { isSameDirectory } from './paths.js';
 import { isRecord } from './records.js';
 
@@ -154,6 +154,19 @@ function launchedBy(entry: unknown): string | undefined {
   return said.length === 0 ? undefined : said.join(' ');
 }
 
+export function entryBlock(harness: Harness, launch: Launch): string {
+  if (harness.snippet !== undefined) {
+    return harness.snippet(launch);
+  }
+  if (harness.toml !== undefined) {
+    return writeToml('', harness.toml, launch).trim();
+  }
+  if (harness.yaml !== undefined) {
+    return writeYaml('', harness.yaml.path, harness.yaml.entry(launch)).trim();
+  }
+  return jsonSnippet(launch, harness.container, harness.shape);
+}
+
 export function connect(harness: Harness, projectPath: string, launch: Launch): Written {
   const path = configPath(harness, projectPath);
   if (harness.snippet !== undefined) {
@@ -182,7 +195,10 @@ export function connect(harness: Harness, projectPath: string, launch: Launch): 
     try {
       existing = JSON.parse(held);
     } catch (error) {
-      throw new Refusal(`${path} is not valid JSON, so gdharness was not added to it.`, { cause: error });
+      throw new Refusal(
+        `${path} is not valid JSON, so gdharness was not added to it. Add this to it yourself, beside what it holds:\n${entryBlock(harness, launch)}`,
+        { cause: error },
+      );
     }
   }
   const container = reach(existing, harness.container);

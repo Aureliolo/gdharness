@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { SearchResult } from '../../src/project-scan.js';
 import { PROMPT_SPECS } from '../../src/prompts.js';
+import { SERVER_VERSION } from '../../src/server-version.js';
+import { skillFiles } from '../../src/skill.js';
 import { argumentsOf, toolSpec } from '../../src/tool-definitions.js';
 import { asArray, get, text } from '../support/json.js';
 import { isRecord } from '../support/json-rpc.js';
@@ -30,7 +32,7 @@ function searchAnswer(said: string): SearchResult {
 }
 
 export function testEveryPromptAsksForCallsTheToolsTake(): void {
-  assert.equal(PROMPT_SPECS.length, 3, 'the prompts are the three written');
+  assert.equal(PROMPT_SPECS.length, 7, 'the prompts are the seven written');
   for (const prompt of PROMPT_SPECS) {
     const declared = new Set(prompt.arguments.map((argument) => argument.name));
     assert.ok(prompt.steps.length > 0, `${prompt.name} asks for at least one call`);
@@ -56,7 +58,7 @@ function assertAPromptStepIsACallTheToolTakes(
   );
   const op = step.op ?? spec.defaultOperation ?? '';
   const takes = argumentsOf(spec, op);
-  const given = [...step.passes, ...Object.keys(step.fixed ?? {})];
+  const given = [...step.passes, ...(step.chooses ?? []), ...Object.keys(step.fixed ?? {})];
   for (const name of given) {
     assert.ok(takes.includes(name), `${call} passes ${name}, which it takes`);
   }
@@ -68,7 +70,7 @@ function assertAPromptStepIsACallTheToolTakes(
     const passedOnRequired =
       step.passes.includes(name) && prompt.arguments.find((a) => a.name === name)?.required;
     assert.ok(
-      passedOnRequired === true || name in (step.fixed ?? {}),
+      passedOnRequired === true || name in (step.fixed ?? {}) || (step.chooses ?? []).includes(name),
       `${call} requires ${name}, so the prompt always passes it`,
     );
   }
@@ -123,8 +125,28 @@ export async function testAPromptIsRenderedWithWhatWasGiven(): Promise<void> {
     const listed = asArray(get((await server.request('prompts/list')).result, 'prompts'));
     assert.deepEqual(
       listed.map((prompt) => get(prompt, 'name')),
-      ['run_and_check', 'diagnose_project', 'run_tests'],
+      [
+        'run_and_check',
+        'diagnose_project',
+        'run_tests',
+        'start_scene',
+        'triage_error',
+        'review_scene',
+        'check_motion',
+      ],
       'every prompt is listed',
+    );
+
+    const triage = await server.request('prompts/get', {
+      name: 'triage_error',
+      arguments: { projectPath: '/p', error: 'Invalid access to property' },
+    });
+    const triaged = text(get(get(asArray(get(triage.result, 'messages'))[0], 'content'), 'text'));
+    assert.match(triaged, /error: "Invalid access to property"/, triaged);
+    assert.match(
+      triaged,
+      /Call debug_breakpoint set with projectPath: "\/p" and your own scriptPath, line, to /,
+      triaged,
     );
 
     const run = await server.request('prompts/get', {
@@ -165,7 +187,7 @@ export async function testAPromptIsRenderedWithWhatWasGiven(): Promise<void> {
     const nothing = await server.request('prompts/get', { name: 'no_such_prompt' });
     assert.match(
       text(get(nothing.error, 'message')),
-      /Prompts: run_and_check, diagnose_project, run_tests/,
+      /Prompts: run_and_check, diagnose_project, run_tests, start_scene/,
       JSON.stringify(nothing),
     );
   } finally {
@@ -374,4 +396,30 @@ export async function testTheResourcesReadOnlyTheProject(): Promise<void> {
   } finally {
     sweep(root);
   }
+}
+
+export async function testTheGuidesAndLiveResourcesAreRead(): Promise<void> {
+  const files = skillFiles(SERVER_VERSION);
+  const project = mkdtempSync(join(tmpdir(), 'gdharness-live-'));
+  writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
+  await withStdioServer(
+    async (_call, request) => {
+      const read = async (uri: string): Promise<string> => {
+        const answer = await request('resources/read', { uri });
+        return answer.error?.message ?? text(get(answer.result, 'contents', 0, 'text'));
+      };
+      assert.equal(await read('godot://guide/gdharness'), files.get('SKILL.md'));
+      assert.equal(await read('godot://guide/tools'), files.get(join('references', 'tools.md')));
+      assert.equal(await read('godot://guide/pitfalls'), files.get(join('references', 'pitfalls.md')));
+      const status = await read('godot://editor/status');
+      assert.ok(isRecord(JSON.parse(status)), status);
+      const output = await read('godot://editor/output');
+      assert.match(output, /godot:\/\/editor\/output.*editor_run/s, `no run says what starts one: ${output}`);
+      const tree = await read('godot://game/tree');
+      assert.match(tree, /godot:\/\/game\/tree.*editor_run/s, `no game says what starts one: ${tree}`);
+    },
+    { GDHARNESS_PROJECT: project, GODOT_PATH: standInEngine() },
+  ).finally(() => {
+    sweep(project);
+  });
 }

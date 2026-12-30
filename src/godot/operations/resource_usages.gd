@@ -22,6 +22,8 @@ func _init(p_log: GdhLog) -> void:
 
 
 func find_resource_usages(params: Dictionary) -> Dictionary:
+	if params.has("resource_paths"):
+		return _referrers(params)
 	var resource_path: String = str(params.get("resource_path", ""))
 	var file_types: Array = params.get("file_types", DEFAULT_USAGE_KINDS)
 
@@ -69,6 +71,29 @@ func find_resource_usages(params: Dictionary) -> Dictionary:
 	if not shares_uid.is_empty():
 		answer["shares_uid"] = shares_uid
 	return answer
+
+
+# What still uses any of these files, leaving out what the files themselves say.
+func _referrers(params: Dictionary) -> Dictionary:
+	var targets: Array = params["resource_paths"]
+	var sought: Array[GdhSought] = []
+	for target: Variant in targets:
+		var path: String = str(target)
+		sought.append(_sought(path, FileAccess.file_exists(path)))
+	var usages: Array[Dictionary] = []
+	var kinds: Array = params["file_types"]
+	for file_path: String in _usage_files(kinds):
+		if targets.has(file_path) or targets.has(file_path.trim_suffix(".import")):
+			continue
+		var references: Array[Dictionary] = []
+		for one: GdhSought in sought:
+			var unused: Array[String] = []
+			for found: Dictionary in _references_in(file_path, one, unused):
+				if not str(found["kind"]) in ["doc", "comment", "stale_path"]:
+					references.append(found)
+		if not references.is_empty():
+			usages.append({ "file": file_path, "references": references })
+	return { "usages": usages }
 
 
 func _sought(resource_path: String, exists: bool) -> GdhSought:

@@ -1,4 +1,4 @@
-import { type JsonSchema, RUNNING_PID, type ToolSpec } from './shared.js';
+import { type JsonSchema, PICTURE_CHECK, RUNNING_PID, type ToolSpec } from './shared.js';
 
 const RUNNING_PROJECT_PATH: JsonSchema = {
   type: 'string',
@@ -21,6 +21,8 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       'rect of a Control answers visible and in_view. in_view is false when it is drawn wholly outside its viewport or a ScrollContainer holding it. drawn_over names what a pointer at its centre would reach instead, such as a dialog over the screen. What a ScrollContainer holds out of its sight is not in the tree until it is scrolled to.',
       'metrics answers frame_time, the mean wall time of up to the last 120 frames (frames_timed). It includes the game, physics and the wait for the display. frame_time_max is the slowest. Both are in seconds, and null before a frame has passed. vsync says whether a frame waits for the display, and max_fps is the frame-rate cap, 0 for none.',
       "metrics counts frames and physics steps since the start under process_frames and physics_frames. physics_steps_per_second falls below physics_ticks_per_second when a frame needs more than max_physics_steps_per_frame or the editor's Game view slows it. fps, process_time_max and physics_time are the engine's monitors over the last second. memory_static is the engine's CPU-side allocation in bytes. render_video_mem_used, render_texture_mem_used and render_buffer_mem_used are the renderer's GPU memory in bytes.",
+      'metrics with frames or seconds records that stretch and answers then: frames, seconds, frame_time_median, frame_time_p99 (one frame in a hundred is slower), frame_time_worst, memory_static at start and end, max_fps, vsync and the five slowest frames. Each has at (seconds into the recording), physics_steps and physics_time, nodes_added, nodes_removed, added (what was added most, by scene or class), objects_change and memory_change. Frames of a game frozen by runtime_invoke are left out. A recording ends after 120 seconds.',
+      'To act while it records, give a small timeoutMs, make the calls, then collect with runtime_invoke result. A call made meanwhile takes its own time on the frame it lands in.',
       'accessibility answers windows, each element with its role, name, value, description and placeholder. role is text for static text, button, check_box, or group for a control holding others. value_text is a range\'s spoken words, such as "75%". bounds is in the window\'s pixels. actions lists what a reader is offered (click, focus, toggle, set_value, select, expand_collapse, scroll_into_view), and focused marks the focused one.',
       'accessibility names under node the node that made each element. A part a node made of itself has part_of, the node drawn around it that holds its words, or part_of_candidates where several are. part: announcement marks the text a window announces through. An empty name reads as nothing. Static text takes its name from accessibility_update_set_value, and _note counts the text elements on screen with none.',
       "accessibility answers tooltip, the node's tooltip_text, which a Windows reader is not told. With nothing focused, the engine calls GdharnessRuntime focused. A read stopped at its deadline says which step it had reached.",
@@ -97,11 +99,25 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         ops: ['metrics'],
         description: 'Default all.',
       },
+      frames: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 36000,
+        ops: ['metrics'],
+        description: 'Record this many frames: spread and slowest.',
+      },
+      seconds: {
+        type: 'number',
+        exclusiveMinimum: 0,
+        maximum: 120,
+        ops: ['metrics'],
+        description: 'Or this much wall time.',
+      },
       timeoutMs: {
         type: 'integer',
         minimum: 1,
         description:
-          'After this, answers pending with a requestId, which runtime_invoke op result collects. Default 10000, accessibility 75000.',
+          'After this, answers pending with a requestId, which runtime_invoke op result collects. Default 10000, accessibility 75000, a recording 130000.',
       },
     },
     requires: [],
@@ -133,7 +149,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       },
       metrics: {
         effect: 'read',
-        summary: 'frame time, memory, draw calls and more',
+        summary: 'frame time, memory, draw calls, or a recording of stutter',
         requires: [],
       },
       accessibility: {
@@ -147,13 +163,17 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
   },
   {
     name: 'runtime_invoke',
-    title: 'Set or call in the running game',
+    title: 'Set, call or run in the running game',
     description:
-      'Sets a property or calls a method on a node or engine singleton in the running game. A call past timeoutMs is not cancelled: it answers pending with a requestId.',
+      'Sets a property, calls a method, runs GDScript or a command the game offers in the running game, or freezes and steps it. A call past timeoutMs is not cancelled: it answers pending with a requestId.',
     answer: [
+      'freeze pauses the SceneTree, and the game still answers every runtime_* call. Nodes that process while paused keep running, and so does a timer made with process_always, which create_timer does by default. set Engine time_scale changes the speed, frozen or not.',
+      'step answers the physics_frames and process_frames that ran, then the game is frozen again. A step of physics frames ends after one more process frame, so what moved is drawn. runtime_input sent while frozen answers input_held, and the next step or resume sends it and carries its result under input.',
+      'A game offers a command from its own script with var gdh: Node = get_node_or_null(^"/root/GdharnessRuntime") and if gdh: gdh.call(&"add_command", "save_state", "Saves the run", save_state). Without the addon the call is skipped. commands lists each with its description and the arguments of the method given. command runs one and answers its result. It fails, with what was reported, when the command\'s script raises a script error or calls push_error.',
       'Errors raised meanwhile come back under errors and warnings. When ended_by_error_at is given, result is not a value the method returned. At most 20 errors and warnings are given, with errors_not_shown and warnings_not_shown counting the rest.',
       'A game this server started that its debugger holds is said so, with where, before a call. heldAt, the object editor_output gives, says when a call reached a breakpoint.',
       'call names under result_named the result of a method declared to return an enum, such as PROCESS_MODE_INHERIT. An Error is named as the engine words it, such as Unavailable for 2. A path that reaches no object, or an object of another class than the parameter declares, is refused. So are too few or too many arguments.',
+      "run takes code as a function body, such as var p := scene.get_node('Player') then return p.position. scene is the current scene, and get_tree() and /root paths work. The node running it is freed once it answers. Errors name the line of code. timeoutMs ends its loops, drops an await still waiting, and answers timedOut. A single engine call that blocks cannot be ended, and answers pending.",
       "call checks a parameter typed as a script class without class_name as the class it extends. An object of another script passes the check and the engine refuses the call. The answer then says the method did not run, with the engine's reason.",
       'set refuses a write a setter kept from changing anything, with what it reported. A write of the value the property already holds, at its own precision, answers unchanged: true. A number past the range a property is exported with, or one none of its enum values has, is written. The answer says so under outside_declared.',
     ].join('\n\n'),
@@ -184,23 +204,29 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         description:
           'Name, or colon path through held objects, "_game:run:advance". Change a list or map with set. A 2D physics query is "get_world_2d():direct_space_state:intersect_point".',
       },
+      command: { type: 'string', ops: ['command'], description: 'From commands.' },
       args: {
         type: 'array',
-        ops: ['call'],
+        ops: ['call', 'command'],
         description:
           'Fitted to parameter types. An object takes a held one\'s path, "/root/Main/Hud", or a resource\'s res:// path. Another engine object is {"_type": its class, and its properties}.',
+      },
+      code: {
+        type: 'string',
+        ops: ['run'],
+        description: 'GDScript statements, run as a function body. return gives the result. await works.',
       },
       properties: {
         type: ['boolean', 'array'],
         items: { type: 'string' },
-        ops: ['call'],
+        ops: ['call', 'run'],
         description:
           'Read the returned object under result_properties: true for all its script variables, or a list of colon paths.',
       },
       timeoutMs: {
         type: 'integer',
         minimum: 1,
-        ops: ['set', 'call'],
+        ops: ['set', 'call', 'run', 'command'],
         description: 'Default 10000.',
       },
       requestId: {
@@ -208,6 +234,26 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         minimum: 1,
         ops: ['result'],
         description: 'From a pending answer.',
+      },
+      frames: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 600,
+        ops: ['step'],
+        description: 'Frames of frameKind.',
+      },
+      seconds: {
+        type: 'number',
+        exclusiveMinimum: 0,
+        maximum: 120,
+        ops: ['step'],
+        description: 'Or game time.',
+      },
+      frameKind: {
+        type: 'string',
+        enum: ['physics', 'process'],
+        ops: ['step'],
+        description: 'Default physics.',
       },
     },
     requires: [],
@@ -221,6 +267,29 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         effect: 'destructive',
         summary: 'call a method',
         requires: ['nodePath', 'method'],
+      },
+      freeze: { effect: 'additive', summary: 'pause the tree', requires: [] },
+      step: {
+        effect: 'destructive',
+        summary: 'run while frozen',
+        requires: [],
+        requiresOneOf: [['frames'], ['seconds']],
+      },
+      resume: { effect: 'additive', summary: 'unfreeze', requires: [] },
+      run: {
+        effect: 'destructive',
+        summary: 'run GDScript',
+        requires: ['code'],
+      },
+      commands: {
+        effect: 'read',
+        summary: 'list the commands the game offers',
+        requires: [],
+      },
+      command: {
+        effect: 'destructive',
+        summary: 'run one of them',
+        requires: ['command'],
       },
       result: {
         effect: 'read',
@@ -237,6 +306,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
     answer: [
       "A region partly outside the window is cut to it and answered clipped. The answer names the region captured in window pixels. drawnAt is given when the project draws at its own size and stretches it to the window, so the picture has the game's pixels.",
       "nodePath captures what runtime_inspect rect answers for the node: a Control's rectangle, what a 3D node's geometry covers, or what a Sprite2D draws. zoom makes each pixel a square of pixels rather than blending it. An inline picture may be a JPEG, and the text says so. outputPath saves a lossless PNG, and the answer says where.",
+      'baseline answers MATCHES, DIFFERS with each changed area in picture pixels and the picture that marks them, or NOT COMPARED for another size.',
       "clip shows movement: sheets of up to 16 frames, 4 across, each frame under its time in seconds of the game's own time. To see what a press or a call sets off, start the clip with onNextCall, send the call, then collect. The answer lists the calls sent while it recorded and says why a frame is plain or missing. nodePath keeps the node in the middle with a little around it. outputPath x.png saves x-1.png, x-2.png and on.",
     ].join('\n\n'),
     parameters: {
@@ -283,8 +353,14 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       inline: {
         type: 'boolean',
         description:
-          'Return the picture. Default true, as a JPEG when smaller than the PNG and nothing is transparent. false needs outputPath.',
+          'Return the picture. Default true, as a JPEG when smaller than the PNG and nothing is transparent. false needs outputPath or baseline.',
       },
+      ...Object.fromEntries(
+        Object.entries(PICTURE_CHECK).map(([name, schema]) => [
+          name,
+          { ...schema, ops: ['screenshot', 'viewport'] },
+        ]),
+      ),
       seconds: {
         type: 'number',
         exclusiveMinimum: 0,
@@ -303,7 +379,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         type: 'boolean',
         ops: ['clip'],
         description:
-          'Answer a clip number at once and record from the next runtime_input or runtime_invoke set or call. Default false.',
+          'Answer a clip number at once and record from the next runtime_input or runtime_invoke set, call or run. Default false.',
       },
       clip: {
         type: 'integer',
@@ -328,7 +404,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
   {
     name: 'runtime_input',
     title: 'Send input to the game',
-    changes: 'Acts on the running game. Writes no file.',
+    changes: 'Acts on the running game. Writes no file but a recording.',
     description:
       'Sends input to the running game, headless too. A control hidden in a ScrollContainer is scrolled to first. After a lone wheel press, every click lands on the control that took it.',
     answer: [
@@ -354,6 +430,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       "A mouse_click, mouse_motion or mouse_drag given nodePath answers it under path. Its points are in the pixels of the window they went to, and window names that window when it is not the game's own. One with a point outside the viewport it went to says so under outside_viewport, with the viewport's rectangle, and no control there receives it. A wheel button is always a whole step, as a mouse sends one. A lone wheel press holds the viewport on the control that took it, so every later click lands there.",
       'key is not for a menu a click has opened, so use choose there. An OptionButton or PopupMenu pops up as a window of its own that a key never reaches. So arrows move nothing and Enter closes it unchosen. An embedded dialog whose owner reads keys in _input gets them.',
       'An engine dialog is not answered by action. AcceptDialog reads the Escape key itself and never asks the InputMap, so ui_cancel goes in and the question stays up. action answers shortcuts, the buttons it was sent to as their Shortcut. shortcut_pressed is the one pressed, null when none took it. At most one button takes it, the last in the tree that does, passing over one that is disabled, hidden or outside its shortcut context.',
+      'record saves all input. replay sends it on the same frames, so start from the same state. Unseeded randomness, time and threads can differ. A frozen game takes neither, and freeze waits for both to end. set, call, choose and click scrolling are not replayed. From the first frame, use editor_run env GDHARNESS_RECORD, then GDHARNESS_REPLAY, set to the file.',
       'text answers what it landed in and what the field then holds (a secret field as its mask), a character at a time. With a dialog focused the field is that dialog\'s focus, where the keys go. replace false types at the caret, so a field reading 2.1 typed "0.3" at reads 2.10.3. A joypad axis stays where a motion puts it until another motion moves it, and holdFrames needs a value other than 0.',
     ].join('\n\n'),
     parameters: {
@@ -420,6 +497,29 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       shift: { type: 'boolean', ops: ['key'], description: 'With Shift.' },
       ctrl: { type: 'boolean', ops: ['key'], description: 'With Ctrl.' },
       alt: { type: 'boolean', ops: ['key'], description: 'With Alt.' },
+      file: {
+        type: 'string',
+        ops: ['record', 'replay', 'sequence'],
+        description: 'The recording: absolute, res:// or user://. A saved play test: absolute or res://.',
+      },
+      steps: {
+        type: 'array',
+        items: { type: 'object' },
+        ops: ['sequence'],
+        description:
+          'Each one of {"input": op, its arguments}, {"frames": physics frames}, {"seconds": game time}, {"expect": {nodePath, property, value, compare} or {says}, "timeoutMs"}, {"capture": "x.png"}.',
+      },
+      watch: {
+        type: 'array',
+        items: { type: 'object' },
+        ops: ['sequence'],
+        description: '{nodePath, property} to report when a step changes it.',
+      },
+      seed: {
+        type: 'integer',
+        ops: ['record'],
+        description: "Seeds Godot's global generator.",
+      },
       x: {
         type: 'number',
         ops: ['click', 'mouse_click', 'mouse_motion', 'mouse_drag', 'touch', 'touch_drag'],
@@ -551,6 +651,23 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         effect: 'additive',
         summary: 'move a stick or trigger',
         requires: ['axis', 'value'],
+      },
+      record: {
+        effect: 'additive',
+        summary: 'save all input to file',
+        requires: ['file'],
+      },
+      save_recording: { effect: 'additive', summary: 'end it', requires: [] },
+      replay: {
+        effect: 'additive',
+        summary: 'send a recording again',
+        requires: ['file'],
+      },
+      sequence: {
+        effect: 'additive',
+        summary: 'run timed steps and expectations, pass or fail',
+        requires: [],
+        requiresOneOf: [['steps'], ['file']],
       },
     },
   },

@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { McpServer, ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
 import { type StdioServerHandle, serveStdio } from '@modelcontextprotocol/server/stdio';
+import { accessRefusal, accessSettings } from './access.js';
 import { alive } from './alive.js';
 import { answerJson, type ToolResponse } from './answer-json.js';
 import { announcementPath, readAnnouncement, withdrawBridge } from './bridge-announce.js';
@@ -12,12 +13,13 @@ import {
   stillGoingSaid,
   withCallSignal,
 } from './call-signal.js';
+import type { CsharpLspClient } from './csharp-lsp.js';
 import type { GodotDAPClient } from './dap-client.js';
 import { ensureHelperCompiled } from './desktop.js';
 import { emptyRecord } from './dictionary.js';
 import type { EditorStart } from './editor-open.js';
 import { callSlotLimitMs } from './engine-slots.js';
-import { errorCode, errorMessage } from './errors.js';
+import { errorCode, errorMessage, Refusal } from './errors.js';
 import { type GodotBridge, getDefaultBridge } from './godot-bridge.js';
 import { GodotLocator } from './godot-path.js';
 import type { GodotProcess } from './godot-process.js';
@@ -59,8 +61,10 @@ import { validateArguments } from './server/validation.js';
 import { serverInstructions } from './server-instructions.js';
 import { DEBUG_MODE, SERVER_VERSION } from './server-version.js';
 import { shippedOperationsScript } from './setup.js';
+import { skillFiles } from './skill.js';
 import { asParams, type OperationParams } from './tool-args.js';
 import { buildToolDefinitions, type MCPToolDefinition, TOOL_SPECS, toolSpec } from './tool-definitions.js';
+import { listingNote, takenCall, toolListing } from './tool-listing.js';
 import { UpdateCheck } from './update-check.js';
 
 const PARENT_ASKED_AFTER_MS = 5_000;
@@ -77,6 +81,8 @@ function ownArguments(params: unknown): OperationParams {
 const STATIC_LIST_HINT = { ttlMs: 5 * 60_000, cacheScope: 'private' } as const;
 
 export class GodotServer {
+  // Read as the server is built, so a setting that does not parse stops the start.
+  readonly access = accessSettings();
   readonly answers = new AnswerState();
   readonly exports = new ExportState();
   readonly classCache = new ClassCacheState();
@@ -93,10 +99,12 @@ export class GodotServer {
   readonly locator = new GodotLocator();
   readonly operationsScript = shippedOperationsScript();
   readonly godotBridge: GodotBridge;
-  private readonly tools: MCPToolDefinition[] = buildToolDefinitions();
+  private readonly listing = toolListing();
+  private readonly tools: MCPToolDefinition[] = buildToolDefinitions(this.listing.specs);
   readonly runs: GodotProcess[] = [];
   readonly updates = new UpdateCheck(SERVER_VERSION);
   lspClient: GodotLSPClient | null = null;
+  csharpLsp: CsharpLspClient | null = null;
   dapClient: GodotDAPClient | null = null;
   bridgeStartupError: string | null = null;
   consoleWatch: NodeJS.Timeout | null = null;
@@ -260,6 +268,9 @@ export class GodotServer {
     for (const folder of this.godotBridge.alsoServed) {
       withdrawBridge(announcementPath(folder));
     }
+    for (const run of this.runs) {
+      run.network?.close();
+    }
     this.runs.length = 0;
     if (this.lspClient) {
       try {
@@ -269,6 +280,8 @@ export class GodotServer {
       }
       this.lspClient = null;
     }
+    await this.csharpLsp?.disconnect();
+    this.csharpLsp = null;
     if (this.dapClient) {
       try {
         // Abandoned rather than disconnected: Godot stops the game it is playing when the session
@@ -403,7 +416,7 @@ export class GodotServer {
     const mcp = new McpServer(
       { name: 'gdharness', version: SERVER_VERSION },
       {
-        instructions: serverInstructions(),
+        instructions: serverInstructions(listingNote(this.listing)),
         // What a 2026 client may cache, keyed by server name and version: five minutes covers a
         // same-version build adding a tool.
         cacheHints: {
@@ -418,11 +431,32 @@ export class GodotServer {
     protocol.registerCapabilities({ tools: {}, resources: {}, completions: {}, prompts: {} });
     this.setupToolHandlers(protocol);
     setupPromptHandlers(protocol);
-    setupResourceHandlers(protocol, () => ourProject(this) ?? this.lastProjectPath);
+    setupResourceHandlers(protocol, {
+      projectPath: () => ourProject(this) ?? this.lastProjectPath,
+      guide: (file) => skillFiles(SERVER_VERSION).get(join(...file.split('/'))) ?? '',
+      call: async (tool, op, args) => await this.answerForResource(tool, op, args),
+    });
     protocol.onerror = (error) => {
       console.error('[MCP Error]', error);
     };
     return mcp;
+  }
+
+  private async answerForResource(tool: string, op: string, args: Record<string, unknown>): Promise<string> {
+    const project = projectOfCall(args);
+    const call = this.takeCall(tool, project);
+    this.inFlight.set(call, { tool, op, startedAt: Date.now(), project });
+    try {
+      const answered = await answeredWithNotes(this, tool, op, args);
+      const said = answered.content.flatMap((item) => (item.type === 'text' ? [item.text] : [])).join('\n');
+      if (answered.isError === true) {
+        throw new Refusal(said);
+      }
+      return said;
+    } finally {
+      this.inFlight.delete(call);
+      this.noteGameUse(tool);
+    }
   }
 
   private setupToolHandlers(protocol: ProtocolServer): void {
@@ -444,18 +478,31 @@ export class GodotServer {
     protocol.setRequestHandler('tools/call', async (request, ctx) => {
       this.logDebug(`Handling tool request: ${request.params.name}`);
       this.noteTheClient(clientOf(ctx.mcpReq.envelope));
-      const spec = toolSpec(request.params.name);
+      const taken = takenCall(
+        this,
+        this.listing,
+        request.params.name,
+        ownArguments(request.params.arguments),
+      );
+      if ('response' in taken) {
+        return taken.response;
+      }
+      const spec = toolSpec(taken.name);
       if (!spec) {
         throw new ProtocolError(
           ProtocolErrorCode.MethodNotFound,
-          `Unknown tool: ${request.params.name}. Tools: ${TOOL_SPECS.map((tool) => tool.name).join(', ')}`,
+          `Unknown tool: ${taken.name}. Tools: ${TOOL_SPECS.map((tool) => tool.name).join(', ')}`,
         );
       }
 
-      const args = ownArguments(request.params.arguments);
+      const args = ownArguments(taken.args);
       const checked = validateArguments(this, spec, args);
       if (!checked.ok) {
         return checked.response;
+      }
+      const refused = await accessRefusal(spec, checked.op, args);
+      if (refused !== null) {
+        return this.createErrorResponse(refused);
       }
       const project = args['projectPath'];
       if (typeof project === 'string' && isGodotProject(project)) {

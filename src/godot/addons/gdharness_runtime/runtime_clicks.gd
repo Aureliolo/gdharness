@@ -221,7 +221,9 @@ func _click_arrival(
 	control: Control, node_path: String, viewport: Viewport, position: Vector2, centre: Vector2
 ) -> Dictionary:
 	# Pushed into the viewport rather than through Input, which flushes at the next frame.
-	viewport.push_input(motion(position, arrive(position)))
+	var arrival: InputEventMouseMotion = motion(position, arrive(position))
+	GdhReplay.pushed(viewport, arrival)
+	viewport.push_input(arrival)
 	var supplied: bool = hover.follow(viewport, centre)
 	var hovered: Control = hover.hovered_in(control.get_viewport())
 	var hovered_path: Variant = null
@@ -335,6 +337,7 @@ func _press_button(viewport: Variant, event: InputEventMouseButton) -> void:
 		Input.flush_buffered_events()
 	else:
 		var held: Object = viewport
+		GdhReplay.pushed(held as Viewport, event)
 		(held as Viewport).push_input(event)
 
 
@@ -405,7 +408,9 @@ func _click_in_the_world(node_path: String, item: Node3D, params: Dictionary) ->
 		return GdhMouse.no_such_button(params.get("button"))
 	var double: bool = GdhRead.as_bool(params.get("double", false))
 
-	arriving.push_input(motion(position, arrive(position)))
+	var arrival: InputEventMouseMotion = motion(position, arrive(position))
+	GdhReplay.pushed(arriving, arrival)
+	arriving.push_input(arrival)
 	var supplied: bool = hover.follow(arriving, reached_point)
 	var through: Dictionary = GdhScreen.through_the_interface(out, hover)
 	var hovered_path: Variant = through["hovered"]

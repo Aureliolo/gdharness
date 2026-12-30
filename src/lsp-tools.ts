@@ -16,10 +16,10 @@ import {
   LanguageServerNotListening,
   LSPTimeout,
   NoDiagnosticsPublished,
-  normalizeLSPError,
 } from './lsp-errors.js';
 import { notAGodotProject, resolveWithinProject } from './paths.js';
 import { isRecord, type JsonRecord } from './records.js';
+import { resourcePathOf } from './resource-paths.js';
 
 function asToolResponse(payload: unknown): ToolResponse {
   return {
@@ -56,6 +56,9 @@ export function notAScript(relativePath: string): string | null {
   }
   const said = `res://${relativePath} is not a GDScript file, and the language server reads .gd files only`;
   const kind = extname(relativePath).toLowerCase();
+  if (kind === '.cs') {
+    return `${said}: script_info structure reads a C# file's members, and script_diagnostics compiles it.`;
+  }
   return kind === '.tscn' || kind === '.scn'
     ? `${said}: scene_tree reads a scene's nodes, and with properties the script each carries.`
     : kind === '.tres' || kind === '.res'
@@ -66,6 +69,7 @@ export function notAScript(relativePath: string): string | null {
 async function resolveLSPPaths(
   projectPathValue: string,
   scriptPathValue: string,
+  extension: string,
 ): Promise<{ projectPath: string; scriptPath: string }> {
   const requestedProjectPath = resolve(projectPathValue);
   let projectPath: string;
@@ -92,7 +96,9 @@ async function resolveLSPPaths(
   } catch {
     throw new ArgumentRefusal(`Script file does not exist: res://${contained.relativePath}`);
   }
-  const notScript = notAScript(contained.relativePath);
+  const notScript = contained.relativePath.toLowerCase().endsWith(extension)
+    ? null
+    : notAScript(contained.relativePath);
   if (notScript !== null) {
     throw new ArgumentRefusal(notScript);
   }
@@ -122,14 +128,18 @@ export async function handleLSPTool(
       throw new ArgumentRefusal('Missing required argument: scriptPath');
     }
 
-    const { projectPath, scriptPath } = await resolveLSPPaths(projectPathValue, scriptPathValue);
+    const { projectPath, scriptPath } = await resolveLSPPaths(
+      projectPathValue,
+      scriptPathValue,
+      client.extension,
+    );
     const content = await readFile(scriptPath, 'utf8');
 
     await client.initialize(projectPath);
 
-    return await runLspTool(client, toolName, parsedArgs, scriptPath, content);
+    return await runLspTool(client, toolName, parsedArgs, projectPath, scriptPath, content);
   } catch (error) {
-    return lspFailure(error, client.port);
+    return lspFailure(error, client);
   }
 }
 
@@ -137,6 +147,7 @@ async function runLspTool(
   client: GodotLSPClient,
   toolName: string,
   parsedArgs: Record<string, unknown>,
+  projectPath: string,
   scriptPath: string,
   content: string,
 ): Promise<ToolResponse> {
@@ -158,6 +169,17 @@ async function runLspTool(
       return asToolResponse({ hover: shownHover(hover) });
     }
 
+    case 'lsp_get_definition':
+    case 'lsp_get_references': {
+      const { line, character } = protocolPosition(parsedArgs);
+      const references = toolName === 'lsp_get_references';
+      const found = references
+        ? await client.getReferences(scriptPath, content, line, character)
+        : await client.getDefinitions(scriptPath, content, line, character);
+      const places = await shownPlaces(projectPath, found);
+      return asToolResponse(references ? { references: places } : { definitions: places });
+    }
+
     case 'lsp_get_symbols': {
       const symbols = await client.getDocumentSymbols(scriptPath, content);
       return asToolResponse({ symbols: symbols.map((symbol) => shownSymbol(symbol, linesIn(content))) });
@@ -168,9 +190,32 @@ async function runLspTool(
   }
 }
 
-function lspFailure(error: unknown, port: number): ToolResponse {
+async function shownPlaces(
+  projectPath: string,
+  found: readonly { file: string; line: number; character: number }[],
+): Promise<Record<string, unknown>[]> {
+  const read = new Map<string, string[]>();
+  const places: Record<string, unknown>[] = [];
+  for (const { file, line, character } of found) {
+    const real = await realpath(file).catch(() => file);
+    let lines = read.get(real);
+    if (lines === undefined) {
+      lines = (await readFile(real, 'utf8').catch(() => '')).split('\n');
+      read.set(real, lines);
+    }
+    places.push({
+      file: resourcePathOf(projectPath, real) ?? real,
+      line: line + 1,
+      column: character + 1,
+      text: (lines[line] ?? '').trim(),
+    });
+  }
+  return places;
+}
+
+function lspFailure(error: unknown, client: GodotLSPClient): ToolResponse {
   return asToolResponse({
-    error: normalizeLSPError(error, port),
+    error: client.explain(error),
     ...(error instanceof AnotherProjectsServer ? { serves: error.serves } : {}),
     ...(error instanceof ArgumentRefusal ? { refusedArguments: true } : {}),
     ...(error instanceof NoDiagnosticsPublished ? { aboutThisFile: true } : {}),

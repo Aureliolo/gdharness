@@ -46,7 +46,7 @@ export const DEPENDENCY_OPERATIONS = {
 } as const;
 
 export const HEADLESS_TOOLS: Readonly<Record<string, readonly string[]>> = dictionary({
-  project_dependencies: Object.values(DEPENDENCY_OPERATIONS),
+  project_dependencies: [...Object.values(DEPENDENCY_OPERATIONS), 'project_graph'],
 });
 
 export const EDITOR_ANSWERS: Readonly<Record<string, Readonly<Record<string, string>>>> = dictionary({
@@ -60,6 +60,7 @@ export const EDITOR_CALLS: Readonly<Record<string, Readonly<Record<string, Edito
   scene_node: dictionary<EditorCall>({
     add: ['add_node', 'writes'],
     get: ['get_node_properties', 'reads'],
+    measure: ['measure_nodes', 'reads'],
     set: ['set_node_properties', 'writes'],
     duplicate: ['duplicate_node', 'writes'],
     reparent: ['reparent_node', 'writes'],
@@ -68,6 +69,12 @@ export const EDITOR_CALLS: Readonly<Record<string, Readonly<Record<string, Edito
     change_type: ['change_node_type', 'writes'],
     bake_navigation: ['bake_navigation', 'writes'],
     set_tilemap_cells: ['set_tilemap_cells', 'writes'],
+    run: ['run_scene_script', 'writes'],
+    batch: ['batch_nodes', 'writes'],
+    set_gridmap_cells: ['set_gridmap_cells', 'writes'],
+    add_collision: ['add_collision', 'writes'],
+    bake_csg: ['bake_csg', 'writes'],
+    set_multimesh: ['set_multimesh', 'writes'],
   }),
   scene_signal: dictionary<EditorCall>({
     connect: ['connect_signal', 'writes'],
@@ -85,12 +92,16 @@ export const EDITOR_CALLS: Readonly<Record<string, Readonly<Record<string, Edito
     remove_state: ['remove_animation_state', 'writes'],
     connect_states: ['connect_animation_states', 'writes'],
     disconnect_states: ['disconnect_animation_states', 'writes'],
+    add_blend_node: ['add_blend_node', 'writes'],
+    add_blend_point: ['add_blend_point', 'writes'],
+    connect_blend: ['connect_blend', 'writes'],
   }),
   resource_edit: dictionary<EditorCall>({
     create: ['create_resource', 'writes'],
     modify: ['modify_resource', 'writes'],
     create_shader: ['create_shader', 'writes'],
     create_tileset: ['create_tileset', 'writes'],
+    create_mesh_library: ['create_mesh_library', 'writes'],
     set_theme_color: ['set_theme_color', 'writes'],
     set_theme_font_size: ['set_theme_font_size', 'writes'],
     remove_theme_item: ['remove_theme_item', 'writes'],

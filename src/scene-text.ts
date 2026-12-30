@@ -54,7 +54,7 @@ function sectionOfHeader(header: RegExpExecArray, offset: number): Section {
   return { kind: header[1] ?? '', attributes, properties: [] };
 }
 
-interface BracketState {
+export interface BracketState {
   depth: number;
   inString: boolean;
 }
@@ -63,7 +63,7 @@ const OPENING_BRACKETS = new Set(['[', '{', '(']);
 
 const CLOSING_BRACKETS = new Set([']', '}', ')']);
 
-function scanBrackets(line: string, state: BracketState): void {
+export function scanBrackets(line: string, state: BracketState): void {
   for (let at = 0; at < line.length; at += 1) {
     const character = line.charAt(at);
     if (state.inString) {

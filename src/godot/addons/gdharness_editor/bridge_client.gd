@@ -3,7 +3,8 @@ extends Node
 
 signal connected
 signal disconnected
-signal tool_requested(request_id: String, tool_name: String, args: Dictionary)
+signal server_named(version: String)
+signal tool_requested(request_id: String, tool_name: String, args: Dictionary, asked: Dictionary)
 
 const GdhRead = preload("reading.gd")
 const DEFAULT_URL: String = "ws://127.0.0.1:6505/godot"
@@ -499,6 +500,9 @@ func _handle_message(json_string: String) -> void:
 		"ping":
 			_send_message({ "type": "pong" })
 
+		"server_ready":
+			server_named.emit(str(message.get("version", "")))
+
 		"activity":
 			last_heard = Time.get_unix_time_from_system()
 
@@ -507,7 +511,8 @@ func _handle_message(json_string: String) -> void:
 			var request_id: String = message.get("id", "")
 			var tool_name: String = message.get("tool", "")
 			var args: Dictionary = message.get("args", {})
-			tool_requested.emit(request_id, tool_name, args)
+			var asked: Dictionary = message.get("asked", {})
+			tool_requested.emit(request_id, tool_name, args, asked)
 
 		_:
 			pass

@@ -192,10 +192,10 @@ export function testAToolSectionSaysWhatItChangesAndEachOpLineSaysWhatItTakes():
   const destructive = Object.entries(exported.operations)
     .filter(([, op]) => op.effect === 'destructive')
     .map(([name]) => `\`${name}\``);
-  assert.deepEqual(destructive, ['`run`', '`set_preset`', '`remove_preset`']);
+  assert.deepEqual(destructive, ['`run`', '`deploy`', '`set_preset`', '`remove_preset`']);
   assert.equal(
     section('project_export')[4],
-    'Can overwrite, remove or end what is there, through every op but `list` and `add_preset`.',
+    'Can overwrite, remove or end what is there, through every op but `list`, `device_log` and `add_preset`.',
     'the ops that spare what is there are named when they are the fewer',
   );
   assert.equal(

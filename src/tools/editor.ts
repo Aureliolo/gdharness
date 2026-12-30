@@ -3,18 +3,20 @@ import { HIDDEN_WINDOW_FPS } from '../launch.js';
 import {
   CLASSES_REBUILT,
   IMPORTED_FIRST,
+  PICTURE_CHECK,
   PROJECT_PATH,
   RUNNING_PID,
   SCENE_PATH,
+  SCRIPT_PATH,
   type ToolSpec,
 } from './shared.js';
 
 export const EDITOR_TOOLS: readonly ToolSpec[] = [
   {
     name: 'editor_launch',
-    title: 'Open, restart or close the editor, or bind its debug adapter again',
+    title: 'The editor: open, restart, close, and what it has open',
     description:
-      "Opens, restarts or closes a project's editor. Most tools need none. open and close save project.godot, dropping keys set to their default. close and restart save the open scenes. Restarting an editor this server opened quits and relaunches it, so ending this server between them, as a reconnect does, leaves no editor. close also ends an unconnected editor this server opened. Games a visible editor plays open a window.",
+      "Opens, restarts or closes a project's editor, and works with its selection, scene tabs, script editor and main screen without raising its window. Most tools need none. open and close save project.godot, dropping keys set to their default. close and restart save the open scenes. Restarting an editor this server opened quits and relaunches it, so ending this server between them, as a reconnect does, leaves no editor. close also ends an unconnected editor this server opened. Games a visible editor plays open a window.",
     answer: [
       'close answers settingsDropped, what its save took out of project.godot. It is left out when the save took nothing. settingsNote says when the file could not be read to tell. An editor stopped before it connected is answered with beforeConnecting.',
       'close and restart name under savedScenes the open scenes that had unsaved changes and were saved on the way out. The list is empty when none had. A scene that would not save refuses the close or restart and leaves the editor running. Both answer tookMs, how long the editor took to go or to come back.',
@@ -23,10 +25,53 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       "rebind ends the debug adapter's sessions and answers rebound, with lspListening and dapListening. Its serversSaid holds the lines that rebind made the panel print.",
       "A restart that a server's end interrupted shows as restartInterrupted in editor_status. The open that finishes it says so under finishesRestart. An editor a server opened is started again by the server as it was started, once the old one has gone. It waits 90 seconds for that, or GDHARNESS_EDITOR_RESTART_TIMEOUT_MS. One opened by hand restarts itself and comes back with a window, so one with no window is refused unless hidden: false accepts one.",
       'open starts an ordinary visible editor on the desktop in use, shown on Windows without being activated. hidden: true opens it out of sight and headless, with its servers as usual. On Windows it sits on a desktop of its own, where the games it plays open too.',
+      "selection answers the current scene's scenePath, the selected nodes with nodePath from its root and type, and the files selected in the FileSystem dock. select replaces the node selection, and an empty list clears it. scenes lists the tabs with current and unsaved, a scene never saved having an empty scenePath. close_scene closes the current tab unless scenePath names another, and leaves the current one in front. script answers scriptPath, line, column (from 1), lineText, selectedText, unsaved and openScripts, with an empty scriptPath when the script editor shows none. open_script answers the same. message shows a toast in the editor's corner and takes no focus. main_screen switches between the views named along the top of the editor.",
       "A game a visible editor plays opens as a window on the desktop in use. open refuses while an editor of the project is already running and has not reached this server, and names its pid. It refuses when the editor it would start could never reach this server. That is a folder that is neither the project this server serves nor a git worktree of it, or one without the gdharness editor addon installed and enabled. It is also a project whose editor a restart is already bringing back, or one whose editor addon on disk is another release's.",
     ].join('\n\n'),
     parameters: {
-      projectPath: { ...PROJECT_PATH, ops: ['open'] },
+      projectPath: {
+        ...PROJECT_PATH,
+        ops: [
+          'open',
+          'selection',
+          'select',
+          'scenes',
+          'open_scene',
+          'close_scene',
+          'script',
+          'open_script',
+          'message',
+          'main_screen',
+        ],
+      },
+      scenePath: { ...SCENE_PATH, ops: ['select', 'open_scene', 'close_scene'] },
+      nodePaths: {
+        type: 'array',
+        items: { type: 'string' },
+        ops: ['select'],
+        description: 'From the scene root, which is ".".',
+      },
+      discardUnsaved: {
+        type: 'boolean',
+        ops: ['close_scene'],
+        description: 'Close a scene with unsaved changes and lose them. Default false.',
+      },
+      scriptPath: { ...SCRIPT_PATH, ops: ['open_script'] },
+      line: { type: 'integer', minimum: 1, ops: ['open_script'], description: 'Counted from 1.' },
+      column: { type: 'integer', minimum: 1, ops: ['open_script'], description: 'With line. Default 1.' },
+      message: { type: 'string', ops: ['message'], description: 'The text to show.' },
+      severity: {
+        type: 'string',
+        enum: ['info', 'warning', 'error'],
+        ops: ['message'],
+        description: 'Default info.',
+      },
+      screen: {
+        type: 'string',
+        enum: ['2D', '3D', 'Script', 'Game', 'AssetLib'],
+        ops: ['main_screen'],
+        description: 'The view to switch to.',
+      },
       hidden: {
         type: 'boolean',
         ops: ['open', 'restart'],
@@ -66,6 +111,51 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         summary: "end the connected editor's debug sessions and restart its debug adapter",
         requires: [],
       },
+      selection: {
+        effect: 'read',
+        summary: 'selected nodes and files',
+        requires: ['projectPath'],
+      },
+      select: {
+        effect: 'additive',
+        summary: 'select nodes, opening scenePath first if given',
+        requires: ['projectPath', 'nodePaths'],
+      },
+      scenes: {
+        effect: 'read',
+        summary: 'open scene tabs',
+        requires: ['projectPath'],
+      },
+      open_scene: {
+        effect: 'additive',
+        summary: 'open a scene, or switch to its tab',
+        requires: ['projectPath', 'scenePath'],
+      },
+      close_scene: {
+        effect: 'destructive',
+        summary: "close a scene's tab",
+        requires: ['projectPath'],
+      },
+      script: {
+        effect: 'read',
+        summary: 'the script shown and the cursor',
+        requires: ['projectPath'],
+      },
+      open_script: {
+        effect: 'additive',
+        summary: 'show a script, at a line',
+        requires: ['projectPath', 'scriptPath'],
+      },
+      message: {
+        effect: 'additive',
+        summary: 'show a short message in the editor',
+        requires: ['projectPath', 'message'],
+      },
+      main_screen: {
+        effect: 'additive',
+        summary: 'switch the main screen',
+        requires: ['projectPath', 'screen'],
+      },
     },
     defaultOperation: 'open',
   },
@@ -73,16 +163,16 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
     name: 'editor_run',
     title: 'Run the game',
     description:
-      'Runs the project or a scene. Output is in editor_output. A scene that prints an answer and quits is start, then wait. start says under runtime whether runtime_* can reach the game. A start ends the run of its project and user:// folder, and goes beside any other. start and check first import what changed on disk since its import.',
+      'Runs the project or a scene. Output is in editor_output. A scene that prints an answer and quits is start, then wait. start says under runtime whether runtime_* can reach the game. A start ends the run of its project and user:// folder, and goes beside any other. start and check first import what changed on disk since its import. Without the addon, start adds the runtime to the running game, writing no project file.',
     parameters: {
       projectPath: {
         ...PROJECT_PATH,
-        ops: ['start', 'check', 'stop', 'wait', 'profile'],
+        ops: ['start', 'check', 'save_damage', 'stop', 'wait', 'profile', 'explore'],
         description: 'Absolute project path. stop, wait, profile: optional, picks the run.',
       },
       scene: {
         type: 'string',
-        ops: ['start', 'check'],
+        ops: ['start', 'check', 'save_damage', 'explore'],
         description: "Instead of the main scene. A script is no scene: put it on a scene's root.",
       },
       suites: {
@@ -95,7 +185,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       args: {
         type: 'array',
         items: { type: 'string' },
-        ops: ['start', 'check'],
+        ops: ['start', 'check', 'save_damage'],
         description: 'Game arguments, such as ["--level=2"].',
       },
       engineArgs: {
@@ -139,8 +229,25 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       },
       env: {
         type: 'object',
-        ops: ['start', 'check'],
+        ops: ['start', 'check', 'save_damage'],
         description: 'String map.',
+      },
+      network: {
+        type: 'object',
+        ops: ['start'],
+        description:
+          'Relay to a host game on this PC, adding delay and loss. args or env name its port as {relayPort}.',
+        properties: {
+          hostPort: { type: 'integer', minimum: 1, maximum: 65535, description: "The host game's port." },
+          delayMs: { type: 'integer', minimum: 0, maximum: 60000, description: 'Each way. Default 0.' },
+          loss: { type: 'number', minimum: 0, maximum: 1, description: 'Share lost each way. Default 0.' },
+          protocol: {
+            type: 'string',
+            enum: ['udp', 'tcp'],
+            description: 'udp (ENet, default) or tcp (WebSocket).',
+          },
+        },
+        required: ['hostPort'],
       },
       runtimeWaitMs: {
         type: 'integer',
@@ -152,14 +259,55 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       frames: {
         type: 'integer',
         minimum: 1,
-        ops: ['check'],
-        description: 'Default 3.',
+        ops: ['check', 'save_damage', 'explore'],
+        description: 'check, save_damage: default 3. explore: physics frames each game plays, default 1800.',
+      },
+      seed: {
+        type: 'integer',
+        ops: ['explore'],
+        description: 'The same seed on the same build sends the same input. Default 1.',
+      },
+      runs: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 20,
+        ops: ['explore'],
+        description: 'Games to play, on seed, seed+1 and so on. Default 1.',
+      },
+      shrinkRuns: {
+        type: 'integer',
+        minimum: 0,
+        maximum: 200,
+        ops: ['explore'],
+        description: 'Reruns to cut the steps to a fault down, per fault. Default 20; 0 keeps them all.',
+      },
+      shrinkMs: {
+        type: 'integer',
+        minimum: 1,
+        ops: ['explore'],
+        description: 'Time to start those reruns in, per fault. Default 45000.',
       },
       timeoutMs: {
         type: 'integer',
         minimum: 1,
-        ops: ['check', 'wait'],
-        description: 'check: boot-hung limit and longest slot wait, default 60000. wait: default 600000.',
+        ops: ['check', 'save_damage', 'wait', 'explore'],
+        description:
+          'check, save_damage: per boot and slot wait, default 60000. wait: 600000. explore: hang limit per game, default 120000.',
+      },
+      file: {
+        type: 'string',
+        ops: ['save_damage'],
+        description: 'Such as user://save.dat.',
+      },
+      older: {
+        type: 'string',
+        ops: ['save_damage'],
+        description: "An old version's save to try too, absolute or user://.",
+      },
+      stopOnError: {
+        type: 'boolean',
+        ops: ['start'],
+        description: 'Stop at the first script error. Default false.',
       },
       profile: {
         type: 'boolean',
@@ -228,10 +376,20 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         summary: 'boot headless for a few frames and report whether it booted clean',
         requires: ['projectPath'],
       },
+      save_damage: {
+        effect: 'additive',
+        summary: 'boot on damaged copies of a save',
+        requires: ['projectPath', 'file'],
+      },
       wait: {
         effect: 'read',
         summary: 'until it ends, stops in the debugger or crashes, then answers like editor_output',
         requires: [],
+      },
+      explore: {
+        effect: 'additive',
+        summary: 'random input in headless games, saving what breaks',
+        requires: ['projectPath'],
       },
       profile: {
         effect: 'read',
@@ -249,6 +407,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         String(HIDDEN_WINDOW_FPS) +
         ". engineArgs, the project's editor/run/main_run_args or its application/run/max_fps can cap its frames instead. A game that turns vsync on as it runs slows to two frames a second again. A headless run with --fixed-fps runs faster than the clock, and its start says so under framesNote. --accessibility always has the game build the tree runtime_inspect accessibility reads.",
       "--write-movie takes an absolute path outside the project ending in .avi or .png, and a run with headless: false. Its directory must exist, with nothing it would write already there. It records at the project's editor/movie_writer/fps unless --fixed-fps says otherwise. Its frames take the project's viewport size, or its display/window/size/window_width_override and window_height_override when the stretch mode is not viewport. --resolution sizes the window and not the movie. A check given --verbose answers with everything printed rather than only errors and warnings.",
+      "network is for two games on this PC: start the host, then the client with a savesIn of its own, since a start ends the run of its project and user:// folder. The client connects to 127.0.0.1 on the port written where {relayPort} stands. The relay listens on 127.0.0.1 only and goes when the client's run or this server ends. start, editor_output, wait and stop answer network: relayPort, listening, and toHost and toClient, each counting passed, held (still waiting) and dropped. Over tcp nothing is dropped: a loss holds a chunk back a resend's time, at least 200ms, counted under resent, and refusedByHost counts connections the host's port refused. A toHost that passes with nothing toClient means the host is not answering. WebRTC and Steam are not relayed.",
       'savesIn need not exist. The engine makes Godot/app_userdata/<project> under it, and runtime.userDir names the directory user:// is. On macOS the engine ignores it, and savesNote says so.',
       "stop answers endedPid, for a run the editor plays the pid its game announced under, read at the stop. A pid can be reused, so it can equal the previous game's. exitedBeforeStop is true when the run was already over when the stop came, so nothing was ended. exitCode is then the one it ended with, when anything collected it.",
       'stop answers stopped false in two cases. With the pid under notSignalled, the pid no longer answered as the process the run was started as, so nothing was signalled. The note names the property it failed on. With the pid under stillGoing, what was told to end was still running ten seconds later.',
@@ -264,7 +423,9 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       "andChildren ends processes announced as games of this project, or this project's engine run with --path on it, and identifiedBy says which. Any other process under the run is left and named under childrenLeft. childrenUnknown is true when nothing could be listed. A pid is ended only when it announced itself for this project, and the operating system describes it as this project's engine run. That is --path on the project and no editor flag, started before it announced.",
       "check answers hung for a run killed at timeoutMs. errors and warnings count what it printed, which comes back under entries with repeats folded together. printed holds the ordinary lines the run printed, the newest 50 kept, and printedLinesNotShown counts those left out. arguments is the engine command line the check ran, and durationMs runs from that engine's start to the check's answer. A check keeps no run for editor_output to read afterwards, so editor_run start then editor_output reads everything.",
       "check calls an engine crash an error whatever it prints after. The crash handler's report is the entry, and the engine version and the native and GDScript backtraces are its detail. So a crashed run is never booted or clean. A crash that printed no report is an error entry, read off its exit code or signal.",
+      "save_damage boots headless once per case, each on a fresh copy of the user:// folder, so the player's own saves are only read. cases has intact, the save as it is, then truncated (the first half), empty, flipped (up to eight bytes inverted) and older when given. outcome is hung (killed at timeoutMs), crashed (a non-zero exit or a signal), errors (it printed some, under entries) or started. Read a case against intact. A save read later than the first frames needs more frames.",
       'start and check wait first for a scan the open editor is running, and for the class cache it writes just after, since a game booted in between resolves no global class. waitedForEditorScanMs and scanNote say how long, and when a scan ran past thirty seconds. They are left out when no scan was waited for.',
+      "explore plays each game headless, with a user:// of its own, clicking buttons on screen, pressing the game's actions and common keys, and clicking anywhere. It looks for a script or engine error, a crash, a hang and a tree left paused through 600 frames. found has each distinct fault once, with the seed, the times it happened and the file under res://playtests holding the steps that led there, which gdharness playtest reruns. quitEarly counts games that quit cleanly before their frames were up, which is no fault. It needs the runtime addon.",
       "profile answers a row per function with its script and the function (Class.name when the script declares a class_name). Each row has the line its body's first statement is on, and for a lambda the named function it is written in (within). It has calls, and self and total milliseconds. A property's get and set blocks are named Class.@name_getter and Class.@name_setter, and their rows carry property.",
       "profile adds functionsCounted, scriptMs (the self time of them all) and coveredMs. The functions of gdharness's own runtime are not among them. Their self time is runtimeAddonMs, over runtimeAddonFunctions functions.",
       "complete is true when the engine's own totals arrived, which it sends only when the profiler is switched off. The runtime addon does that as a game quits, so a scene that does its work in _ready and quits is covered whole. Otherwise the answer is the frames summed so far and the note says what that misses.",
@@ -403,9 +564,9 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
     title: "Capture the editor's view of a scene",
     effect: 'read',
     description:
-      "Pictures a scene in the editor's 2D or 3D view, with what @tool scripts draw, which runtime_capture cannot show. Needs a visible editor, or a hidden one with draws: true.",
+      "Pictures a scene in the editor's 2D or 3D view, with what @tool scripts draw, which runtime_capture cannot show, or a 3D scene or model from chosen angles. Needs a visible editor, or a hidden one with draws: true.",
     answer:
-      "The picture, with its size in pixels and which view drew it. When width or height scaled the picture, it also gives the size the view drew at. A scene with unsaved changes in the editor is captured as the editor holds it and says so. Other calls to the editor wait for the capture. The view is the editor's own, at its zoom and scroll for that scene, and in 3D with its grid and gizmos.",
+      "angles answers one sheet of the saved file, each cell labelled, orthographic, the whole scene or frame fitted, lit by its own lights or a neutral one. width and height then size a cell, 512 square by default. baseline answers MATCHES, DIFFERS with each changed area in pixels and the picture that marks them, or NOT COMPARED for another size. A view's picture depends on the editor's zoom and scroll, so an angles sheet compares more reliably. The picture, with its size in pixels and which view drew it. When width or height scaled the picture, it also gives the size the view drew at. A scene with unsaved changes in the editor is captured as the editor holds it and says so. Other calls to the editor wait for the capture. The view is the editor's own, at its zoom and scroll for that scene, and in 3D with its grid and gizmos.",
     parameters: {
       projectPath: PROJECT_PATH,
       scenePath: SCENE_PATH,
@@ -413,6 +574,15 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         type: 'string',
         enum: ['2d', '3d'],
         description: 'Default 3d for a Node3D root, else 2d.',
+      },
+      angles: {
+        type: 'array',
+        items: { type: 'string', enum: ['front', 'back', 'left', 'right', 'top', 'bottom', 'corner'] },
+        description: "3D, instead of the view, named as the editor's views.",
+      },
+      frame: {
+        type: 'string',
+        description: 'With angles, fit this node, a path below the root.',
       },
       width: {
         type: 'integer',
@@ -431,17 +601,19 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       inline: {
         type: 'boolean',
         description:
-          'Return the picture. Default true, as a JPEG when smaller than the PNG and nothing is transparent. false needs outputPath.',
+          'Return the picture. Default true, as a JPEG when smaller than the PNG and nothing is transparent. false needs outputPath or baseline.',
       },
+      ...PICTURE_CHECK,
     },
     requires: ['projectPath', 'scenePath'],
   },
   {
     name: 'editor_classes',
     title: 'Engine classes',
+    openWorld: true,
     description: `Looks up engine and project classes. Check an API before coding against it. info reads engine classes only, script_info structure reads project ones. ${CLASSES_REBUILT}`,
     answer:
-      "The project's classes are read from the scripts on disk, so one written a moment ago is there before any scan. query and inheritance answer them under project_classes, project_children and project_descendants, each with its path, what it extends and whether it is abstract. filtered_count, direct_children_count and all_descendants_count count the engine classes in the lists beside them. instantiableOnly leaves out an engine class that cannot be instantiated and a project class that is @abstract or built on one that cannot be, and keeps a class extending an @abstract one. info gives each property of a class that can be made its default, the value a new one holds. includeInherited gives one entry per ancestor, nearest first, with the names of what it declares, and member reads any inherited member in full, looked for on the class and every ancestor. The whole of Control is about a hundred thousand characters.",
+      "The project's classes are read from the scripts on disk, so one written a moment ago is there before any scan. query and inheritance answer them under project_classes, project_children and project_descendants, each with its path, what it extends and whether it is abstract. filtered_count, direct_children_count and all_descendants_count count the engine classes in the lists beside them. instantiableOnly leaves out an engine class that cannot be instantiated and a project class that is @abstract or built on one that cannot be, and keeps a class extending an @abstract one. info gives each property of a class that can be made its default, the value a new one holds. includeInherited gives one entry per ancestor, nearest first, with the names of what it declares, and member reads any inherited member in full, looked for on the class and every ancestor. The whole of Control is about a hundred thousand characters. page answers the manual of the project's Godot version as plain text, from docs.godotengine.org, and keeps what it read. With words it lists pages whose title, path or headings have them all. A long page comes in parts, and headings says which part holds each.",
     parameters: {
       projectPath: PROJECT_PATH,
       filter: { type: 'string', ops: ['query'], description: 'Substring of the class name.' },
@@ -484,6 +656,22 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         ops: ['info'],
         description: 'With signature and declaring class. Cheaper than the whole class.',
       },
+      words: {
+        type: 'string',
+        ops: ['page'],
+        description: 'Find a page by these.',
+      },
+      page: {
+        type: 'string',
+        ops: ['page'],
+        description: 'Read one, such as tutorials/2d/2d_movement.',
+      },
+      part: {
+        type: 'integer',
+        ops: ['page'],
+        minimum: 1,
+        description: 'Of a long one. Default 1.',
+      },
     },
     requires: ['projectPath'],
     operations: {
@@ -501,6 +689,11 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         effect: 'read',
         summary: 'ancestors and descendants',
         requires: ['className'],
+      },
+      page: {
+        effect: 'read',
+        summary: 'the official manual',
+        requires: [],
       },
     },
     defaultOperation: 'query',

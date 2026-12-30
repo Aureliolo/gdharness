@@ -42,7 +42,7 @@ function tomlEnv(launch: Launch): string {
   return `env = { ${pairs.join(', ')} }`;
 }
 
-function jsonSnippet(launch: Launch, container: string, shape: Shape): string {
+export function jsonSnippet(launch: Launch, container: string, shape: Shape): string {
   return JSON.stringify({ [container]: { [SERVER_KEY]: entryFor(shape, launch) } }, null, 2);
 }
 
@@ -152,6 +152,27 @@ export const HARNESSES: readonly Harness[] = [
     home: '.gemini',
     skills: { dir: join('.gemini', 'skills'), shared: true },
     manual: 'Trust the folder when Gemini CLI first asks, or it starts no server here.',
+  },
+  {
+    id: 'qwen',
+    name: 'Qwen Code',
+    scope: 'project',
+    file: join('.qwen', 'settings.json'),
+    container: 'mcpServers',
+    shape: 'plain',
+    home: '.qwen',
+    skills: { dir: join('.qwen', 'skills'), shared: true },
+    manual: 'Qwen Code connects no server in a folder you have not trusted.',
+  },
+  {
+    id: 'antigravity',
+    name: 'Antigravity',
+    scope: 'project',
+    file: join('.agents', 'mcp_config.json'),
+    container: 'mcpServers',
+    shape: 'plain',
+    home: join('.gemini', 'config'),
+    skills: { dir: join('.agents', 'skills'), shared: true },
   },
   {
     id: 'roo',
@@ -406,6 +427,14 @@ export const HARNESSES: readonly Harness[] = [
       darwin: join('Library', 'Application Support', 'Claude', 'claude_desktop_config.json'),
       linux: join('.config', 'Claude', 'claude_desktop_config.json'),
     },
+    container: 'mcpServers',
+    shape: 'plain',
+  },
+  {
+    id: 'lmstudio',
+    name: 'LM Studio',
+    scope: 'home',
+    file: join('.lmstudio', 'mcp.json'),
     container: 'mcpServers',
     shape: 'plain',
   },

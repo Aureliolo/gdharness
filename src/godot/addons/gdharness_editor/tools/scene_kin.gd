@@ -163,6 +163,9 @@ static func follow(
 	carried: GdhPaths,
 	links_out: PackedStringArray,
 ) -> Dictionary:
+	if GdhSceneFile.batched != null:
+		GdhSceneFile.batched.follows.append([changed, old_path, new_path, carried, links_out])
+		return {}
 	var scenes: GdhScenes = GdhScenes.new(links_out)
 	var run: GdhFollow = GdhFollow.new(scenes.one(changed), old_path, new_path, carried, scenes)
 	var kin: Array[String] = _kin_of(run.changed, scenes)

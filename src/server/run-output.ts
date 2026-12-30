@@ -341,6 +341,7 @@ async function outputOfTheRun(
   const notes: string[] = [
     ...cpuNotes(run, wanted && cpuSeconds === undefined, processToAsk),
     ...waitNotes(waited),
+    ...heldNotes(hold, waited),
     ...restartNotes(run),
     ...endedNotes(run),
     ...unwatchedNotes(run, announced !== undefined || run.announcedPid !== undefined),
@@ -366,6 +367,7 @@ async function outputOfTheRun(
     ...whoseRunFields(run),
     ...timingOfARun(run),
     cpuSeconds,
+    network: run.network?.report(),
     note: notes.length > 0 ? notes.join(' ') : undefined,
     omitted: selected.omitted,
     entries: selected.entries,
@@ -485,6 +487,12 @@ function waitNotes(
   ];
 }
 
+function heldNotes(hold: { heldAt: unknown }, waited: object | undefined): string[] {
+  return waited === undefined && typeof hold.heldAt === 'object' && hold.heldAt !== null
+    ? ['The game is held where heldAt says and runs nothing until debug_control continue lets it go.']
+    : [];
+}
+
 function restartNotes(run: GodotProcess): string[] {
   const restarts = run.restartedFrom ?? [];
   if (restarts.length === 0) {
@@ -531,7 +539,9 @@ function unwatchedNotes(run: GodotProcess, announced: boolean): string[] {
     endedWithoutACode({
       throughEditor: run.throughEditor,
       announced,
-      couldAnnounce: run.projectPath !== null && existsSync(join(run.projectPath, RUNTIME_SCRIPT)),
+      couldAnnounce:
+        run.shippedRuntime === true ||
+        (run.projectPath !== null && existsSync(join(run.projectPath, RUNTIME_SCRIPT))),
       endedHere: typeof run.endedHere === 'string',
       pickedUp: run.pickedUp === true,
     }),

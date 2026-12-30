@@ -147,7 +147,11 @@ export function testAConfigThatDoesNotParseIsLeftAlone(): void {
     const damaged = '{ this is not json';
     writeFileSync(path, damaged, 'utf8');
 
-    assert.throws(() => connect(harness, root, LAUNCH), /not valid JSON/, 'it refuses rather than writes');
+    assert.throws(
+      () => connect(harness, root, LAUNCH),
+      /not valid JSON[\s\S]*"mcpServers"[\s\S]*"gdharness"/,
+      'it refuses rather than writes, and hands over the entry to paste',
+    );
     assert.equal(readFileSync(path, 'utf8'), damaged, 'and the file is exactly as it was');
   } finally {
     sweep(root);

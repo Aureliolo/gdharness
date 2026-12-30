@@ -83,7 +83,7 @@ async function engineWatchedOnce(
   printedMore?: (text: string) => void,
 ): Promise<EngineEnd> {
   const user = join(directory, 'user');
-  const env = onTheSlot({ ...process.env, APPDATA: user, XDG_DATA_HOME: user }, lock);
+  const env = onTheSlot({ ...process.env, ...launch.env, APPDATA: user, XDG_DATA_HOME: user }, lock);
   const output = openSync(log, 'w');
   const lane = launch.lane ?? 0;
   const started = await startEngine({ launch, args, directory, lane, output, env });

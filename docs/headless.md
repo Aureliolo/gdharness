@@ -154,7 +154,8 @@ off. So the libraries and the tree root are the ones the file stores, and no scr
 
 A read with no editor uses the reading code above. A scene or resource write runs the editor
 addon's code instead. With no editor, `editor_tools.gd` runs the editor addon's own `scene_*.gd`
-tools, `animation_tools.gd`, `animation_states.gd`, `resource_tools.gd` or `theme_tools.gd` in a
+tools, `animation_tools.gd`, `animation_states.gd`, `animation_blends.gd`,
+`resource_tools.gd` or `theme_tools.gd` in a
 headless engine. They are preloaded from beside the operations in the package. So a write passes the
 checks the editor's does and answers in its shape, with `writtenBy` (or `readBy`) added.
 
@@ -232,6 +233,13 @@ of its Export dialog writes its own list over the file.
 
 The answer says so when an editor is connected. An export through `project_export run` starts an
 engine of its own, which reads the file.
+
+### Android devices
+
+`project_export deploy` and `device_log` run no engine. They call `adb`, looked for under
+`ANDROID_HOME`, `ANDROID_SDK_ROOT`, `PATH` and the standard SDK folder. The package name is the
+preset's `package/unique_name`. Only lines logged by that app's user id are read, which takes a
+device whose `logcat` has `--uid`. The first call starts adb's own server, which keeps running.
 
 ### Export templates
 

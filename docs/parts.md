@@ -102,7 +102,7 @@ this site is rendered from the same table.
 
 ### Test runs
 
-A CI job runs a project's gdUnit4 suites with `gdharness test`. [Test runs](test-runs.md) describes
+A CI job runs a project's gdUnit4 or GUT suites with `gdharness test`. [Test runs](test-runs.md) describes
 it, and [Engine slots](engine-slots.md) the slots it shares with other tools. Each of its engines
 starts the shipped runner, `godot/tests/listed.gd`, from outside the project. The scripts it
 preloads sit beside it. `project_test` starts the same runner.

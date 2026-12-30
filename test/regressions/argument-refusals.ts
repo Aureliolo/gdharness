@@ -54,7 +54,7 @@ export async function testToolAndOpLookupsCannotReachThePrototype(): Promise<voi
       assert.match(
         await call('runtime_invoke', { op: asked }),
         new RegExp(
-          `^runtime_invoke has no op "${asked}"\\. Valid ops: set, call, result\\. A value is read with runtime_inspect property\\.`,
+          `^runtime_invoke has no op "${asked}"\\. Valid ops: set, call, freeze, step, resume, run, commands, command, result\\. A value is read with runtime_inspect property\\.`,
         ),
       );
     }
@@ -141,7 +141,7 @@ export async function testAnArgumentMeantForAnotherOpIsRefused(): Promise<void> 
     );
     assert.match(
       await call('editor_run', { op: 'start', projectPath: '/p', frames: 3 }),
-      /start takes: projectPath, scene, suites, args, engineArgs, headless, visible, silent, executable, godot, savesIn, env, runtimeWaitMs/,
+      /start takes: projectPath, scene, suites, args, engineArgs, headless, visible, silent, executable, godot, savesIn, env, network, runtimeWaitMs/,
       'and the refusal says what start takes instead',
     );
     assert.match(
@@ -255,7 +255,7 @@ export async function testAnArgumentMeantForAnotherOpIsRefused(): Promise<void> 
     );
     assert.equal(
       await call('project_settings', { op: 'get', projectPath: '/p', setting: 'a/b', events: [{}] }),
-      'project_settings get does not take events. get takes: projectPath, setting, from, prefix.',
+      'project_settings get does not take events. get takes: projectPath, setting, scope, from, prefix.',
     );
     assert.match(
       await call('scene_animation', {

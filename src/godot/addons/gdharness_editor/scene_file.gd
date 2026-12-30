@@ -9,11 +9,16 @@ const GdhStaleParameters = preload("stale_parameters.gd")
 const GdhUnmadeConnections = preload("unmade_connections.gd")
 const GdhSceneFile = preload("scene_file.gd")
 const GdhFileWalk = preload("file_walk.gd")
+const GdhSceneFileReads = preload("scene_file_reads.gd")
 const GdhSerialisation = preload("serialisation.gd")
 
 static var also_saved: Array[Dictionary] = []
+static var batched: GdhSceneFile = null
 
 var written_pack: PackedScene = null
+var held_pack: PackedScene = null
+var follows: Array[Array] = []
+var _borrowed: bool = false
 var _checked_pack: PackedScene = null
 var _opened_with: Dictionary = {}
 var _text: String = ""
@@ -29,8 +34,49 @@ var unmade: GdhUnmadeConnections = GdhUnmadeConnections.new()
 # Assigned here: an outside assignment marks this script changed in the editor, and every save then
 # reloads it.
 static func clear_call_notes() -> void:
+	batched = null
 	also_saved.clear()
 	GdhUnmadeConnections.clear_note()
+
+
+# The editor's own nodes, unsaved changes and all. They stay the editor's, so close leaves them.
+func hold(scene_path: String) -> Dictionary:
+	path = scene_path
+	if not GdhEditorFiles.editor_serves():
+		return { "ok": false, "error": GdhSceneFileReads.NEEDS_EDITOR }
+	for open_root: Node in EditorInterface.get_open_scene_roots():
+		if open_root.scene_file_path == scene_path:
+			root = open_root
+	if root == null:
+		return {
+			"ok": false,
+			"error":
+			(
+				"%s is not open in the editor, so there is nothing unsaved to read: leave from out "
+				+ "to read the saved file, or open it in the editor first."
+			)
+			% scene_path,
+		}
+	_borrowed = true
+	held_pack = PackedScene.new()
+	var packing: Error = held_pack.pack(root)
+	if packing != OK:
+		return refuse("Failed to pack %s: %s" % [scene_path, error_string(packing)])
+	_state = held_pack.get_state()
+	_base_paths = makers(_state)
+	return {}
+
+
+func hold_copy(scene_path: String) -> Dictionary:
+	var refused: Dictionary = hold(scene_path)
+	if refused.is_empty():
+		root = held_pack.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
+		_borrowed = false
+	return refused
+
+
+static func batch(scene: GdhSceneFile) -> void:
+	batched = scene
 
 
 func open(scene_path: String, for_writing: bool) -> Dictionary:
@@ -152,6 +198,10 @@ func _note_loaded(top: Node) -> void:
 	for node: Node in top.find_children("*", "", true, true):
 		if node.owner == root:
 			_loaded[node.get_instance_id()] = path_of(node)
+
+
+func removed_by_id(id: int) -> void:
+	_removed[id] = true
 
 
 func removed(top: Node) -> void:
@@ -309,7 +359,7 @@ func _repointed(
 		if own and not holding.is_empty():
 			asked(top, holding.keys())
 		for named: String in holding:
-			var fits: bool = _takes(holding[named], now)
+			var fits: bool = is_of(holding[named], now)
 			top.set(named, _repointed_value(top.get(named), was, now if fits else null))
 			if not fits and own:
 				unheld.append({ "nodePath": path_of(top), "property": named })
@@ -347,7 +397,7 @@ static func _repointed_value(value: Variant, was: Node, put: Variant) -> Variant
 	return listed
 
 
-static func _takes(type: String, node: Node) -> bool:
+static func is_of(type: String, node: Node) -> bool:
 	if type.is_empty() or ClassDB.class_exists(type):
 		return type.is_empty() or node.is_class(type)
 	var attached: Variant = node.get_script()
@@ -388,7 +438,7 @@ func refuse(error: String) -> Dictionary:
 
 
 func close() -> void:
-	if root != null:
+	if self != batched and root != null and not _borrowed:
 		root.free()
 		root = null
 
@@ -423,6 +473,8 @@ func stores(at: String, property: String, given: Variant) -> bool:
 
 
 func write(check: Callable = Callable()) -> Dictionary:
+	if self == batched:
+		return _tried(check)
 	var unmade_lines: PackedStringArray = unmade.connection_lines(root)
 	if not unmade_lines.is_empty() and not path.ends_with(".tscn"):
 		return refuse(
@@ -459,25 +511,44 @@ func _lost_said() -> String:
 	)
 
 
-func _write(check: Callable) -> Dictionary:
+func _tried(check: Callable) -> Dictionary:
+	var checked: Array = _checked(check)
+	var packed: PackedScene = checked[0]
+	if packed == null:
+		return checked[1]
+	written_pack = packed
+	_state = packed.get_state()
+	_was_at.clear()
+	return {}
+
+
+func _checked(check: Callable) -> Array:
 	var lost: String = _lost_said()
 	if not lost.is_empty():
-		return refuse(lost)
+		return [null, refuse(lost)]
 	var packed: PackedScene = PackedScene.new()
 	var packing: Error = packed.pack(root)
 	if packing != OK:
-		return refuse("Failed to pack %s: %s" % [path, error_string(packing)])
-	var headless: bool = not Engine.is_editor_hint()
-	if headless:
+		return [null, refuse("Failed to pack %s: %s" % [path, error_string(packing)])]
+	if not Engine.is_editor_hint():
 		var settled: Array = _headless_packed(packed)
 		var unsettled: String = str(settled[1])
 		if not unsettled.is_empty():
-			return refuse(unsettled)
+			return [null, refuse(unsettled)]
 		packed = settled[0]
 	if check.is_valid():
 		var failed: String = _failed_check(packed, check)
 		if not failed.is_empty():
-			return refuse(failed)
+			return [null, refuse(failed)]
+	return [packed, {}]
+
+
+func _write(check: Callable) -> Dictionary:
+	var checked: Array = _checked(check)
+	var packed: PackedScene = checked[0]
+	if packed == null:
+		return checked[1]
+	var headless: bool = not Engine.is_editor_hint()
 	if path == _opened_at and FileAccess.get_sha256(path) != _opened_sha:
 		return refuse(
 			(

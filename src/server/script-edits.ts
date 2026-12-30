@@ -1,12 +1,14 @@
 import { existsSync } from 'node:fs';
+import { protectedRefusal } from '../access.js';
 import type { ToolResponse } from '../answer-json.js';
 import { cachedClassesAsync } from '../class-cache.js';
 import { isToolScript } from '../class-declarations.js';
+import { renameCsharp } from '../csharp-rename.js';
 import { errorMessage } from '../errors.js';
 import type { GodotLSPClient } from '../lsp_client.js';
 import { LSPTimeout, normalizeLSPError } from '../lsp-errors.js';
 import { resolveWithinProject } from '../paths.js';
-import type { NameTaken, RenameOutcome } from '../rename-context.js';
+import type { NameTaken, RenameOutcome, RenameRequest } from '../rename-context.js';
 import { writeLeftAloneDetail } from '../rename-report.js';
 import { renameSymbol } from '../rename-symbol.js';
 import { applyRewrites } from '../rewrites.js';
@@ -19,6 +21,8 @@ import {
   readString,
   readStringArray,
 } from '../tool-args.js';
+import { csharpLsp } from './csharp-language-server.js';
+import { isCsharp } from './csharp-scripts.js';
 import { editorHasOpen, settingKeysOf } from './editor-connection.js';
 import { compileScripts } from './engine-diagnostics.js';
 import { headlessOperation, headlessOutcomeAnswer, runHeadless } from './headless-ops.js';
@@ -162,33 +166,43 @@ export async function handleModifyScript(server: GodotServer, args: OperationPar
   }
   const written = await runHeadless(server, 'modify_script', args);
   const scriptPath = readNonEmptyString(args, 'scriptPath');
-  if (
-    written.isError === true ||
-    !project.ok ||
-    scriptPath === undefined ||
-    !editorHasOpen(server, project.value.path)
-  ) {
+  if (written.isError === true || !project.ok || scriptPath === undefined) {
+    return written;
+  }
+  const reloaded = await reloadWritten(server, project.value.path, scriptPath);
+  if (reloaded === null) {
     return written;
   }
   const answer = asParams(JSON.parse(written.content[0]?.text ?? '{}'));
-  const source = sourceOfClass(project.value.path, scriptPath);
+  return server.jsonTextResponse({ ...answer, ...reloaded });
+}
+
+// What an open editor made of a script written under it, or null with no editor serving the project.
+export async function reloadWritten(
+  server: GodotServer,
+  projectPath: string,
+  scriptPath: string,
+): Promise<OperationParams | null> {
+  if (!editorHasOpen(server, projectPath)) {
+    return null;
+  }
+  const source = sourceOfClass(projectPath, scriptPath);
   const done = await reloadInEditor(
     server,
     [{ script: scriptPath, tool: source !== null && isToolScript(source) }],
-    project.value.path,
+    projectPath,
   );
   const problem = done.notReloaded[0]?.problem;
   const notes = [
     ...(problem === undefined ? [] : [staleCopyNote(problem)]),
     ...(done.unsavedInEditor.length > 0 ? [unsavedInEditorNote(done.unsavedInEditor)] : []),
   ];
-  return server.jsonTextResponse({
-    ...answer,
+  return {
     editorReloaded: done.reloaded.length > 0,
     ...(done.reloadedFirst.length > 0 ? { reloadedFirst: done.reloadedFirst } : {}),
     ...(done.unsavedInEditor.length > 0 ? { unsavedInEditor: true } : {}),
     ...(notes.length > 0 ? { editorNote: notes.join(' ') } : {}),
-  });
+  };
 }
 
 export async function handleRenameSymbol(server: GodotServer, given: OperationParams): Promise<ToolResponse> {
@@ -216,23 +230,55 @@ export async function handleRenameSymbol(server: GodotServer, given: OperationPa
   if (moveTo !== null && !moveTo.ok) {
     return server.createErrorResponse(moveTo.reason);
   }
-  const waited = await waitForTheEditorOpenedHere(server, args, []);
-  if (waited !== null) {
-    return waited;
-  }
   const symbol = readNonEmptyString(args, 'symbol') ?? '';
   const newName = readNonEmptyString(args, 'newName') ?? '';
-  const unseen = await classesAMemberRenameCannotType(server, args, scriptPath.absolutePath, symbol);
-  if (unseen !== null) {
-    return unseen;
+  if (isCsharp(scriptPath.relativePath)) {
+    return await renameCsharpInTheProject(server, args, {
+      projectPath,
+      scriptPath: scriptPath.absolutePath,
+      symbol,
+      newName,
+      newScriptPath: moveTo === null ? null : moveTo.absolutePath,
+    });
   }
-  return await renameInTheProject(server, args, {
+  return await renameGdscriptInTheProject(server, args, {
     projectPath,
     scriptAbsolute: scriptPath.absolutePath,
     newScriptAbsolute: moveTo === null ? null : moveTo.absolutePath,
     symbol,
     newName,
   });
+}
+
+async function renameGdscriptInTheProject(
+  server: GodotServer,
+  args: OperationParams,
+  rename: Parameters<typeof renameInTheProject>[2],
+): Promise<ToolResponse> {
+  const waited = await waitForTheEditorOpenedHere(server, args, []);
+  if (waited !== null) {
+    return waited;
+  }
+  const unseen = await classesAMemberRenameCannotType(server, args, rename.scriptAbsolute, rename.symbol);
+  return unseen ?? (await renameInTheProject(server, args, rename));
+}
+
+async function renameCsharpInTheProject(
+  server: GodotServer,
+  args: OperationParams,
+  request: RenameRequest,
+): Promise<ToolResponse> {
+  const found = await csharpLsp(server, request.projectPath);
+  if (!found.ok) {
+    return found.response;
+  }
+  const outcome = await renameCsharp(request, found.client).catch(
+    (error: unknown): RenameOutcome => ({
+      ok: false,
+      reason: found.client.explain(error),
+    }),
+  );
+  return await writeTheRename(server, args, request, outcome, null);
 }
 
 async function renameInTheProject(
@@ -323,6 +369,13 @@ async function writeTheRename(
     return server.jsonTextResponse({ preview: true, ...outcome.report });
   }
 
+  const kept = protectedRefusal(
+    projectPath,
+    outcome.rewrites.flatMap((rewrite) => [rewrite.absolute, rewrite.writeTo]),
+  );
+  if (kept !== null) {
+    return server.createErrorResponse(kept);
+  }
   const settingsBefore = editorHasOpen(server, projectPath) ? settingKeysOf(projectPath) : null;
   try {
     applyRewrites(outcome.rewrites);

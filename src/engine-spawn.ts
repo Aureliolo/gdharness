@@ -21,6 +21,7 @@ export interface EngineLaunch {
   readonly lane?: number;
   readonly windowed?: boolean;
   readonly spawned?: (seedMs: number) => void;
+  readonly env?: NodeJS.ProcessEnv;
 }
 
 export function heldToCores(

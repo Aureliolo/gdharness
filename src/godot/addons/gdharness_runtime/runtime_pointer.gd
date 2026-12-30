@@ -1,6 +1,7 @@
 extends RefCounted
 
 const GdhHover = preload("runtime_hover.gd")
+const GdhReplay = preload("runtime_replay.gd")
 const DESKTOP_VARIABLE: String = "GDHARNESS_DESKTOP"
 
 static var _pointer_explained: bool = false
@@ -85,6 +86,7 @@ func send(viewport: Variant, event: InputEventMouse) -> void:
 	if event is InputEventMouseButton:
 		_pushed_held = event.button_mask
 	var held: Object = viewport
+	GdhReplay.pushed(held as Viewport, event)
 	(held as Viewport).push_input(event)
 
 

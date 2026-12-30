@@ -1,7 +1,7 @@
 # The project's files
 
-Renames and moves, the class cache, the project's warnings and names, and what boots and walks
-leave alone.
+Renames and moves, fetched assets, the class cache, the project's warnings and names, and
+what boots and walks leave alone.
 [How it works](architecture.md) lists the other pages.
 
 ## Renames and moves
@@ -44,6 +44,27 @@ changed scripts are compiled in a fresh engine.
 file's `.import` and `.uid` move beside it. Like the rename, it reads and writes the files itself. A
 scene or resource saved as `.scn` or `.res` cannot be rewritten and is refused.
 
+### Copying, deleting and replacing
+
+`resource_edit copy`, `delete`, `replace` and `write_text` (`src/server/project-files.ts`)
+read and write the files themselves, then settle as a move does. A copy is planned as a move, so
+what the copied files say of each other points at the copies. It takes no `.uid`, so the engine
+gives it its own, and it drops a copied `class_name`.
+
+A delete asks the engine what refers to each file that goes, with those files left out as
+referrers. A `.scn` or `.res` naming one counts too.
+
+### Repairing a move made elsewhere
+
+`resource_edit repair` (`src/server/project-reports.ts`) takes the references to files that
+are not there, and the ones a uid finds elsewhere. A uid proves where the file went. Failing that,
+one file of the same name does. Two files of that name prove nothing, so both are listed. The
+proven moves are then rewritten as `resource_edit move` rewrites them, without moving a file.
+
+The same pass over the project answers `unused` and `map`. `unused` is what nothing reaches from
+`project.godot`, the config and data files, addons, tests and editor scripts. A path built in code
+cannot be followed, so it answers candidates.
+
 ### Telling the editor about a move
 
 An editor serving the project is then told what moved, as its own FileSystem dock tells itself.
@@ -54,6 +75,45 @@ autoload's script. Each of those holds an old path the editor would otherwise sa
 The editor keeps a tab's path twice, on the scene's root and in its own list of scenes. A script can
 set only the first. Reading the tab again renews the second. With no editor, an import pass rebuilds
 the UID table and the class cache. Then the changed scripts are compiled.
+
+## Fetched assets
+
+`project_import search_assets` and `fetch_asset` use the APIs of
+[Poly Haven](https://github.com/Poly-Haven/Public-API/blob/master/ToS.md) and
+[ambientCG](https://docs.ambientcg.com/api/), whose assets are CC0. Nothing is asked of either
+until one of these is called, and a request carries the name `gdharness` and what was asked for.
+
+A download is https only and at most 256 MiB, packed or unpacked. It goes into a folder that did
+not exist. Only image, sound, model and text files are kept, and an archive naming a path outside
+its folder is refused whole. `SOURCE.txt` beside the files names the source and licence.
+
+## What a call changed
+
+Every call that writes the project's files is kept as one change: each file it added, changed or
+removed, as it was and as it became (`src/history.ts`). Calls that overlap on one project are kept
+as one change. `resource_edit history` lists the changes and compares one with the files now.
+`resource_edit restore` puts its files back. It writes nothing when a file changed after the call,
+unless `overwrite` is true. A restore is a change of its own.
+
+Reading every file around every call costs seconds in a large project, so a call does not
+(`src/recording.ts`). Read before the call are the files and folders its arguments name,
+`project.godot`, `export_presets.cfg` and the audio bus layout. A rename, a move and a replacement
+read each other file they rewrite as they come to it. A watch on the project names every other
+file written during the call. Such a file is listed with `earlierContent: not kept`, and a restore
+leaves it as it is. When the watch loses events, the change says `othersMayBeMissing`.
+
+Git is the history of a project. This covers what git does not hold: a project without git, a file
+it ignores or does not track, and the uncommitted work a call wrote over.
+
+The copies are in `history` under gdharness's cache folder, never in the project. A project keeps
+200 MB of them for 14 days, and its newest change whatever its size. A file over 8 MB is named
+under `tooLargeToKeep` and not copied. A `.uid` or `.import` file written by the engine, with its
+own file unchanged, is left out.
+
+With an editor serving the project, each change is also a step in its undo history, named for the
+call. Ctrl+Z writes the files back and Ctrl+Shift+Z puts them again. The step is in the editor's
+global history, since reloading a scene clears the scene's own. It leaves the files alone, with a
+warning, when one of them changed since or has unsaved edits open.
 
 ## The class cache
 
@@ -213,9 +273,12 @@ writes the class cache there because that is what it was asked to do.
 project, rather than `--script`. That pass is the only thing that mints a `.uid`.
 So it scans, writes under `.godot`, and writes a `.uid` beside each script and shader that had none.
 
-It writes no file that already exists. The pass leaves every scene byte for byte as it was. A
+The pass writes no file that already exists. It leaves every scene byte for byte as it was. A
 headless resave would rebuild the header from what the engine could see. It would drop `load_steps`
 and the scene's own `uid=`. That would delete the very references the op exists to keep resolvable.
+
+With `resources: true` it also gives each `.tscn` and `.tres` that has no UID one, through
+`ResourceSaver.set_uid`, which does not load the resource.
 
 ## What a project walk skips
 

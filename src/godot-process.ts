@@ -1,5 +1,6 @@
 import type { CallSlot } from './engine-slots.js';
 import type { GameLog } from './game-log.js';
+import type { RunNetwork } from './netplay/run-network.js';
 import type { EditorPlay, RestartedFrom } from './run-record.js';
 import type { ChildProcess } from './spawn.js';
 
@@ -32,6 +33,7 @@ export interface GodotProcess {
   restartedFrom?: readonly RestartedFrom[];
   pickedUp?: boolean;
   exported?: true;
+  shippedRuntime?: true;
   throughEditor: boolean;
   pickedUpPlaying?: boolean;
   consoleLost?: boolean;
@@ -51,6 +53,7 @@ export interface GodotProcess {
   idleStopped?: number;
   endedHere?: string | null;
   brokeOn: string | null;
+  network?: RunNetwork;
 }
 
 export interface SpawnedGame extends GodotProcess {

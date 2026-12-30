@@ -142,13 +142,14 @@ jobs:
           version="${VERSION}"
           archive="dist/gdharness-${version}.tgz"
           checksum="${archive}.sha256"
+          bundle="dist/gdharness-${version}.mcpb"
 
-          if [[ ! -s "${archive}" || ! -s "${checksum}" ]]; then
-            echo "Release archive or checksum is missing or empty." >&2
+          if [[ ! -s "${archive}" || ! -s "${checksum}" || ! -s "${bundle}" ]]; then
+            echo "Release archive, checksum or bundle is missing or empty." >&2
             exit 1
           fi
 
-          expected_assets="$(printf '%s\n' "${archive}" "${checksum}")"
+          expected_assets="$(printf '%s\n' "${bundle}" "${archive}" "${checksum}")"
           actual_assets="$(find dist -maxdepth 1 -type f -print | sort)"
           if [[ "${actual_assets}" != "${expected_assets}" ]]; then
             echo "dist contains stale or unexpected release assets." >&2
@@ -161,6 +162,7 @@ jobs:
           {
             echo "archive=${archive}"
             echo "checksum=${checksum}"
+            echo "bundle=${bundle}"
           } >> "${GITHUB_OUTPUT}"
         id: assets
 
@@ -171,13 +173,14 @@ jobs:
           path: |
             ${{ steps.assets.outputs.archive }}
             ${{ steps.assets.outputs.checksum }}
+            ${{ steps.assets.outputs.bundle }}
           if-no-files-found: error
           retention-days: 1
 
       # Written here rather than where the release is created, because this job has the checkout
       # and the toolchain and that one deliberately has neither: it holds `contents: write` and
       # runs no code from the repository. Outside `dist`, which is checked above for holding
-      # exactly the archive and its checksum.
+      # exactly the archive, its checksum and the bundle.
       - name: Write the changelog
         shell: bash
         env:
@@ -232,7 +235,7 @@ jobs:
           archive="dist/gdharness-${VERSION}.tgz"
           checksum="${archive}.sha256"
 
-          expected_assets="$(printf '%s\n' "${archive}" "${checksum}")"
+          expected_assets="$(printf '%s\n' "dist/gdharness-${VERSION}.mcpb" "${archive}" "${checksum}")"
           actual_assets="$(find dist -maxdepth 1 -type f -print | sort)"
           if [[ "${actual_assets}" != "${expected_assets}" ]]; then
             echo "Downloaded artifact contains unexpected release assets." >&2
@@ -331,6 +334,7 @@ jobs:
           path: |
             dist/gdharness-${{ needs.build_test.outputs.version }}.tgz
             dist/gdharness-${{ needs.build_test.outputs.version }}.tgz.sha256
+            dist/gdharness-${{ needs.build_test.outputs.version }}.mcpb
             dist/gdharness-${{ needs.build_test.outputs.version }}.spdx.json
           if-no-files-found: error
           retention-days: 1
@@ -359,6 +363,7 @@ jobs:
           subject-path: |
             dist/gdharness-${{ needs.build_test.outputs.version }}.tgz
             dist/gdharness-${{ needs.build_test.outputs.version }}.tgz.sha256
+            dist/gdharness-${{ needs.build_test.outputs.version }}.mcpb
             dist/gdharness-${{ needs.build_test.outputs.version }}.spdx.json
 
       - name: Attest SBOM

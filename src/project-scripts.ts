@@ -4,9 +4,15 @@ import { declaredClassOf, eachScript } from './class-declarations.js';
 import { Refusal } from './errors.js';
 import { codeOf } from './gdscript-regions.js';
 import { type ClassBody, shapeOf } from './gdscript-shape.js';
+import { isRecord } from './records.js';
 import { parseProjectGodot } from './resources.js';
 
-const SUITE_BASE = 'GdUnitTestSuite';
+export type TestRunner = 'gdunit4' | 'gut';
+
+const SUITE_BASES: Readonly<Record<TestRunner, string>> = { gdunit4: 'GdUnitTestSuite', gut: 'GutTest' };
+const GUT_SUITE_SCRIPT = 'res://addons/gut/test.gd';
+const GUT_INNER_PREFIX = 'Test';
+const GUT_CONFIG = '.gutconfig.json';
 const CASE_PREFIX = 'test_';
 const NEEDS_WINDOW = 'GDHARNESS_NEEDS_WINDOW';
 const TOGETHER = 'GDHARNESS_TOGETHER';
@@ -40,6 +46,26 @@ export interface DeclaredSuite {
   readonly together: boolean;
   readonly accessible: boolean;
   readonly keptRows?: Readonly<Record<string, readonly number[]>>;
+  readonly classes?: readonly SuiteClass[];
+}
+
+interface SuiteClass {
+  readonly name: string;
+  readonly cases: readonly string[];
+}
+
+function gutFileNames(projectPath: string): { prefix: string; suffix: string } {
+  let config: unknown = null;
+  try {
+    config = JSON.parse(readFileSync(join(projectPath, GUT_CONFIG), 'utf8'));
+  } catch {
+    // GUT's defaults stand.
+  }
+  const said = (key: string, otherwise: string): string => {
+    const value = isRecord(config) ? config[key] : undefined;
+    return typeof value === 'string' ? value : otherwise;
+  };
+  return { prefix: said('prefix', 'test_'), suffix: said('suffix', '.gd') };
 }
 
 interface ReadScript {
@@ -103,7 +129,10 @@ export class ProjectScripts {
   readonly notSearched: readonly string[];
   private readonly guessWindow: boolean;
 
-  constructor(projectPath: string) {
+  readonly runner: TestRunner;
+
+  constructor(projectPath: string, runner: TestRunner = 'gdunit4') {
+    this.runner = runner;
     this.projectPath = projectPath;
     let settings: Record<string, unknown> = {};
     try {
@@ -213,15 +242,37 @@ export class ProjectScripts {
   }
 
   suite(path: string): DeclaredSuite | null {
-    const cases = new Set<string>();
     const declared: SuiteConstants = {
       said: undefined,
       together: undefined,
       accessible: undefined,
       guessed: false,
     };
+    const own = this.casesAlong(path, { path, via: [] }, declared);
+    if (own === null) {
+      return null;
+    }
+    if (this.runner === 'gdunit4') {
+      return suiteDeclared(path, own, declared);
+    }
+    const inner = (this.script(path)?.body.inner ?? []).flatMap(({ name }) => {
+      if (name?.startsWith(GUT_INNER_PREFIX) !== true) {
+        return [];
+      }
+      const cases = this.casesAlong(path, { path, via: [name] }, declared);
+      return cases === null ? [] : [{ name, cases: [...cases].toSorted() }];
+    });
+    const classes = [{ name: '', cases: [...own].toSorted() }, ...inner].filter(
+      (one) => one.cases.length > 0,
+    );
+    const suite = suiteDeclared(path, new Set(classes.flatMap((one) => one.cases)), declared);
+    return suite === null ? null : { ...suite, classes };
+  }
+
+  private casesAlong(suite: string, start: Link, declared: SuiteConstants): Set<string> | null {
+    const cases = new Set<string>();
     const seen = new Set<string>();
-    let at: Link = { path, via: [] };
+    let at = start;
     while (!seen.has(`${at.path}.${at.via.join('.')}`)) {
       seen.add(`${at.path}.${at.via.join('.')}`);
       const read = this.script(at.path);
@@ -232,13 +283,13 @@ export class ProjectScripts {
       for (const func of caseFunctionsIn(body)) {
         cases.add(func);
       }
-      this.readConstants(path, at.path, read.code, declared);
+      this.readConstants(suite, at.path, read.code, declared);
       const base = this.baseOf(at.path, body.extendsAs);
       if (base === null) {
         return null;
       }
       if (this.isSuiteBase(base)) {
-        return suiteDeclared(path, cases, declared);
+        return cases;
       }
       if ('name' in base) {
         return null;
@@ -256,9 +307,12 @@ export class ProjectScripts {
   }
 
   private isSuiteBase(base: Base): boolean {
-    return 'name' in base
-      ? base.name === SUITE_BASE
-      : base.via.length === 0 && base.path === this.classes.get(SUITE_BASE);
+    const name = SUITE_BASES[this.runner];
+    if ('name' in base) {
+      return base.name === name;
+    }
+    const script = this.runner === 'gut' ? GUT_SUITE_SCRIPT : undefined;
+    return base.via.length === 0 && (base.path === this.classes.get(name) || base.path === script);
   }
 
   private bodyOf(body: ClassBody, via: readonly string[]): ClassBody | undefined {
@@ -289,10 +343,19 @@ export class ProjectScripts {
   }
 
   suitesUnder(roots: readonly string[]): DeclaredSuite[] {
-    return this.searched(roots).flatMap((path) => this.suite(path) ?? []);
+    const names = this.runner === 'gut' ? gutFileNames(this.projectPath) : null;
+    return this.searched(roots)
+      .filter((path) => {
+        const file = path.slice(path.lastIndexOf('/') + 1);
+        return names === null || (file.startsWith(names.prefix) && file.endsWith(names.suffix));
+      })
+      .flatMap((path) => this.suite(path) ?? []);
   }
 
   uncollectedUnder(roots: readonly string[]): { readonly path: string; readonly cases: readonly string[] }[] {
+    if (this.runner === 'gut') {
+      return [];
+    }
     const named = roots
       .filter((root) => root.endsWith('.gd'))
       .map((root) => this.spelled(root))

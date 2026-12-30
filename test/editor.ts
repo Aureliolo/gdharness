@@ -38,6 +38,7 @@ import {
   testAWriteThroughTheEditorBehindALinkOutIsRefused,
 } from './editor/file-links.js';
 import { testLanguageServer, testTheLspCommandBridgesToTheEditor } from './editor/language-server.js';
+import { testA3DLevelIsBuiltInTheEditor } from './editor/level-building.js';
 import {
   testAPathWritesOneComponent,
   testASetIsReadBack,
@@ -46,6 +47,7 @@ import {
   testSignalsAreTheFilesOwn,
   testValuesSurviveBeingRead,
 } from './editor/node-values-and-signals.js';
+import { testEditorSettingsMessagesAndThePanel } from './editor/panel.js';
 import {
   testAnEditDoesNotReachTheRunningGame,
   testAPlayedGameIsProfiled,
@@ -98,12 +100,16 @@ import {
   testAScenesInstancedAndPlaced,
 } from './editor/scene-instances-and-moves.js';
 import {
+  testABatchIsWrittenToAnOpenSceneWholeOrNotAtAll,
   testABranchIsSavedAsItsOwnScene,
   testACreateMakesWhatWasAsked,
   testALargeValueCrossesTheEditorsSocket,
   testAWriteBesideAViewportTextureSaysNothingOfItsPath,
   testSceneNodes,
 } from './editor/scene-nodes.js';
+import { testTheOpenSceneIsReadWithItsUnsavedChanges } from './editor/scene-reading.js';
+import { testCtrlZTakesBackAWriteAndPutsItAgain } from './editor/undo.js';
+import { testTheOpenEditorIsReadAndDriven } from './editor/workspace.js';
 import {
   testABakeReadsOnlyItsOwnScene,
   testAHeldSceneIsWrittenFromItsFile,
@@ -146,12 +152,14 @@ async function main(): Promise<void> {
 
   const CASES: [string, (editor: Editor) => Promise<void>][] = [
     ['testSceneNodes', testSceneNodes],
+    ['testTheOpenSceneIsReadWithItsUnsavedChanges', testTheOpenSceneIsReadWithItsUnsavedChanges],
     [
       'testAWriteBesideAViewportTextureSaysNothingOfItsPath',
       testAWriteBesideAViewportTextureSaysNothingOfItsPath,
     ],
     ['testALargeValueCrossesTheEditorsSocket', testALargeValueCrossesTheEditorsSocket],
     ['testABranchIsSavedAsItsOwnScene', testABranchIsSavedAsItsOwnScene],
+    ['testABatchIsWrittenToAnOpenSceneWholeOrNotAtAll', testABatchIsWrittenToAnOpenSceneWholeOrNotAtAll],
     ['testValuesSurviveBeingRead', testValuesSurviveBeingRead],
     ['testAValueTheSceneCannotHoldIsRefused', testAValueTheSceneCannotHoldIsRefused],
     ['testAPathWritesOneComponent', testAPathWritesOneComponent],
@@ -175,6 +183,7 @@ async function main(): Promise<void> {
     ['testAnimationEditsLandWhereKept', testAnimationEditsLandWhereKept],
     ['testTilesDrawWhatTheyName', testTilesDrawWhatTheyName],
     ['testABakeReadsOnlyItsOwnScene', testABakeReadsOnlyItsOwnScene],
+    ['testA3DLevelIsBuiltInTheEditor', testA3DLevelIsBuiltInTheEditor],
     ['testAWriteThroughTheEditorBehindALinkOutIsRefused', testAWriteThroughTheEditorBehindALinkOutIsRefused],
     ['testAKinSceneThatIsAFileLinkKeepsItsLink', testAKinSceneThatIsAFileLinkKeepsItsLink],
     ['testAChangeOfTypeThroughAFileLinkKeepsTheLink', testAChangeOfTypeThroughAFileLinkKeepsTheLink],
@@ -185,6 +194,7 @@ async function main(): Promise<void> {
     ['testASaveThroughAFileLinkToAnotherNameIsMade', testASaveThroughAFileLinkToAnotherNameIsMade],
     ['testACreateMakesWhatWasAsked', testACreateMakesWhatWasAsked],
     ['testEditorRescan', testEditorRescan],
+    ['testCtrlZTakesBackAWriteAndPutsItAgain', testCtrlZTakesBackAWriteAndPutsItAgain],
     ['testAReimportGoesThroughTheEditor', testAReimportGoesThroughTheEditor],
     ['testAReimportTakesInFilesTheEditorHasNotSeen', testAReimportTakesInFilesTheEditorHasNotSeen],
     ['testARunImportsThroughTheEditorFirst', testARunImportsThroughTheEditorFirst],
@@ -226,6 +236,8 @@ async function main(): Promise<void> {
     ['testAutoReloadMissesNoWrite', testAutoReloadMissesNoWrite],
     ['testAutoReloadKeepsUnsavedEdits', testAutoReloadKeepsUnsavedEdits],
     ['testAutoReloadLeavesAGoneScene', testAutoReloadLeavesAGoneScene],
+    ['testTheOpenEditorIsReadAndDriven', testTheOpenEditorIsReadAndDriven],
+    ['testEditorSettingsMessagesAndThePanel', testEditorSettingsMessagesAndThePanel],
     ['testAShownSceneIsSavedAsTheEditorHoldsIt', testAShownSceneIsSavedAsTheEditorHoldsIt],
     ['testACaptureOfASceneThatDoesNotLoadIsRefusedFirst', testACaptureOfASceneThatDoesNotLoadIsRefusedFirst],
     ['testASaveFromTheEditorIsAskedByName', testASaveFromTheEditorIsAskedByName],

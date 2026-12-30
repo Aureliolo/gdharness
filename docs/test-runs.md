@@ -7,10 +7,17 @@ as well as on its exit code.
 
 An agent runs suites with the `project_test` tool instead. It starts the same runner and judges the
 output the same way, in one engine, or in two when the suites named mix windowed and headless ones.
-[Tools](tools.html) has its arguments. From a terminal, `gdharness test` with no arguments runs every
-suite under `tests/` and `test/`.
+[Tools](tools.html) has its
+arguments. From a terminal, `gdharness test`
+with no arguments runs every suite under `tests/` and `test/`.
 
-It needs gdUnit4 6.0 or later under `addons/gdUnit4`. It uses the Godot that `GODOT_PATH`
+A project with GUT under `addons/gut` and no gdUnit4 has its GUT suites run instead, and `--gut`
+picks them where both are installed. They run in one engine, with no split over engines and no kept
+passes, so the pages below describe gdUnit4 runs. Each failure is printed with its file and line,
+the exit codes are the same, and `--deadline` (600 seconds) ends a hung run. Only `--godot`,
+`--deadline`, `--tests` and `--engine-arg` apply.
+
+For gdUnit4 it needs 6.0 or later under `addons/gdUnit4`. It uses the Godot that `GODOT_PATH`
 names. Without that, it looks in the usual places, then at the engine the project's own harness
 config names.
 

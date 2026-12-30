@@ -9,9 +9,9 @@ import { get, text } from '../support/json.js';
 import { isRecord } from '../support/json-rpc.js';
 import { ServerProcess } from '../support/server.js';
 
-const MOST_LIST_CHARACTERS = 71_930;
+const MOST_LIST_CHARACTERS = 90_800;
 
-const MOST_TOOL_CHARACTERS = 6_500;
+const MOST_TOOL_CHARACTERS = 9_900;
 
 export function testTheToolListStaysSmall(): void {
   const sizes = buildToolDefinitions().map((tool) => ({
@@ -63,7 +63,11 @@ export async function testEveryToolTellsAClientWhatItCanChange(): Promise<void> 
         typeof title === 'string' && title.length > 0 && title !== name,
         `${name} has a title of its own`,
       );
-      assert.equal(annotations['openWorldHint'], false, `${name} works on the project and this machine only`);
+      assert.equal(
+        annotations['openWorldHint'],
+        name === 'editor_classes' || name === 'project_import',
+        `${name}: only the manual pages and the asset libraries reach past this machine`,
+      );
     }
 
     assert.equal(classOf('editor_status'), 'read', 'a status read changes nothing');

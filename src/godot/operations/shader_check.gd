@@ -1,7 +1,7 @@
 extends RefCounted
 
 
-static func shader_errors(path: String) -> Array[Dictionary]:
+static func shader_errors(path: String, unwritten: Variant = null) -> Array[Dictionary]:
 	# Headless output comes back with the answer, so these errors would come twice. The marks are
 	# logger.gd's, which the editor addon does not ship.
 	var headless: bool = not Engine.is_editor_hint()
@@ -9,11 +9,19 @@ static func shader_errors(path: String) -> Array[Dictionary]:
 		printerr("[gdharness] aside")
 	var caught: GdhShaderErrors = GdhShaderErrors.new()
 	var set_aside: Dictionary = {}
-	_cache_includes_from_disk(path, set_aside)
-	OS.add_logger(caught)
-	var shader: Shader = (
-		ResourceLoader.load(path, "Shader", ResourceLoader.CACHE_MODE_IGNORE) as Shader
+	var text: String = (
+		FileAccess.get_file_as_string(path) if unwritten == null else str(unwritten)
 	)
+	_cache_includes_from_disk(path, set_aside, text)
+	OS.add_logger(caught)
+	var shader: Shader = null
+	if unwritten == null:
+		shader = ResourceLoader.load(path, "Shader", ResourceLoader.CACHE_MODE_IGNORE) as Shader
+	else:
+		shader = Shader.new()
+		# Relative includes resolve against the path, so it is set before the code compiles.
+		shader.take_over_path(path)
+		shader.code = text
 	if shader != null:
 		var _uniforms: Array = shader.get_shader_uniform_list()
 	OS.remove_logger(caught)
@@ -43,12 +51,12 @@ static func shader_errors(path: String) -> Array[Dictionary]:
 
 
 static func _cache_includes_from_disk(
-	file: String, set_aside: Dictionary, seen: Dictionary = {}
+	file: String, set_aside: Dictionary, text: String, seen: Dictionary = {}
 ) -> void:
 	# ResourceLoader.get_dependencies answers an empty list for a shader with includes, and
 	# reloading compiles against the cached copy, so the lines are read from the text.
 	var finder: RegEx = RegEx.create_from_string('(?m)^\\s*#\\s*include\\s+"([^"\\n]+)"')
-	for found: RegExMatch in finder.search_all(FileAccess.get_file_as_string(file)):
+	for found: RegExMatch in finder.search_all(text):
 		var included: String = _include_path(found.get_string(1), file)
 		if included.is_empty() or seen.has(included):
 			continue
@@ -71,7 +79,9 @@ static func _cache_includes_from_disk(
 				held.resource_path = ""
 				current.resource_path = ""
 				current.take_over_path(included)
-		_cache_includes_from_disk(included, set_aside, seen)
+		_cache_includes_from_disk(
+			included, set_aside, FileAccess.get_file_as_string(included), seen
+		)
 
 
 static func _include_path(named: String, file: String) -> String:

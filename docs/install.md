@@ -76,6 +76,13 @@ npx -y gdharness@{{version}} setup --no-connect
 
 ## What it writes, and where
 
+To see it first, `--dry-run` prints what `setup` would install and add to each config, and writes
+nothing:
+
+```bash
+npx -y gdharness@{{version}} setup --dry-run --qwen
+```
+
 No harness config outside the project is written without a flag or a typed yes. {{home-count}} of the
 {{harness-count}} have no project-level config at all. For those, a yes writes the machine-wide
 file, because they read no other.
@@ -95,6 +102,27 @@ Each of the {{own-skill-count}} that do not gets a copy in its own directory. `-
 out.
 
 [What an install writes](what-install-writes.md) has every harness, its file and what `setup` decides.
+
+## Claude Desktop, as one file
+
+Each release carries `gdharness-{{version}}.mcpb`. Open it in Claude Desktop, which asks for the
+folder holding `project.godot` and for the Godot program. It serves that one project. The addons
+still go into the project with `setup --no-connect`. Use the bundle or `setup --claude-desktop`,
+not both.
+
+## Claude Code, as a plugin
+
+This repository is a Claude Code marketplace:
+
+```bash
+claude plugin marketplace add Aureliolo/gdharness
+claude plugin install gdharness@gdharness --scope project
+```
+
+The plugin starts the server for the folder Claude Code is open in, and compiles each `.gd` file
+Claude edits, so an error comes back right after the edit. It runs `npx`, finds Godot as the server
+does, and needs the addons from `setup --no-connect`. Use the plugin or `setup --claude-code`, not
+both.
 
 ## The config entry
 
@@ -129,6 +157,42 @@ in a config written by hand, the server waits for its configured port, 6505 unle
 No tool call takes its project from the environment. A call that needs one names it in
 `projectPath`. A `godot://` resource read has no arguments, so it reads `GDHARNESS_PROJECT`, then the
 connected editor's project, then the last `projectPath` a call named.
+
+### Listing fewer tools
+
+The server lists all 32 tools. A client that caps the number of tools, or a model with a small
+context, can be given fewer through `GDHARNESS_TOOLS` in the server's `env`:
+
+- `lean` lists two tools. `tool_help` lists and describes every tool, and `tool_call` runs one by
+  name. The whole list is then about 400 tokens instead of about 18,000. A harness that approves
+  calls by tool name sees only `tool_call`.
+- Family names with commas between, such as `scene,editor`, list those families. The families are
+  `project`, `scene`, `script-and-resource`, `editor`, `runtime` and `debug`.
+
+A call to a tool that is not listed is refused with the setting that lists it. A server started by
+hand also takes `gdharness --tools lean`. In a config, use the variable, because `upgrade` rewrites
+`args`.
+
+### Read-only mode and protected folders
+
+Two settings in the server's `env` hold back what it writes:
+
+- `GDHARNESS_READ_ONLY=1` refuses every op that changes something, by the effect each op is tagged
+  with in the tool reference. Ops that only read work. Running the game or calling a method in it
+  counts as a change: `editor_run start` and `check`, `runtime_invoke` `set` and `call`,
+  `runtime_input`, `debug_control`, `debug_state evaluate`, `project_test` and `editor_launch`
+  are all refused. Reading a game that someone else runs works, and so do captures, which write only
+  outside the project. A read may still refresh Godot's own cache under `.godot/`.
+- `GDHARNESS_PROTECT="addons,assets/source"` names folders of the project that the server does not
+  write to. A scene or resource write, a move, a rename, a reference repair or an export that would
+  touch a file in one is refused before anything is written. An import pass writes beside every file
+  it imports, so none runs while a file in a protected folder is behind or a script there has no uid:
+  that refuses a reimport, an export, a test run and an editor launch or rescan until the folder is
+  imported.
+
+This guards against an agent's slip and is no sandbox, since code run in Godot, a running game or an
+open editor can write whatever you can. A server started by hand also takes `--read-only` and
+`--protect LIST`. In a config, use the variables, because `upgrade` rewrites `args`.
 
 An existing config keeps everything already in it, including other servers. One that does not
 parse is refused rather than replaced.
@@ -223,7 +287,21 @@ the server's environment.
 
 The editor's language server reads every script in the project before it answers the first request
 after the editor starts. The server waits three minutes for that. A project whose language server
-reads for longer sets `GDHARNESS_LSP_INITIALIZE_TIMEOUT_MS`.
+reads for longer sets `GDHARNESS_LSP_INITIALIZE_TIMEOUT_MS`. The same wait covers the C# language
+server loading a project.
+
+## C# lookups and renames
+
+`script_info`'s symbols, completion, hover, definition and references, and `script_edit rename`, ask
+Microsoft's C# language server about a `.cs` file. It is a .NET tool and needs the .NET 10 runtime
+or newer. gdharness does not install it:
+
+```bash
+dotnet tool install --global roslyn-language-server --prerelease
+```
+
+The server is found on `PATH` or in `~/.dotnet/tools`, and `GDHARNESS_CSHARP_LSP` names one
+installed elsewhere. It needs the project's `.csproj` and no editor.
 
 ### Shorter waits
 
@@ -298,10 +376,15 @@ upgrade them itself.
 | -------------------- | ----------------------------------------------------------------------------------------- |
 | `setup`              | Addons in, editor plugins on, class list rebuilt                                          |
 | `setup --no-connect` | The same, and no harness configuration written                                            |
+| `setup --merge`      | The same, and the [merge driver](#merging-scenes-in-git) for scenes and settings          |
 | `upgrade`            | Reinstalls the addons and re-pins configs at this version                                 |
-| `uninstall`          | Removes the addons, plugin entries, autoload, skill and configs                           |
+| `uninstall`          | Removes the addons, plugin entries, autoload, skill, configs and merge driver             |
 | `doctor`             | Checks the install and names each problem. Exits 1 if there is one                        |
+| `doctor --report`    | The same for a bug report, without the project and home paths                             |
+| `hook`               | The plugin's check of an edited `.gd` file. Reads a Claude Code event                     |
 | `classes`            | Rebuilds the class cache from disk                                                        |
+| `check`              | Compiles every script. Exits 1 if one does not compile                                    |
+| `ci`                 | Writes a GitHub Actions workflow. See [CI for your game](#ci-for-your-game)               |
 | `runtime on` / `off` | Registers the runtime autoload, or takes it out again                                     |
 | `harnesses`          | Every harness, its flag and the file it reads                                             |
 | `editor open`        | Opens the editor as `editor_launch open` does, unless one runs                            |
@@ -315,6 +398,38 @@ passes its own pid, so its editor ends with it.
 Each of these except `harnesses` takes the project directory as its argument. It defaults to the one
 you are in. The directory must hold a `project.godot`. An unknown flag stops the command before it
 does anything. `gdharness help` lists each command's flags.
+
+### Merging scenes in git
+
+```bash
+npx -y gdharness@{{version}} setup --merge
+```
+
+This gives git a merge driver for `.tscn`, `.tres` and `project.godot`. It merges nodes,
+properties, connections and resources instead of lines. Two branches that each add a node to one
+scene merge by themselves. Resource ids that clash are renumbered.
+
+One property changed two ways is an ordinary git conflict on that property, between `<<<<<<< ours`
+and `>>>>>>> theirs`. So is a node that one branch removed and the other still needs. A file the
+driver cannot read with certainty gets git's own text merge.
+
+`setup --merge` adds three lines to `.gitattributes`, for you to commit, and one driver to the
+repository's git config. The driver runs the gdharness that set it up and downloads nothing. A clone
+without it merges as git always has. `upgrade` points the driver at the new version, and
+`uninstall` takes both out.
+
+### CI for your game
+
+```bash
+npx -y gdharness@{{version}} ci
+```
+
+It writes `.github/workflows/gdharness.yml` at the root of the repository. On each pull request, and
+on each push to `main` or `master`, the workflow installs the Godot release you ran this with and
+this gdharness, imports the project and compiles every script. Where the project has gdUnit4 or GUT
+and suites under `tests/` or `test/`, it runs them too. It reads the repository only and needs no
+secret. Commit the addons your scripts and tests use. A file already there is kept unless you add
+`--overwrite`, which also picks up newer versions and new suites.
 
 ### Addon versions
 
@@ -335,7 +450,7 @@ own directory stays, even when empty.
 
 gdharness keeps a cache folder, which `uninstall` leaves. It is `%LOCALAPPDATA%\gdharness` on
 Windows and `~/.cache/gdharness` on macOS and Linux, or `$XDG_CACHE_HOME/gdharness` where that is
-set.
+set. Its `history` folder holds the copies `resource_edit restore` reads.
 
 `uninstall` also leaves what gdharness wrote to the system's temporary folder, `%TEMP%` on Windows.
 The `gdharness` folder there holds run logs and `servers.log`. Where `XDG_RUNTIME_DIR` is set, that

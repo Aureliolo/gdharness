@@ -5,6 +5,7 @@ import { scriptsFingerprint } from '../class-fingerprint.js';
 import { readClassNote, updateClassNote } from '../class-note.js';
 import type { ScriptError } from '../gdunit-console.js';
 import { resolveWithinProject } from '../paths.js';
+import type { TestRunner } from '../project-scripts.js';
 import { unresolvedClassIn } from '../script-origins.js';
 import type { GodotServer } from '../server.js';
 import { asParams, readArray, readString } from '../tool-args.js';
@@ -32,10 +33,15 @@ function errorsIn(payload: { scripts: unknown[] }): { errors: ScriptError[]; dep
   return { errors, dependencies };
 }
 
+function gutNotLoadedNote(broken: number): string {
+  return `No tests ran: ${broken === 1 ? 'one script' : `${broken} scripts`} did not compile, and GUT would leave ${broken === 1 ? 'it' : 'them'} out and run the rest. scriptErrors has each error.`;
+}
+
 export async function scriptsThatDoNotLoad(
   server: GodotServer,
   projectPath: string,
   paths: readonly string[],
+  runner: TestRunner,
 ): Promise<ToolResponse | null> {
   const there = paths.filter((path) => {
     const resolved = resolveWithinProject(projectPath, path, { root: true });
@@ -82,7 +88,7 @@ export async function scriptsThatDoNotLoad(
     content: [
       {
         type: 'text',
-        text: `${scriptErrorsNote(all)} The run was never started: a headless engine compiled ${scripts.length === 1 ? 'the script' : `the ${scripts.length} scripts`} first, and no engine slot was asked for.`,
+        text: `${runner === 'gut' ? gutNotLoadedNote(broken) : scriptErrorsNote(all)} The run was never started: a headless engine compiled ${scripts.length === 1 ? 'the script' : `the ${scripts.length} scripts`} first, and no engine slot was asked for.`,
       },
       {
         type: 'text',

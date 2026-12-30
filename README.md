@@ -29,8 +29,8 @@ With gdharness and its four Godot addons, the agent can:
   happen, take a picture or a short clip, and read what the screen says now.
 - **Debug it.** Set breakpoints, step through code, read the variables in scope, and get every error
   with its file, line and backtrace.
-- **Test it.** Run the project's gdUnit4 suites over several engines at once and get back every case
-  that failed.
+- **Test it.** Run the project's gdUnit4 suites or its GUT suites, at once and get back every
+  case that failed.
 - **Build it.** Edit scenes, scripts, resources, animations and project settings, in the open editor
   or with no editor at all. Check that the project boots, with no window, and export a playable
   build.
@@ -40,8 +40,8 @@ With gdharness and its four Godot addons, the agent can:
 
 ## Install
 
-You need Godot 4.7 or 4.8, and Node 22 or newer. The script tools read GDScript, not C#. In your
-project folder, run the line for your agent:
+You need Godot 4.7 or 4.8, and Node 22 or newer. C# needs the .NET build of Godot and
+the .NET SDK. In your project folder, run the line for your agent:
 
 ```bash
 npx -y gdharness@1.4.74 setup --claude-code
@@ -107,9 +107,9 @@ cannot answer says which state it is in and what would change it.
 |           |                                                                                                        |
 | --------- | ------------------------------------------------------------------------------------------------------ |
 | Needs     | Godot 4.7 or 4.8, Node 22 or newer. Runs under Bun 1.4 too.                                            |
-| Surface   | 32 tools named `domain_verb`, 4 `godot://` resources and 3 prompts                                     |
+| Surface   | 32 tools named `domain_verb`, 10 `godot://` resources and 7 prompts                                    |
 | Reaches   | The editor that is open, a game it is playing, and the project on disk                                 |
-| Harnesses | 35, written inside the project wherever the harness has a project config                               |
+| Harnesses | 38, written inside the project wherever the harness has a project config                               |
 | Skill     | Written to `.agents/skills`, with a copy for Claude Code, Kiro and Cline                               |
 | Install   | npm, or a Sigstore-signed archive with an SBOM, SLSA Build Level 3                                     |
 | Proven    | Every tool driven in CI against Godot 4.8 on Windows, Linux and macOS, and 4.7 on Windows              |

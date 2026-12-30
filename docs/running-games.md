@@ -11,6 +11,28 @@ its debugger. A connected editor plays it when you pass `silent: false`, or when
 `editor/run/main_run_args` holds `--headless`. The server connects the debug adapter first, so the
 game's first lines are not lost. `debug_*` and `editor_output` answer for both.
 
+### A project without the addon
+
+`editor_run start` reaches a game in a project gdharness was never set up in, and changes no file
+or setting of it, `.godot` aside. Once the game is up, the server adds its own copy of the runtime to
+the running game over the engine's live editing. The autoloads, the main loop, the current scene and
+the exit code stay as they are. The answer says so under `runtime.withoutAddon`. An addon in the
+project wins over the server's copy.
+
+The addon is still needed for these:
+
+- an exported build, and a game the editor plays
+- a game that restarts itself, whose successor has no debugger
+- `gdharness playtest` and test suites
+- what has to be there before the main scene's first frames: a profile of the startup, a game that
+  quits at once, and `add_command` called from a `_ready`
+- a game with no scene file instanced exactly once in its tree, which the runtime cannot be added to
+
+The editor writes a `.import` beside an asset and a `.uid` beside a script as it imports. So where an
+import would add such a file, the start imports nothing and says so under `importNote`. The game then
+loads none of what was not imported. `project_import` imports it, and so does opening the project
+in the editor once.
+
 ### What makes a run spawned
 
 Some arguments have the server start the game even then, because the editor cannot be given them.
@@ -35,6 +57,32 @@ caller's variables go over that.
 `GDHARNESS_RUNTIME_DIR` is set last. Where `XDG_RUNTIME_DIR` is unset, the addon derives where it
 announces from the temporary directory. So a run given its own temporary directory would otherwise
 announce where nothing looks. Names beginning with `GDHARNESS_` are refused for the same reason.
+
+### A network between two games
+
+`network` on `editor_run start` tests netcode on one PC with delay and loss, with no administrator
+rights and no setting outside the server. Start the host, then the client with a `savesIn` of its
+own, since a start ends the run of its project and `user://` folder:
+
+```json
+{
+  "op": "start",
+  "projectPath": "/games/arena",
+  "savesIn": "/tmp/arena-client",
+  "args": ["--port={relayPort}"],
+  "network": { "hostPort": 7000, "delayMs": 80, "loss": 0.05 }
+}
+```
+
+The server opens a relay on 127.0.0.1 that forwards to `hostPort` there, and writes its port where
+`{relayPort}` stands in `args` or `env`. The client connects to that port on 127.0.0.1. `delayMs` is
+added each way, and `loss` is the share lost each way. `protocol` is `udp` for ENet, or `tcp` for
+WebSocket. A stream cannot lose bytes, so over `tcp` a loss holds a chunk and all behind it back by
+a resend, 200ms and a round trip. WebRTC and Steam are not relayed.
+
+The answers of `start`, `editor_output`, `wait` and `stop` carry `network`, with `toHost` and
+`toClient` counting what the relay `passed`, still has `held` and `dropped`. The relay goes when the
+client's run ends, or the server does.
 
 ### How long a start waits
 
@@ -389,14 +437,124 @@ script loop on its first frame can be broken into and asked where it is.
 A pause can land between frames, or in the runtime addon, whose `_process` runs first in every frame
 as an autoload's does. Either way it is stepped on to the next line of the game's own script. Nobody
 pausing a game means to read gdharness's code. Errors do not stop such a game
-(`--ignore-error-breaks`).
+(`--ignore-error-breaks`) unless `editor_run start` took `stopOnError: true`. That leaves the
+flag off, and the debugger sets it for the length of an `evaluate`, so an expression that fails
+does not stop the game a second time.
 
 A profiled run's profiler reads the same connection (`profile-capture.ts`). A mark (`editor_run
 profile` with `mark`) is the profile's totals at that moment. It is written beside the run's note,
 not held in the server. So a server that replaces this one counts `since: "mark"` from the same
 place.
 
+## Recording input and replaying it
+
+`runtime_input record` saves each input event the game gets, sent by a tool or by a player, with the
+frame it arrived on, into a new `file`, until `save_recording` or the game ends. `replay` sends the
+events again on the same frames, counted from its own start, so put the game in the state the
+recording began in first. To cover a game from its first frame, pass `editor_run start`
+`env {"GDHARNESS_RECORD": file}`, then `{"GDHARNESS_REPLAY": file}` in a fresh run.
+`GDHARNESS_SEED` beside it, or `seed` on `record`, seeds Godot's global generator, and the replay
+seeds it the same.
+
+A replay repeats the input, not the game. These can differ between the two runs:
+
+- random numbers from a `RandomNumberGenerator` of the game's own, or after `randomize()`
+- threads, the network, the clock and files under `user://`
+- anything that moves by `delta` or physics, since a frame takes no set time. Starting both runs with
+  `engineArgs ["--fixed-fps", "60"]` gives every frame the same delta.
+- what `runtime_invoke set` and `call`, `runtime_input choose` and the scrolling of a click did,
+  since none of them is input
+
+## Saved play tests
+
+`runtime_input sequence` runs a list of steps against the running game and says whether it
+passed. The same list in a file named `*.play.json` is a play test that
+`gdharness playtest` reruns:
+
+```json
+{
+  "scene": "res://main.tscn",
+  "seed": 7,
+  "watch": [{ "nodePath": "/root/Main", "property": "jumps" }],
+  "steps": [
+    { "expect": { "says": "Ready" } },
+    { "input": "action", "action": "ui_accept", "holdFrames": 3 },
+    { "frames": 5 },
+    { "expect": { "nodePath": "/root/Main", "property": "jumps", "value": 1 } },
+    { "capture": "after_jump.png" }
+  ]
+}
+```
+
+A step is one of these:
+
+- `input`, naming an op of `runtime_input`, with that op's arguments. `replay` with a
+  `file` plays a recording, found beside the test file.
+- `frames` or `seconds`, which lets the game run that long.
+- `expect`, a `nodePath`, `property` and `value`, or `says`, the text a control on screen
+  shows. `timeoutMs` waits for it to come true.
+- `capture`, a new `.png`. A headless game draws nothing, so the step is noted and skipped.
+
+The answer lists each step with what it did, what it saw when it failed, and which watched
+values it changed. The first step that fails ends the run.
+
+`gdharness playtest [project] [file ...]` runs the files named, or every `*.play.json` in the
+project. Each gets a headless game of its own at a fixed 60 frames a second, started from
+`scene` (the main scene without one) with `seed`. It exits 1 when a step fails, or the game
+errors, crashes, hangs or ends before its last step. It needs the runtime addon. A game already
+running is the one `runtime_input sequence` plays, so `scene` and `seed` count only for
+`gdharness playtest`.
+
+### Random playtest
+
+`editor_run explore` plays the game with random input and keeps what breaks it:
+
+```json
+{ "op": "explore", "projectPath": "/path/to/game", "seed": 1, "runs": 5 }
+```
+
+Each game is headless, starts from the main scene (or `scene`) with a `user://` of its own, and
+plays `frames` physics frames (1800). It clicks buttons on screen, presses the game's input
+actions and common keys, and clicks anywhere. It reports a script or engine error, a crash, a
+hang (`timeoutMs`) and a scene tree left paused through 600 frames.
+
+The answer lists each distinct fault once, with its seed and a file under `res://playtests`
+holding the steps that led there. `gdharness playtest` reruns that file. The same seed on the
+same build sends the same input.
+
+Each new fault is then rerun with inputs taken out, halves first and then smaller pieces. The time
+of an input taken out stays as a wait, and the file holds the shortest list seen to end in the same
+fault. `leftOut` counts the inputs gone. The reruns stop at `shrinkRuns` (20) or `shrinkMs`
+(45000) per fault, and `atLimit` says that they did. A fault that the first rerun does not bring
+back is answered with `repeats: false`, and its file keeps every step. `shrinkRuns: 0` skips this.
+
 ## Reading a running game
+
+### Commands a game offers
+
+A game or an addon offers the agent an action of its own, such as saving and restoring state, with
+one call. Without the addon the node is absent while `_ready` runs and the call is skipped, as in a
+release export.
+
+```gdscript
+func _ready() -> void:
+    var gdh: Node = get_node_or_null(^"/root/GdharnessRuntime")
+    if gdh:
+        gdh.call(&"add_command", "save_state", "Saves the run", save_state)
+
+
+func save_state(slot: int) -> String:
+    return "saved to %d" % slot
+```
+
+`runtime_invoke commands` lists each with its description and the arguments the method declares.
+`runtime_invoke command` runs one and answers its result. A command fails by calling
+`push_error` or by raising a script error, and the call answers that error.
+
+### Debugger messages
+
+`debug_state messages` lists what a game this server started sent with
+`EngineDebugger.send_message` under a prefix of its own.
 
 ### Reading the console
 

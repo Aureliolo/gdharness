@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cacheHome } from './cache-home.js';
+import { cappedBody } from './capped-body.js';
 import { isRecord } from './records.js';
 import { currentRunner, runLine } from './runner.js';
 
@@ -152,16 +153,11 @@ async function fetchLatest(registry: string): Promise<string | null> {
   if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
     return null;
   }
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of response.body) {
-    size += chunk.byteLength;
-    if (size > MAX_BODY_BYTES) {
-      return null;
-    }
-    chunks.push(chunk);
+  const body = await cappedBody(response.body, MAX_BODY_BYTES);
+  if (body === null) {
+    return null;
   }
-  const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  const parsed: unknown = JSON.parse(body.toString('utf8'));
   const version = isRecord(parsed) ? parsed['version'] : undefined;
   return typeof version === 'string' && VERSION.test(version) ? version : null;
 }

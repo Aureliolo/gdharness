@@ -1,4 +1,4 @@
-import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { callSignal } from '../call-signal.js';
@@ -14,6 +14,7 @@ import { PROFILE_FROM_START } from '../profile-capture.js';
 import { openTranscript, profilePath, readRunRecord, sweepTranscripts } from '../run-record.js';
 import { discard, scratchDirectory } from '../scratch.js';
 import type { GodotServer } from '../server.js';
+import { RUNTIME_SCRIPT, shippedRuntimeScene } from '../setup.js';
 import { type SpawnOptions, spawnHidden, unstartedChild } from '../spawn.js';
 import { holdChildExit } from '../whole-exit.js';
 import { breakpointsForAGame } from './language-servers.js';
@@ -290,6 +291,19 @@ async function seededRun(
   };
 }
 
+function runtimeToAdd(
+  projectPath: string,
+  debugged: boolean,
+): { spec: { shippedRuntime?: string }; game: { shippedRuntime?: true } } {
+  if (!debugged || existsSync(join(projectPath, RUNTIME_SCRIPT))) {
+    return { spec: {}, game: {} };
+  }
+  return {
+    spec: { shippedRuntime: shippedRuntimeScene().replaceAll('\\', '/') },
+    game: { shippedRuntime: true },
+  };
+}
+
 export async function launchKeptGame(
   server: GodotServer,
   godotPath: string,
@@ -301,6 +315,7 @@ export async function launchKeptGame(
   debugged: boolean,
   engineCalls: boolean,
   slotWaitMs: number,
+  stopOnError: boolean,
   savesIn?: string,
   engineVersion?: string,
 ): Promise<GodotProcess | { error: string; readonly busy?: true }> {
@@ -310,6 +325,7 @@ export async function launchKeptGame(
   }
   const seeded = await seededRun(savesIn, debugged, projectPath, godotPath);
   const startedAt = Date.now();
+  const added = runtimeToAdd(projectPath, debugged);
   const transcript = openTranscript(startedAt);
   closeSync(transcript.fd);
   const profile = profiled ? profilePath(transcript.path) : undefined;
@@ -334,6 +350,8 @@ export async function launchKeptGame(
         ...profileOfAKeptRun(profile, engineCalls),
         ...(debugged ? { breakpoints: breakpointsForAGame(server, projectPath) } : { debugged: false }),
         ...(engineVersion === undefined ? {} : { engineVersion }),
+        stopOnError,
+        ...added.spec,
         slot: { lock: slot.lock },
       },
       ...(desktop === undefined ? {} : { desktop }),
@@ -363,6 +381,7 @@ export async function launchKeptGame(
     ...(keeper === undefined ? {} : { keeper }),
     ...(profile === undefined ? {} : { profile }),
     ...(debugged ? {} : { exported: true as const }),
+    ...added.game,
     command: godotPath,
     exitCode: null,
     exitSignal: null,

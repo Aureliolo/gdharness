@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { withoutLooksElsewhere } from '../../src/editor-log.js';
+import { hook } from '../support/editor/hook.js';
 import { SCENE } from '../support/editor/project.js';
 import { fileText, nodeBody, nodePaths } from '../support/editor/scene-reads.js';
 import type { Editor } from '../support/editor/session.js';
@@ -61,6 +62,35 @@ export async function testALargeValueCrossesTheEditorsSocket({ call, project }: 
   await call('scene_node', { ...scene, op: 'set', nodePath: '.', properties: { editor_description: note } });
   const read = get(await call('scene_node', { ...scene, op: 'get', nodePath: '.' }), 'properties');
   assert.equal(get(read, 'editor_description'), note, 'the mebibyte comes back whole');
+}
+
+export async function testABatchIsWrittenToAnOpenSceneWholeOrNotAtAll({
+  call,
+  refusal,
+  project,
+}: Editor): Promise<void> {
+  mkdirSync(join(project, 'batched'), { recursive: true });
+  writeFileSync(
+    join(project, 'batched', 'open.tscn'),
+    '[gd_scene format=3]\n\n[node name="Root" type="Node2D"]\n',
+  );
+  const scene = { projectPath: project, scenePath: 'res://batched/open.tscn', op: 'batch' };
+  await call('editor_rescan', { projectPath: project });
+  await hook(project, { op: 'open', path: scene.scenePath });
+  const built = [
+    { op: 'add', nodeName: 'Pips', nodeType: 'Node2D' },
+    { op: 'add', parentNodePath: 'Pips', nodeName: 'Pip1', nodeType: 'Sprite2D' },
+    { op: 'set', match: { group: 'none_yet', name: 'Pip*' }, properties: { visible: false } },
+  ];
+  const before = fileText(project, 'batched/open.tscn');
+  const refused = await refusal('scene_node', { ...scene, operations: built });
+  assert.match(refused, /Nothing was written: operations\[2\] \(set\): No node/);
+  assert.equal(fileText(project, 'batched/open.tscn'), before);
+
+  const written = await call('scene_node', { ...scene, operations: built.slice(0, 2) });
+  assert.equal(get(written, 'writtenBy'), 'the editor', text(written));
+  const tree = get(await call('scene_tree', { projectPath: project, scenePath: scene.scenePath }), 'tree');
+  assert.ok(nodePaths(tree).includes('Pips/Pip1'), text(tree));
 }
 
 export async function testABranchIsSavedAsItsOwnScene({ call, refusal, project }: Editor): Promise<void> {

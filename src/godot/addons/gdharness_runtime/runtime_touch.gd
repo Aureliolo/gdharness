@@ -1,6 +1,7 @@
 extends RefCounted
 
 const GdhRead = preload("reading.gd")
+const GdhReplay = preload("runtime_replay.gd")
 const GdhValues = preload("runtime_values.gd")
 const GdhMouse = preload("runtime_mouse.gd")
 const EMULATE_SETTING: String = "input_devices/pointing/emulate_mouse_from_touch"
@@ -151,6 +152,7 @@ func _send(viewport: Variant, event: InputEvent) -> bool:
 	if viewport != _host.get_tree().root:
 		if is_instance_valid(viewport):
 			var held: Object = viewport
+			GdhReplay.pushed(held as Viewport, event)
 			(held as Viewport).push_input(event)
 		return false
 	Input.parse_input_event(event)

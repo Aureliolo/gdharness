@@ -51,6 +51,46 @@ export async function handleFindRuntimeNodes(
   );
 }
 
+export async function handleRuntimeClock(
+  server: GodotServer,
+  op: 'freeze' | 'step' | 'resume',
+  args: OperationParams,
+): Promise<ToolResponse> {
+  const stepped = {
+    ...(args['frames'] === undefined ? {} : { frames: args['frames'] }),
+    ...(args['seconds'] === undefined ? {} : { seconds: args['seconds'] }),
+    ...(args['frameKind'] === undefined ? {} : { frame_kind: args['frameKind'] }),
+  };
+  return await handleRuntimeCommand(
+    server,
+    `${op}_time`,
+    { ...whichGame(args), ...stepped },
+    { tool: 'runtime_invoke', op, patience: 120_000 + runtimeTimeoutMs() },
+  );
+}
+
+export async function handleFrameRecord(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
+  if (args['metrics'] !== undefined) {
+    return server.createErrorResponse(
+      'runtime_inspect metrics with frames or seconds answers the recording: leave metrics out.',
+    );
+  }
+  return await handleRuntimeCommand(
+    server,
+    'record_frames',
+    {
+      ...whichGame(args),
+      ...(args['frames'] === undefined ? {} : { frames: args['frames'] }),
+      ...(args['seconds'] === undefined ? {} : { seconds: args['seconds'] }),
+    },
+    {
+      tool: 'runtime_inspect',
+      op: 'metrics',
+      patience: readPositiveNumber(args, 'timeoutMs') ?? 120_000 + runtimeTimeoutMs(),
+    },
+  );
+}
+
 export async function handleRuntimeWait(
   server: GodotServer,
   op: string,

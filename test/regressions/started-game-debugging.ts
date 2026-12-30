@@ -357,3 +357,91 @@ export async function testAGameThisServerStartedIsDebugged(): Promise<void> {
     sweep(project, runtimeDir);
   }
 }
+
+export async function testAStartedGameStopsAtAScriptErrorWhenAsked(): Promise<void> {
+  const engine = resolveGodotPath();
+  if (!engine) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names no existing file.');
+    }
+    console.log('stop at a script error regression skipped (Godot not found)');
+    return;
+  }
+  const project = mkdtempSync(join(tmpdir(), 'gdharness-stop-on-error-'));
+  const runtimeDir = mkdtempSync(join(tmpdir(), 'gdharness-stop-on-error-rt-'));
+  writeFileSync(
+    join(project, 'project.godot'),
+    '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Stops"\nrun/main_scene="res://main.tscn"\n',
+  );
+  writeFileSync(
+    join(project, 'main.gd'),
+    [
+      'extends Node',
+      '',
+      '',
+      'func _ready() -> void:',
+      '\tvar price: int = 7',
+      '\t_buy(price)',
+      '\tprint("went on")',
+      '',
+      '',
+      'func _buy(price: int) -> void:',
+      '\tvar stock: Dictionary = {}',
+      '\tprint(stock["missing"] + price)',
+      '',
+      '',
+      'func broken() -> int:',
+      '\tvar empty: Array = []',
+      '\treturn empty[3]',
+      '',
+    ].join('\n'),
+  );
+  writeFileSync(
+    join(project, 'main.tscn'),
+    '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://main.gd" id="1"]\n\n' +
+      '[node name="Main" type="Node"]\nscript = ExtResource("1")\n',
+  );
+  const server = new ServerProcess({
+    env: { GODOT_PATH: engine, GDHARNESS_RUNTIME_DIR: runtimeDir, GDHARNESS_PROJECT: project },
+  });
+  const call = async (name: string, args: Record<string, unknown>): Promise<unknown> =>
+    parseTextContent(await server.request('tools/call', { name, arguments: args }, ENGINE_CALL_TIMEOUT_MS));
+  let started = false;
+  try {
+    await server.initialize('regression-test');
+    await call('editor_run', { op: 'start', projectPath: project, headless: true, stopOnError: true });
+    started = true;
+    const waited = await call('editor_run', { op: 'wait', timeoutMs: 60_000 });
+    const said = JSON.stringify(waited);
+    assert.match(String(get(waited, 'heldAt', 'description')), /main\.gd:12 in _buy .*missing/, said);
+    const stack = await call('debug_state', { op: 'stack' });
+    assert.deepEqual(
+      asArray(get(stack, 'stack')).map((frame) => get(frame, 'line')),
+      [12, 6],
+      JSON.stringify(stack),
+    );
+    const caller = await call('debug_state', { op: 'variables', frameId: 1 });
+    assert.match(JSON.stringify(caller), /"name":"price","value":"7"/, JSON.stringify(caller));
+    await call('debug_state', { op: 'evaluate', expression: 'broken()' });
+    const after = await call('debug_state', { op: 'stack' });
+    assert.equal(
+      get(after, 'stack', 0, 'line'),
+      12,
+      `an evaluate that fails leaves the game where it was: ${JSON.stringify(after)}`,
+    );
+    await call('debug_control', { op: 'continue' });
+    let output = '';
+    for (let tries = 0; tries < 50 && !output.includes('went on'); tries += 1) {
+      await delay(200);
+      output = JSON.stringify(await call('editor_output', {}));
+    }
+    assert.match(output, /went on/, output);
+    assert.match(output, /SCRIPT ERROR|Invalid access/, output);
+  } finally {
+    if (started) {
+      await call('editor_run', { op: 'stop', graceful: false });
+    }
+    await server.stop();
+    sweep(project, runtimeDir);
+  }
+}

@@ -22,6 +22,7 @@ func asked(node: Node, names: Array) -> void:
 	var on: Dictionary = _asked.get_or_add(id, {})
 	if not _before.has(id):
 		_before[id] = GdhHeadlessCheck.stored(node)
+	if not _was_at.has(id):
 		_was_at[id] = path_of(node)
 	for name: Variant in names:
 		var property: String = str(name)

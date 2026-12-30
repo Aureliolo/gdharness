@@ -16,6 +16,7 @@ export class GameDebugger {
   private readonly server: Server;
   readonly port: number;
   private readonly breakpoints: readonly string[];
+  private readonly stopOnError: boolean;
   private readonly observers: readonly DebugObserver[];
 
   private constructor(
@@ -25,7 +26,9 @@ export class GameDebugger {
     observers: readonly DebugObserver[],
     raised: (by: RaisedBy, text: string, file: string) => void,
     engineVersion: string | null,
+    stopOnError: boolean,
   ) {
+    this.stopOnError = stopOnError;
     this.server = server;
     this.port = port;
     this.breakpoints = breakpoints;
@@ -33,7 +36,7 @@ export class GameDebugger {
     this.link = new DebuggerLink((data) => {
       this.evaluation.takeError(data);
     });
-    this.evaluation = new DebugEvaluation(this.link, raised, engineVersion);
+    this.evaluation = new DebugEvaluation(this.link, raised, engineVersion, stopOnError);
     this.stepping = new DebugStepping(this.link, this.evaluation, breakpoints, engineVersion);
     this.snapshots = new DebugSnapshots(this.link);
   }
@@ -43,6 +46,7 @@ export class GameDebugger {
     observers: readonly DebugObserver[] = [],
     raised: (by: RaisedBy, text: string, file: string) => void = () => undefined,
     engineVersion: string | null = null,
+    stopOnError = false,
   ): Promise<GameDebugger> {
     const server = createServer();
     await new Promise<void>((resolve, reject) => {
@@ -56,7 +60,15 @@ export class GameDebugger {
       server.close();
       throw new Error('the debugger has no port');
     }
-    const peer = new GameDebugger(server, address.port, breakpoints, observers, raised, engineVersion);
+    const peer = new GameDebugger(
+      server,
+      address.port,
+      breakpoints,
+      observers,
+      raised,
+      engineVersion,
+      stopOnError,
+    );
     server.on('connection', (socket) => {
       peer.accept(socket);
     });
@@ -69,7 +81,7 @@ export class GameDebugger {
     return [
       '--remote-debug',
       `tcp://127.0.0.1:${this.port}`,
-      '--ignore-error-breaks',
+      ...(this.stopOnError ? [] : ['--ignore-error-breaks']),
       ...(listed === '' ? [] : ['--breakpoints', listed]),
     ];
   }
@@ -97,6 +109,9 @@ export class GameDebugger {
   private async answer(request: Exclude<DebugRequest, { readonly op: 'snapshot' }>): Promise<DebugAnswer> {
     if (request.op === 'output') {
       return this.link.printed();
+    }
+    if (request.op === 'messages') {
+      return this.link.messages();
     }
     const unreachable = this.link.unreachableRefusal();
     if (unreachable !== null) {

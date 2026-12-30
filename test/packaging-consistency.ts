@@ -15,6 +15,7 @@ const root = path.join(import.meta.dirname, '..');
 const archiveName = `${pkg.name}-${pkg.version}.tgz`;
 const archivePath = path.join(root, 'dist', archiveName);
 const checksumPath = `${archivePath}.sha256`;
+const mcpbName = `${pkg.name}-${pkg.version}.mcpb`;
 
 // GNU tar reads "C:\..." as a remote host spec, so it is handed a relative posix path.
 const archiveArg = `dist/${archiveName}`;
@@ -27,7 +28,7 @@ assert.equal(
 assert.equal(await Bun.file(checksumPath).exists(), true, `${archiveName}.sha256 should exist`);
 assert.deepEqual(
   (await readdir(path.join(root, 'dist'))).toSorted(),
-  [archiveName, `${archiveName}.sha256`],
+  [mcpbName, archiveName, `${archiveName}.sha256`],
   'release packing should remove stale version artifacts',
 );
 
@@ -117,6 +118,7 @@ const operationsModules = [
   'serialisation.gd',
   'setting_reads.gd',
   'shader_check.gd',
+  'snippet.gd',
   'value_parsing.gd',
   'value_shapes.gd',
   'watched_load.gd',
@@ -132,6 +134,7 @@ for (const requiredFile of [
   'package/build/godot/addons/auto_reload/plugin.cfg',
   'package/build/godot/addons/gdharness_editor/plugin.cfg',
   'package/build/godot/addons/gdharness_runtime/runtime_autoload.gd',
+  'package/build/godot/shipped/runtime.tscn',
   'package/build/godot/loader/loader.gd',
   'package/README.md',
   'package/LICENSE',
@@ -302,3 +305,19 @@ try {
 }
 
 console.log(`Bun release archive verified: dist/${archiveName}`);
+
+const bundled = (...args: string[]): string => {
+  const ran = spawnSyncHidden('unzip', [...args], { cwd: root });
+  assert.equal(ran.status, 0, ran.stderr.toString());
+  return ran.stdout.toString();
+};
+const bundleManifest: unknown = JSON.parse(bundled('-p', `dist/${mcpbName}`, 'manifest.json'));
+assert.equal(get(bundleManifest, 'version'), pkg.version, 'the bundle carries the release version');
+const bundleFiles = new Set(bundled('-Z1', `dist/${mcpbName}`).split('\n'));
+for (const needed of [
+  'package.json',
+  String(get(bundleManifest, 'server', 'entry_point')),
+  'build/keeper.js',
+]) {
+  assert.ok(bundleFiles.has(needed), `the bundle should hold ${needed}`);
+}

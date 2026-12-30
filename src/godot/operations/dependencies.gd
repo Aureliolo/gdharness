@@ -6,6 +6,18 @@ const GdhFileWalk = preload("file_walk.gd")
 const GdhLog = preload("logger.gd")
 const GdhSourceText = preload("source_text.gd")
 const GdhProjectNames = preload("project_names.gd")
+const GdhMissingReferences = preload("missing_references.gd")
+const GdhSceneConnections = preload("scene_connections.gd")
+const CODE_KINDS: Array[String] = ["gd", "gdshader", "gdshaderinc"]
+const DATA_KINDS: Array[String] = ["godot", "cfg", "gdextension", "json", "csv"]
+const BROKEN_KINDS: Array[String] = ["include", "preload", "extends"]
+const SCENE_CHANGE: String = "\\bchange_scene_to_file\\(\\s*[\"'](res://[^\"']+)[\"']"
+const BUS_LAYOUT: String = "res://default_bus_layout.tres"
+const RUN_FROM_OUTSIDE: String = (
+	"(?m)^(?:class_name\\s+\\w+\\s+)?extends\\s+"
+	+ "(?:GutTest|GdUnitTestSuite|EditorScript)\\b"
+)
+const QUOTED_UID: String = "\"\\*?(uid://[a-z0-9]+)\""
 const REFERENCE_PATTERNS: Array[String] = [
 	"res://[^\"'\\s\\]\\)]+",
 	'preload\\("([^"]+)"\\)',
@@ -73,6 +85,89 @@ func get_dependencies(params: Dictionary) -> Dictionary:
 			"missing": missing_files,
 		},
 	}
+
+
+func project_graph(_params: Dictionary) -> Dictionary:
+	var graph: GdhProjectGraph = GdhProjectGraph.new()
+	var walk: GdhDependencyWalk = GdhDependencyWalk.new(1, false, [])
+	var candidates: Array[String] = []
+	var kinds: Array = CODE_KINDS + ["tscn", "tres", "escn", "scn", "res"]
+	for file: String in _files.find_files("res://", ""):
+		if file.get_file().begins_with(".") or file.get_extension() in ["uid", "import"]:
+			continue
+		graph.files.append(file)
+		var imported: bool = FileAccess.file_exists(file + ".import")
+		var data: bool = file.get_extension() in DATA_KINDS
+		if not (data or imported or file.get_extension() in kinds):
+			continue
+		_add_edges(graph, file, imported, walk)
+		if data or file.begins_with("res://addons/") or file == BUS_LAYOUT or _is_run(file):
+			graph.roots.append(file)
+		else:
+			candidates.append(file)
+	return {
+		"files": graph.files,
+		"candidates": candidates,
+		"roots": graph.roots,
+		"edges": graph.edges,
+		"stale": graph.stale,
+		"missing": _all_missing(graph),
+		"connections": GdhSceneConnections.new().wired(),
+		"autoloads": _names.autoloads_declared(),
+		"classes": _names.classes_declared(),
+	}
+
+
+func _add_edges(
+	graph: GdhProjectGraph, file: String, imported: bool, walk: GdhDependencyWalk
+) -> void:
+	var targets: Array[String] = []
+	if imported or file.get_extension() in ["scn", "res"]:
+		for named: String in ResourceLoader.get_dependencies(file):
+			var parts: PackedStringArray = named.split("::")
+			targets.append(_names.resolved(parts[parts.size() - 1], file))
+	else:
+		for dep: Dictionary in _references(file, walk):
+			var path: String = str(dep["path"])
+			targets.append(path)
+			if dep.has("stale_path"):
+				graph.stale[str(dep["stale_path"])] = path
+			elif not dep["exists"] and str(dep.get("kind", "")) in BROKEN_KINDS:
+				graph.add_missing(path, file)
+		var content: String = FileAccess.get_file_as_string(file)
+		for found: RegExMatch in GdhPatterns.compiled(QUOTED_UID).search_all(content):
+			targets.append(_names.resolved(found.get_string(1), file))
+		if file.get_extension() == "gd":
+			_add_changed_scenes(graph, file, content)
+	graph.edges[file] = targets
+
+
+func _add_changed_scenes(graph: GdhProjectGraph, file: String, content: String) -> void:
+	var code: String = GdhSourceText.code_lines(content)
+	for found: RegExMatch in GdhPatterns.compiled(SCENE_CHANGE).search_all(code):
+		if not FileAccess.file_exists(found.get_string(1)):
+			graph.add_missing(found.get_string(1), file)
+
+
+func _all_missing(graph: GdhProjectGraph) -> Array[Dictionary]:
+	for entry: Dictionary in GdhMissingReferences.new().missing_references():
+		var naming: Array = entry["referenced_by"]
+		for file: String in naming:
+			graph.add_missing(str(entry["path"]), file)
+	var main: String = str(ProjectSettings.get_setting("application/run/main_scene", ""))
+	if main.begins_with("res://") and not FileAccess.file_exists(main):
+		graph.add_missing(main, "res://project.godot")
+	var found: Array[Dictionary] = []
+	for path: String in graph.missing:
+		found.append({ "path": path, "referenced_by": graph.missing[path] })
+	return found
+
+
+static func _is_run(file: String) -> bool:
+	if file.get_extension() != "gd":
+		return false
+	var source: String = FileAccess.get_file_as_string(file)
+	return GdhPatterns.compiled(RUN_FROM_OUTSIDE).search(source) != null
 
 
 static func folder_refusal(path: String) -> String:
@@ -299,3 +394,20 @@ class GdhDependencyWalk:
 		max_depth = p_max_depth
 		include_built_in = p_include_built_in
 		circular_references = p_circular_references
+
+
+class GdhProjectGraph:
+	var files: Array[String] = []
+
+	var roots: Array[String] = []
+
+	var edges: Dictionary = {}
+
+	var stale: Dictionary = {}
+
+	var missing: Dictionary = {}
+
+	func add_missing(path: String, file: String) -> void:
+		var naming: Array = missing.get_or_add(path, [])
+		if not file in naming:
+			naming.append(file)

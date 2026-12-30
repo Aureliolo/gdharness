@@ -1,6 +1,9 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { staleImports } from '../import-freshness.js';
 import { scriptsWithoutUid } from '../project-scan.js';
 import type { GodotServer } from '../server.js';
+import { RUNTIME_SCRIPT } from '../setup.js';
 import { readArray } from '../tool-args.js';
 import { type ClassRebuild, headlessOutcomeAnswer, rebuildStaleClasses } from './headless-ops.js';
 import type { Checked } from './project-checks.js';
@@ -56,6 +59,32 @@ export async function importWhatChanged(
         ? 'The files under notImportedFirst are still on their previous import, so this run shows what they held before. project_import status says why.'
         : undefined;
   return { imported, notImported, uidsWritten, tookMs, ...(note === undefined ? {} : { note }) };
+}
+
+// The engine writes a .import beside an asset and a .uid beside a script as it imports, and a run of a
+// project that was never set up writes none.
+export async function importWhatAddsNoFile(
+  server: GodotServer,
+  projectPath: string,
+): Promise<ImportedFirst | undefined> {
+  if (existsSync(join(projectPath, RUNTIME_SCRIPT))) {
+    return await importWhatChanged(server, projectPath);
+  }
+  const stale = (await staleImports(projectPath)).map((one) => one.path);
+  const added = [
+    ...stale.filter((path) => !existsSync(join(projectPath, `${path.slice('res://'.length)}.import`))),
+    ...(stale.length === 0 ? [] : scriptsWithoutUid(projectPath).map((script) => `res://${script}`)),
+  ];
+  if (added.length === 0) {
+    return await importWhatChanged(server, projectPath);
+  }
+  return {
+    imported: [],
+    notImported: stale,
+    uidsWritten: [],
+    tookMs: 0,
+    note: `Nothing was imported before this run: the project has no gdharness addon, so its folder is left as it was, and importing would write files beside ${added.slice(0, 3).join(', ')}${added.length > 3 ? ` and ${added.length - 3} more` : ''}. The game loads none of what is not imported: project_import imports it, or open the project in the editor once.`,
+  };
 }
 
 export async function afterTheImport(

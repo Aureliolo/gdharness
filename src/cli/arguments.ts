@@ -19,10 +19,29 @@ export function projectArgument(at: number): string {
   return projectPath;
 }
 
-const SETUP_FLAGS = new Set(['--runtime', '--no-runtime', '--no-connect', '--no-skill', '--json', '--yes']);
+const SETUP_FLAGS = new Set([
+  '--runtime',
+  '--no-runtime',
+  '--no-connect',
+  '--no-skill',
+  '--json',
+  '--yes',
+  '--merge',
+]);
+
+// Refused elsewhere: a command that ignored --dry-run would write.
+const ONE_COMMAND_FLAGS: ReadonlyMap<string, string> = new Map([
+  ['--dry-run', 'setup'],
+  ['--report', 'doctor'],
+  ['--overwrite', 'ci'],
+]);
 
 function unknownOption(flag: string): UsageError {
-  const known = [...SETUP_FLAGS, ...HARNESSES.map((harness) => `--${harness.id}`)];
+  const known = [
+    ...SETUP_FLAGS,
+    ...ONE_COMMAND_FLAGS.keys(),
+    ...HARNESSES.map((harness) => `--${harness.id}`),
+  ];
   const [close] = nearest(
     flag.slice(2),
     known.map((name) => name.slice(2)),
@@ -34,7 +53,9 @@ function unknownOption(flag: string): UsageError {
 }
 
 export function namedHarnesses(): readonly Harness[] {
-  const flags = args.filter((arg) => arg.startsWith('--') && !SETUP_FLAGS.has(arg));
+  const flags = args.filter(
+    (arg) => arg.startsWith('--') && !SETUP_FLAGS.has(arg) && !ONE_COMMAND_FLAGS.has(arg),
+  );
   return flags.map((flag) => {
     const harness = harnessById(flag.slice(2));
     if (harness === undefined) {
@@ -46,7 +67,12 @@ export function namedHarnesses(): readonly Harness[] {
 
 export function checkFlags(): void {
   for (const flag of args.slice(1).filter((arg) => arg.startsWith('--'))) {
-    if (!SETUP_FLAGS.has(flag) && harnessById(flag.slice(2)) === undefined) {
+    const only = ONE_COMMAND_FLAGS.get(flag);
+    if (only !== undefined) {
+      if (only !== args[0]) {
+        throw new UsageError(`${flag} is a flag of ${only} alone, so nothing was done.`);
+      }
+    } else if (!SETUP_FLAGS.has(flag) && harnessById(flag.slice(2)) === undefined) {
       throw unknownOption(flag);
     }
   }

@@ -14,6 +14,7 @@ import {
   testEveryInstalledMarkerIsUnderHome,
   testEveryManualStepIsSaidOutLoud,
   testHarnessesSharingAFileAreWrittenOnce,
+  testTheSharedSkillFolderIsNoAntigravityProject,
 } from './harnesses/detection.js';
 import {
   testAConfigIsWrittenWhereTheHarnessLooks,
@@ -62,6 +63,7 @@ const TESTS = [
   testTheRunnerIsNamedByThePathItWasStartedThrough,
   testABunEntryRunsUnderBun,
   testHarnessesSharingAFileAreWrittenOnce,
+  testTheSharedSkillFolderIsNoAntigravityProject,
   testEveryHarnessHasAReadablePathOnEveryPlatform,
   testNothingAlreadyInTheFileIsLost,
   testWritingTwiceReplacesRatherThanDuplicates,

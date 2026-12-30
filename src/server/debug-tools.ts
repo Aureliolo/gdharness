@@ -55,23 +55,23 @@ export class DebugState {
   readonly objectSnapshots = new SnapshotStore();
 }
 
+function keptStateRequest(op: string, args: OperationParams): DebugRequest {
+  if (op === 'output' || op === 'messages') {
+    return { op };
+  }
+  const frame = typeof args['frameId'] === 'number' ? args['frameId'] : 0;
+  if (op === 'variables') {
+    return { op: 'variables', frame };
+  }
+  if (op === 'evaluate') {
+    return { op: 'evaluate', frame, expression: readString(args, 'expression') ?? '' };
+  }
+  return { op: 'stack' };
+}
+
 function keptGameRequest(tool: string, op: string, args: OperationParams): DebugRequest {
   if (tool === 'debug_state') {
-    if (op === 'output') {
-      return { op: 'output' };
-    }
-    const frame = args['frameId'];
-    if (op === 'variables') {
-      return { op: 'variables', frame: typeof frame === 'number' ? frame : 0 };
-    }
-    if (op === 'evaluate') {
-      return {
-        op: 'evaluate',
-        frame: typeof frame === 'number' ? frame : 0,
-        expression: readString(args, 'expression') ?? '',
-      };
-    }
-    return { op: 'stack' };
+    return keptStateRequest(op, args);
   }
   switch (op) {
     case 'pause':
@@ -483,6 +483,14 @@ async function debugWithoutAKeptGame(
   }
   if (tool === 'debug_state' && op === 'output') {
     return await handleDAP(server, 'dap_get_output', args);
+  }
+  if (tool === 'debug_state' && op === 'messages') {
+    return server.createErrorResponse(
+      "Debugger messages are read by the debugger of a game this server started: the editor's debug adapter passes none on.",
+      [
+        'Start the game with editor_run start, which starts it here unless silent is false, then ask again while it runs',
+      ],
+    );
   }
   const played = last;
   if ((op === 'pause' || op === 'step_out') && played?.throughEditor === true && !exited(played)) {

@@ -1,6 +1,7 @@
 @tool
 extends RefCounted
 
+const GdhAnimationBlends = preload("../addons/gdharness_editor/tools/animation_blends.gd")
 const GdhAnimationStates = preload("../addons/gdharness_editor/tools/animation_states.gd")
 const GdhAnimationTools = preload("../addons/gdharness_editor/tools/animation_tools.gd")
 const GdhAnimationTracks = preload("../addons/gdharness_editor/tools/animation_tracks.gd")
@@ -10,11 +11,15 @@ const GdhSceneReads = preload("../addons/gdharness_editor/tools/scene_reads.gd")
 const GdhSceneAdditions = preload("../addons/gdharness_editor/tools/scene_additions.gd")
 const GdhSceneMoves = preload("../addons/gdharness_editor/tools/scene_moves.gd")
 const GdhSceneRetype = preload("../addons/gdharness_editor/tools/scene_retype.gd")
+const GdhScriptRun = preload("../addons/gdharness_editor/tools/script_run.gd")
 const GdhScenePropertyWrites = preload("../addons/gdharness_editor/tools/scene_property_writes.gd")
 const GdhSceneBranches = preload("../addons/gdharness_editor/tools/scene_branches.gd")
+const GdhSceneBatch = preload("../addons/gdharness_editor/tools/scene_batch.gd")
 const GdhSignalTools = preload("../addons/gdharness_editor/tools/signal_tools.gd")
 const GdhTilesetTools = preload("../addons/gdharness_editor/tools/tileset_tools.gd")
 const GdhThemeTools = preload("../addons/gdharness_editor/tools/theme_tools.gd")
+const GdhGridmapTools = preload("../addons/gdharness_editor/tools/gridmap_tools.gd")
+const GdhMeshTools = preload("../addons/gdharness_editor/tools/mesh_tools.gd")
 const GdhEditorFiles = preload("../addons/gdharness_editor/editor_files.gd")
 const GdhUnmadeConnections = preload("../addons/gdharness_editor/unmade_connections.gd")
 const GdhSceneFile = preload("../addons/gdharness_editor/scene_file.gd")
@@ -24,6 +29,7 @@ const SCENE_COMMANDS: Dictionary[String, GDScript] = {
 	"save_scene": GdhSceneCreateSave,
 	"add_node": GdhSceneAdditions,
 	"get_node_properties": GdhSceneReads,
+	"measure_nodes": GdhSceneReads,
 	"set_node_properties": GdhScenePropertyWrites,
 	"duplicate_node": GdhSceneAdditions,
 	"reparent_node": GdhSceneMoves,
@@ -31,6 +37,8 @@ const SCENE_COMMANDS: Dictionary[String, GDScript] = {
 	"delete_node": GdhSceneMoves,
 	"change_node_type": GdhSceneRetype,
 	"bake_navigation": GdhScenePropertyWrites,
+	"run_scene_script": GdhScriptRun,
+	"batch_nodes": GdhSceneBatch,
 }
 const SIGNAL_COMMANDS: Array[String] = ["connect_signal", "disconnect_signal", "list_connections"]
 const RESOURCE_COMMANDS: Array[String] = [
@@ -44,6 +52,8 @@ const THEME_COMMANDS: Array[String] = [
 	"remove_theme_item",
 ]
 const TILESET_COMMANDS: Array[String] = ["create_tileset", "set_tilemap_cells"]
+const GRIDMAP_COMMANDS: Array[String] = ["set_gridmap_cells", "create_mesh_library"]
+const MESH_COMMANDS: Array[String] = ["add_collision", "bake_csg", "set_multimesh"]
 const ANIMATION_COMMANDS: Array[String] = [
 	"create_animation",
 	"set_animation",
@@ -51,6 +61,9 @@ const ANIMATION_COMMANDS: Array[String] = [
 	"remove_animation",
 ]
 const ANIMATION_TRACK_COMMANDS: Array[String] = ["add_animation_track", "remove_animation_track"]
+const ANIMATION_BLEND_COMMANDS: Array[String] = [
+	"add_blend_node", "add_blend_point", "connect_blend",
+]
 const ANIMATION_STATE_COMMANDS: Array[String] = [
 	"add_animation_state",
 	"connect_animation_states",
@@ -77,10 +90,16 @@ static func run(params: Dictionary) -> Dictionary:
 		tools = GdhThemeTools.new()
 	elif command in TILESET_COMMANDS:
 		tools = GdhTilesetTools.new()
+	elif command in GRIDMAP_COMMANDS:
+		tools = GdhGridmapTools.new()
+	elif command in MESH_COMMANDS:
+		tools = GdhMeshTools.new()
 	elif command in ANIMATION_COMMANDS:
 		tools = GdhAnimationTools.new()
 	elif command in ANIMATION_TRACK_COMMANDS:
 		tools = GdhAnimationTracks.new()
+	elif command in ANIMATION_BLEND_COMMANDS:
+		tools = GdhAnimationBlends.new()
 	elif command in ANIMATION_STATE_COMMANDS:
 		tools = GdhAnimationStates.new()
 	else:

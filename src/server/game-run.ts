@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { Link } from '../netplay/relay.js';
 import type { exportedBuild, resolveWithinProject } from '../paths.js';
 import { parseProjectGodot } from '../resources.js';
 import type { OperationParams } from '../tool-args.js';
@@ -45,6 +46,7 @@ export interface RunReady extends RunEngine {
   refreshed: readonly string[];
   scanned: ScanWait;
   sceneArgument: string | null;
+  link?: Link | undefined;
 }
 
 export interface RunPlayed extends RunReady {
@@ -57,4 +59,5 @@ export interface RunPlayed extends RunReady {
   silent: boolean;
   silentOnlyHere: boolean;
   profiled: boolean;
+  stopOnError: boolean;
 }

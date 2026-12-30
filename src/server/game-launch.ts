@@ -4,6 +4,7 @@ import { MAIN_SCENE, readBootNoteAsync, waitSizedTo } from '../boot-note.js';
 import { HIDDEN_DESKTOP } from '../desktop.js';
 import type { GodotProcess } from '../godot-process.js';
 import { environmentFor, resolveHeadless, resolveSilent, runArguments } from '../launch.js';
+import { openRunNetwork, withRelayPort } from '../netplay/run-network.js';
 import { capsFrames } from '../project-settings.js';
 import { parseProjectGodot } from '../resources.js';
 import { readRunRecord } from '../run-record.js';
@@ -22,7 +23,7 @@ import { launchKeptGame } from './game-spawn.js';
 import { spawnedStartAnswer } from './game-start-answer.js';
 import { endActiveGame } from './game-stop.js';
 import { SLOTS_BUSY_SOLUTIONS } from './refusals.js';
-import { stillRunning } from './run-facts.js';
+import { followTheRestart, stillRunning } from './run-facts.js';
 import {
   announcedPidOf,
   anotherProjectThanOurs,
@@ -93,6 +94,7 @@ async function startFreshRun(
   const silent = resolveSilent(args['silent']) && !headless;
   const silentOnlyHere = silent && !editorPlaysHeadless(project.value.file);
   const profiled = readBoolean(args, 'profile') === true;
+  const stopOnError = readBoolean(args, 'stopOnError') === true;
   return await playOrSpawn(server, {
     ...run,
     ended,
@@ -104,6 +106,7 @@ async function startFreshRun(
     silent,
     silentOnlyHere,
     profiled,
+    stopOnError,
   });
 }
 
@@ -126,6 +129,7 @@ async function playOrSpawn(server: GodotServer, run: RunPlayed): Promise<ToolRes
     headless,
     silent,
     profiled,
+    stopOnError,
   } = run;
   if (theEditorPlaysIt(server, run)) {
     return await playThroughEditor(
@@ -144,11 +148,18 @@ async function playOrSpawn(server: GodotServer, run: RunPlayed): Promise<ToolRes
   }
 
   const onTheHiddenDesktop = !headless && args['visible'] !== true;
+  const network = run.link === undefined ? undefined : await openRunNetwork(run.link);
+  const toTheRelay = (value: string): string =>
+    network === undefined ? value : withRelayPort(value, network.port);
+  const env =
+    asked.env === undefined
+      ? undefined
+      : Object.fromEntries(Object.entries(asked.env).map(([name, value]) => [name, toTheRelay(value)]));
   const cmdArgs = runArguments({
     projectPath: exported === null ? project.value.path : null,
     headless,
     scene: sceneArgument,
-    userArgs: given,
+    userArgs: given.map(toTheRelay),
     engineArgs: flags,
     silent,
     ...(onTheHiddenDesktop && process.platform === 'win32'
@@ -163,20 +174,29 @@ async function playOrSpawn(server: GodotServer, run: RunPlayed): Promise<ToolRes
       cmdArgs,
       project.value.path,
       needsItsOwnProcess(asked)
-        ? environmentFor({ ...asked, runtimeDirectory: runtimeDirectory() })
+        ? environmentFor({
+            ...asked,
+            ...(env === undefined ? {} : { env }),
+            runtimeDirectory: runtimeDirectory(),
+          })
         : undefined,
       onTheHiddenDesktop ? HIDDEN_DESKTOP : undefined,
       profiled,
       exported === null,
       engineCalls,
       runtimeWaitMs.ms,
+      stopOnError,
       asked.savesIn,
       engine.version,
     );
+    if (network !== undefined && !('error' in game)) {
+      game.network = network;
+    }
     return game;
   };
   const started = await launch();
   if ('error' in started) {
+    network?.close();
     return server.createErrorResponse(
       `The game could not be started: ${started.error}`,
       'busy' in started
@@ -185,7 +205,14 @@ async function playOrSpawn(server: GodotServer, run: RunPlayed): Promise<ToolRes
     );
   }
   holdTheStart(server, started, run);
-  return await spawnedStartAnswer(server, run, started, cmdArgs, launch);
+  const answer = await spawnedStartAnswer(server, run, started, cmdArgs, launch);
+  const held = server.runs.find((one) => one.network === network);
+  if (held === undefined) {
+    network?.close();
+  } else {
+    network?.closeWith(() => stillRunning(held) || followTheRestart(held));
+  }
+  return answer;
 }
 
 function theEditorPlaysIt(server: GodotServer, run: RunPlayed): boolean {
@@ -199,6 +226,7 @@ function theEditorPlaysIt(server: GodotServer, run: RunPlayed): boolean {
     flags.length === 0 &&
     !needsItsOwnProcess(asked) &&
     !silentOnlyHere &&
+    !run.stopOnError &&
     otherGodot === undefined
   );
 }

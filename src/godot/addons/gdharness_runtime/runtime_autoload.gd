@@ -18,10 +18,18 @@ const CAPTURE: String = "runtime_capture.gd"
 const WAITS: String = "runtime_waits.gd"
 const CLIPS: String = "runtime_clips.gd"
 const ACCESSIBILITY: String = "runtime_accessibility.gd"
+const REPLAY: String = "runtime_replay.gd"
+const RUN: String = "runtime_run.gd"
+const OFFERED: String = "runtime_offered.gd"
 const VALUES: String = "runtime_values.gd"
+const STEPS: String = "runtime_steps.gd"
+const STRETCH: String = "runtime_stretch.gd"
+const SEQUENCE: String = "runtime_sequence.gd"
+const INPUT_MODULES: PackedStringArray = [INPUT, TYPING, PAD, TOUCH]
 const MODULES: PackedStringArray = [
 	VALUES, QUERIES, TREE, PLACES, WAITS, INPUT, TYPING, CHANGES, CALLS, CAPTURE, CLIPS, PAD, TOUCH,
-	ACCESSIBILITY,
+	ACCESSIBILITY, STEPS, REPLAY,
+	STRETCH, RUN, OFFERED, SEQUENCE,
 ]
 const MODULE_COMMANDS: Dictionary = {
 	"get_tree": [TREE, "get_tree"],
@@ -31,6 +39,7 @@ const MODULE_COMMANDS: Dictionary = {
 	"get_property": [QUERIES, "get_property"],
 	"set_property": [CHANGES, "set_property"],
 	"call_method": [CALLS, "call_method"],
+	"run_code": [RUN, "run_code"],
 	"get_metrics": [QUERIES, "get_metrics"],
 	"get_accessibility": [ACCESSIBILITY, "get_accessibility"],
 	"capture_screenshot": [CAPTURE, "capture_screenshot"],
@@ -47,6 +56,10 @@ const MODULE_COMMANDS: Dictionary = {
 	"inject_joypad_motion": [PAD, "inject_joypad_motion"],
 	"inject_touch": [TOUCH, "inject_touch"],
 	"inject_touch_drag": [TOUCH, "inject_touch_drag"],
+	"inject_record": [REPLAY, "inject_record"],
+	"inject_save_recording": [REPLAY, "inject_save_recording"],
+	"inject_replay": [REPLAY, "inject_replay"],
+	"inject_sequence": [SEQUENCE, "run"],
 	"click": [INPUT, "click"],
 	"choose": [TYPING, "choose"],
 	"wait_frames": [WAITS, "wait_frames"],
@@ -55,6 +68,12 @@ const MODULE_COMMANDS: Dictionary = {
 	"watch_signal": [WAITS, "watch_signal"],
 	"watch_recorded": [WAITS, "recorded"],
 	"wait_until": [WAITS, "wait_until"],
+	"freeze_time": [STEPS, "freeze"],
+	"step_time": [STEPS, "step"],
+	"resume_time": [STEPS, "resume"],
+	"record_frames": [STRETCH, "record"],
+	"list_commands": [OFFERED, "list_commands"],
+	"run_command": [OFFERED, "run_command"],
 }
 const HEADLESS_VIEWPORT: Vector2 = Vector2(64, 64)
 const PROTOCOL: int = 3
@@ -82,6 +101,8 @@ const ERROR_REPORT_NAME: String = "runtime-%d.log"
 const VERSION_MARKER: String = "res://addons/gdharness_runtime/.gdharness-version"
 const DIGEST_MARKER: String = "res://addons/gdharness_runtime/.gdharness-digest"
 
+var offered_commands: Dictionary[String, Dictionary] = {}
+
 var values: RefCounted:
 	get:
 		if _values == null:
@@ -89,6 +110,8 @@ var values: RefCounted:
 		return _values
 
 var _values: RefCounted
+var _script: Script = get_script()
+var _from: String = _script.resource_path.get_base_dir() + "/"
 var _frames: GdhFrames = GdhFrames.new()
 var _modules_requested: bool = false
 var _in_flight: String = ""
@@ -135,10 +158,15 @@ func _ready() -> void:
 		if noted != OK:
 			push_error("gdharness could not watch for the game's tree ending: %d" % noted)
 	_report_errors()
+	_step_before_the_scene()
 	_start_server()
+	_record_or_replay_from_the_start()
 
 
 func _exit_tree() -> void:
+	var recorder: Object = _modules.get(REPLAY)
+	if recorder != null:
+		var _saved: Variant = recorder.call(&"close")
 	if _errors != null:
 		OS.remove_logger(_errors)
 		_errors.close()
@@ -198,13 +226,28 @@ func _notification(what: int) -> void:
 		_cleanup()
 
 
-static func _loaded(file: String) -> GDScript:
-	return load(ADDON_DIR + file) as GDScript
+# Loaded from the server's own copy, this node arrives after the scene, and a game reads the root's
+# last child as its current scene.
+func _step_before_the_scene() -> void:
+	var scene: Node = get_tree().current_scene
+	if _from != ADDON_DIR and scene != null and scene.get_parent() == get_parent():
+		get_parent().move_child.call_deferred(self, scene.get_index())
+
+
+func add_command(called: String, description: String, run: Callable) -> void:
+	if called.is_empty() or not run.is_valid():
+		push_error("gdharness: add_command needs a name and a method to run, and got '%s'" % called)
+		return
+	offered_commands[called] = { "description": description, "run": run }
+
+
+func _loaded(file: String) -> GDScript:
+	return load(_from + file) as GDScript
 
 
 func _request_modules() -> void:
 	for file: String in MODULES:
-		var path: String = ADDON_DIR + file
+		var path: String = _from + file
 		if path != _in_flight and not _queued.has(path) and not ResourceLoader.has_cached(path):
 			_queued.append(path)
 	_advance_modules()
@@ -229,7 +272,8 @@ func _advance_modules() -> void:
 
 
 func _compiled(file: String) -> GDScript:
-	var path: String = ADDON_DIR + file
+	var started: int = Time.get_ticks_usec()
+	var path: String = _from + file
 	var cached: bool = ResourceLoader.has_cached(path)
 	if not cached:
 		_frames.skip_this_frame()
@@ -237,7 +281,11 @@ func _compiled(file: String) -> GDScript:
 		var _taken: Resource = ResourceLoader.load_threaded_get(_in_flight)
 		_in_flight = ""
 	_queued.erase(path)
-	return _loaded(file)
+	var script: GDScript = _loaded(file)
+	var stretch: Object = _modules.get(STRETCH)
+	if stretch != null and not cached:
+		var _left_out: Variant = stretch.call(&"leave_out", Time.get_ticks_usec() - started)
+	return script
 
 
 func _module(file: String) -> Object:
@@ -248,8 +296,12 @@ func _module(file: String) -> Object:
 	match file:
 		QUERIES:
 			made = script.new(self, values, _frames)
-		TYPING, PAD, TOUCH, ACCESSIBILITY:
+		TYPING, PAD, TOUCH, ACCESSIBILITY, REPLAY:
 			made = script.new(self)
+		STEPS, SEQUENCE:
+			made = script.new(self, _execute_command)
+		STRETCH:
+			made = script.new(self, _frozen_now)
 		_:
 			made = script.new(self, values)
 	_modules[file] = made
@@ -296,7 +348,8 @@ func _wait_for_the_profiler() -> void:
 		return
 	_profiled_from_start = true
 	OS.unset_environment(PROFILE_FROM_START)
-	if not EngineDebugger.is_active():
+	# Added by the server after the first frames, this runtime would hold nothing back by waiting.
+	if not EngineDebugger.is_active() or _from != ADDON_DIR:
 		return
 	var deadline: int = Time.get_ticks_msec() + PROFILER_WAIT_MS
 	while not EngineDebugger.is_profiling("servers"):
@@ -314,6 +367,17 @@ func _wait_for_the_profiler() -> void:
 		for _poll: int in POLLS_PER_READ:
 			EngineDebugger.line_poll()
 		OS.delay_msec(1)
+
+
+func _record_or_replay_from_the_start() -> void:
+	if not OS.is_debug_build():
+		return
+	if not OS.get_environment("GDHARNESS_PLAYTEST").is_empty():
+		var _playing: Variant = _module(SEQUENCE).call(&"from_environment")
+	for name_of: String in ["GDHARNESS_RECORD", "GDHARNESS_REPLAY", "GDHARNESS_SEED"]:
+		if not OS.get_environment(name_of).is_empty():
+			var _begun: Variant = _module(REPLAY).call(&"from_environment")
+			return
 
 
 func serving() -> bool:
@@ -647,6 +711,18 @@ func _handle_message(client: StreamPeerTCP, line: String) -> void:
 		_send_response(client, result)
 
 
+# A recording, a replay and a sequence count frames that pass, which a frozen game spends idle.
+func _clock_refusal(command: String) -> String:
+	var recorder: Object = _modules.get(REPLAY)
+	if command == "freeze_time" and recorder != null:
+		return str(recorder.call(&"keeps_time"))
+	var steps: Object = _modules.get(STEPS)
+	var counted: bool = command in ["inject_record", "inject_replay", "inject_sequence"]
+	if counted and steps != null and steps.call(&"frozen"):
+		return "The game is frozen: runtime_invoke resume first, then send this again."
+	return ""
+
+
 func _execute_command(command: String, params: Dictionary) -> Dictionary:
 	var handler: Callable = _handler(command)
 	if not handler.is_valid():
@@ -654,12 +730,22 @@ func _execute_command(command: String, params: Dictionary) -> Dictionary:
 			"type": "error",
 			"message": "Unknown command: %s. Commands: %s" % [command, ", ".join(_command_names())],
 		}
+	var steps: Object = _modules.get(STEPS)
+	var answered_by: Array = MODULE_COMMANDS.get(command, [""])
+	if steps != null and INPUT_MODULES.has(str(answered_by[0])) and steps.call(&"holds_input"):
+		return steps.call(&"hold_input", command, params)
+	var refusal: String = _clock_refusal(command)
+	if not refusal.is_empty():
+		return { "type": "error", "message": refusal }
 	var waits: Object = _modules.get(WAITS)
 	if waits != null:
 		var _seen: Variant = waits.call(&"saw_call", command, params)
 	var clips: Object = _modules.get(CLIPS)
 	if clips != null:
 		var _kept: Variant = clips.call(&"saw_call", command, params)
+	var recorder: Object = _modules.get(REPLAY)
+	if recorder != null:
+		var _passed: Variant = recorder.call(&"saw_call", command, params)
 	var errors: GdhCallErrors.GdhCollected = GdhCallErrors.GdhCollected.new()
 	var before: GdhCallErrors.GdhCollected = GdhCallErrors.bind(errors)
 	# Through the object's callv: the engine refuses a Callable's call of a function that awaits
@@ -674,6 +760,11 @@ func _execute_command(command: String, params: Dictionary) -> Dictionary:
 	var result: Dictionary = answer
 	GdhCallErrors.attach(result, errors)
 	return result
+
+
+func _frozen_now() -> bool:
+	var steps: Object = _modules.get(STEPS)
+	return steps != null and steps.call(&"holds_input")
 
 
 func _ping(_params: Dictionary) -> Dictionary:

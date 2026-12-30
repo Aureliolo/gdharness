@@ -73,14 +73,16 @@ export function theGamePicked(): string {
 export const THE_GAME_PICKED_IN_SHORT =
   'A runtime_* call without projectPath or pid goes to the game this server started or plays, else to the only game running.';
 
-export const TOOL_SPECS: readonly ToolSpec[] = [
-  ...PROJECT_TOOLS,
-  ...SCENE_TOOLS,
-  ...SCRIPT_AND_RESOURCE_TOOLS,
-  ...EDITOR_TOOLS,
-  ...RUNTIME_TOOLS,
-  ...DEBUG_TOOLS,
-];
+export const TOOL_FAMILIES: Readonly<Record<string, readonly ToolSpec[]>> = {
+  project: PROJECT_TOOLS,
+  scene: SCENE_TOOLS,
+  'script-and-resource': SCRIPT_AND_RESOURCE_TOOLS,
+  editor: EDITOR_TOOLS,
+  runtime: RUNTIME_TOOLS,
+  debug: DEBUG_TOOLS,
+};
+
+export const TOOL_SPECS: readonly ToolSpec[] = Object.values(TOOL_FAMILIES).flat();
 
 const SPECS_BY_NAME: Readonly<Record<string, ToolSpec>> = dictionary(
   Object.fromEntries(TOOL_SPECS.map((spec) => [spec.name, spec])),
@@ -124,8 +126,8 @@ function onlyForOps(spec: ToolSpec, ops: readonly string[] | undefined): string 
   return ops.length === 1 ? `Op ${ops[0]}.` : `Ops ${ops.join(', ')}.`;
 }
 
-export function buildToolDefinitions(): MCPToolDefinition[] {
-  return TOOL_SPECS.map((spec) => {
+export function buildToolDefinitions(specs: readonly ToolSpec[] = TOOL_SPECS): MCPToolDefinition[] {
+  return specs.map((spec) => {
     const properties: Record<string, JSONValue> = {};
     if (spec.operations) {
       properties['op'] = {
@@ -171,6 +173,6 @@ function annotationsOf(spec: ToolSpec): ToolAnnotations {
   return {
     readOnlyHint: readOnly,
     ...(readOnly ? {} : { destructiveHint: effects.includes('destructive') }),
-    openWorldHint: false,
+    openWorldHint: spec.openWorld ?? false,
   };
 }

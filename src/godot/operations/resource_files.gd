@@ -13,6 +13,23 @@ func _init(p_log: GdhLog) -> void:
 	_log = p_log
 
 
+## Writes a UID into each scene and resource header that has none, changing that line only.
+func stamp_uids(_params: Dictionary) -> Dictionary:
+	var stamped: Array[String] = []
+	var refused: Array[String] = []
+	for path: String in GdhFileWalk.new().find_files_with_extensions("res://", ["tscn", "tres"]):
+		if path.begins_with("res://addons/"):
+			continue
+		var header: String = FileAccess.get_file_as_string(path).get_slice("\n", 0)
+		if not header.begins_with("[gd_") or header.contains(" uid="):
+			continue
+		if ResourceSaver.set_uid(path, ResourceUID.create_id()) == OK:
+			stamped.append(path)
+		else:
+			refused.append(path)
+	return { "stamped": stamped, "refused": refused }
+
+
 func get_uid(params: Dictionary) -> Dictionary:
 	var file_path: String = str(params.get("resource_path", ""))
 	if file_path.is_empty():

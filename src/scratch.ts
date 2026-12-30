@@ -30,6 +30,7 @@ type ScratchKind =
   | 'keeper-stop'
   | 'params'
   | 'runtime-screenshot'
+  | 'save-damage'
   | 'script-docs'
   | 'tests';
 
@@ -44,6 +45,7 @@ const KINDS: readonly ScratchKind[] = [
   'keeper-stop',
   'params',
   'runtime-screenshot',
+  'save-damage',
   'script-docs',
   'tests',
 ];

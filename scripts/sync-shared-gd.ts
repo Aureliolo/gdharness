@@ -22,6 +22,7 @@ export const SHARED_GDSCRIPT: Readonly<Record<string, readonly string[]>> = {
   'serialisation.gd': ['gdharness_editor', 'gdharness_runtime'],
   'setting_reads.gd': ['gdharness_editor'],
   'shader_check.gd': ['gdharness_editor'],
+  'snippet.gd': ['gdharness_editor', 'gdharness_runtime'],
   'value_parsing.gd': ['gdharness_editor'],
   'value_shapes.gd': ['gdharness_editor', 'gdharness_runtime'],
 };

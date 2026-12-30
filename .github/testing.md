@@ -10,7 +10,8 @@ takes before any on `PATH`.
 ## Engines and fixtures
 
 Build before running a suite, because the suites start servers from the bundle. Engine-backed cases
-need `GODOT_PATH` and the gdUnit fixture `GDUNIT4_PATH`. Without them those cases skip and say so.
+need `GODOT_PATH` and the gdUnit fixture `GDUNIT4_PATH`, and the GUT ones `GUT_PATH`. Without them
+those cases skip and say so.
 The engine legs set `GDHARNESS_REQUIRE_GODOT=1`, which turns those skips into failures. Windowed
 regressions skip unless `GDHARNESS_ALLOW_WINDOWS` is set.
 
@@ -20,8 +21,9 @@ or set to anything else, it sets no cap. The machine's `GODOT_ENGINE_SLOT_COUNT`
 suites. A fixture that needs a set number of engines at once sets its own count, which the cap
 does not change.
 
-`bun scripts/install-godot.ts` and `bun scripts/install-gdunit4.ts` fetch the pinned versions into
-the same cache folder and print where they landed. CI keeps them in the runner's temporary folder.
+`bun scripts/install-godot.ts`, `bun scripts/install-gdunit4.ts` and `bun scripts/install-gut.ts`
+fetch the pinned versions into the same cache folder and print where they landed. CI keeps them in
+the runner's temporary folder.
 The engine installer pins two releases, the newest Godot gdharness supports and the oldest.
 `GDHARNESS_GODOT_LINE=oldest` installs the oldest. Unset, it installs the newest.
 Anywhere else a temporary folder is swept, taking the engine from every session whose `GODOT_PATH`
@@ -54,8 +56,8 @@ with what they share in `test/support/engine/`. A case runs once it is in the ru
   request and on `main` after a merge, so a macOS-only fault shows up there.
 - `build-and-test` leaves the regressions and `test:integration` to the engine legs, which run them
   with Godot, unless the legs are skipped.
-- A change of only the version in `package.json`, `server.json` and `README.md`, as a release
-  makes, runs none of the engine legs, regressions or `test:integration` where `main`'s own run
-  passed on the commit before it. That holds for the release pull request and for `main` after its
-  merge. Where that run has not passed, the pull request runs macOS and every regression, and `main`
-  runs them all.
+- A change of only the version in `package.json`, `server.json`, `README.md` and the
+  plugin's `plugin.json` and `hooks.json`, as a release makes, runs none of the engine legs,
+  regressions or `test:integration` where `main`'s own run passed on the commit before it. That
+  holds for the release pull request and for `main` after its merge. Where that run has not passed,
+  the pull request runs macOS and every regression, and `main` runs them all.

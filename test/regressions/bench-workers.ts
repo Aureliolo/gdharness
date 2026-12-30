@@ -442,7 +442,7 @@ interface UnannouncedWorkersRun {
 
 async function readTheWorkersAndTheBystanderTheBenchOpened(run: UnannouncedWorkersRun): Promise<void> {
   const { shape, server, started, met } = run;
-  assert.equal(get(started, 'runtime', 'mayYetAnnounce'), false, `${shape}: ${JSON.stringify(started)}`);
+  assert.equal(get(started, 'runtime', 'listening'), true, `${shape}: ${JSON.stringify(started)}`);
   run.benchPid = asNumber(get(started, 'pid'), 'the spawned bench has a pid');
   const lines = await waitForTheBenchToPrintWhatItOpened(server);
   assert.ok(
@@ -458,6 +458,14 @@ async function readTheWorkersAndTheBystanderTheBenchOpened(run: UnannouncedWorke
   assert.ok(
     await cameTrue(() => workers.every(alive) && alive(other), 5_000),
     `${shape}: all three are up before the stop`,
+  );
+  const status = parseTextContent(
+    await server.request('tools/call', { name: 'editor_status', arguments: {} }, ENGINE_CALL_TIMEOUT_MS),
+  );
+  assert.deepEqual(
+    asArray(get(status, 'game', 'runtimes')).map((runtime) => get(runtime, 'pid')),
+    [run.benchPid],
+    `${shape}: only the bench has a runtime, and no worker announces: ${JSON.stringify(status)}`,
   );
 }
 

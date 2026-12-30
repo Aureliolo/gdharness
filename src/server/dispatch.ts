@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
 import { declaredClassLines } from '../class-declarations.js';
 import { dictionary } from '../dictionary.js';
@@ -8,7 +10,9 @@ import {
   ENGINE_PASSES,
   HEADLESS_OPERATIONS,
 } from '../headless-operations.js';
+import { askManual, manualVersion } from '../manual.js';
 import { keptInside } from '../paths.js';
+import { withPreset } from '../presets.js';
 import type { GodotServer } from '../server.js';
 import {
   type OperationParams,
@@ -21,9 +25,13 @@ import {
   readString,
   readStringArray,
 } from '../tool-args.js';
+import { handleAssets } from './assets.js';
 import { handleViaBridge, noEditorYet } from './bridge-calls.js';
 import { handleEditorCapture } from './capture.js';
+import { askCsharpInfo } from './csharp-language-server.js';
+import { handleCreateCsharp, handleCsharpInfo, handleModifyCsharp, isCsharp } from './csharp-scripts.js';
 import { dispatchDebugTool } from './debug-tools.js';
+import { handleAndroid } from './deploy.js';
 import { waitForBridge } from './editor-connection.js';
 import {
   greetingWaitMs,
@@ -32,19 +40,25 @@ import {
   handleRestartEditor,
 } from './editor-launch.js';
 import { handleEditorStatus, handleRebindEditorServers } from './editor-status.js';
+import { handleExplore } from './explore.js';
 import {
   handleAddExportPreset,
   handleExportProject,
   handleRemoveExportPreset,
   handleSetExportPreset,
 } from './export.js';
+import { handleFixWarnings } from './fix-warnings.js';
 import { handleRunProject } from './game-start.js';
 import { headlessOutcomeAnswer, REFRESH_CLASS_CACHE, runHeadless } from './headless-ops.js';
+import { handleHistory, handleRestore, recorded } from './history.js';
 import { askScriptInfo } from './language-servers.js';
 import { alsoSayWhatTheEditorCannotSee, handleMoveFile } from './move-file.js';
+import { createProject } from './new-project.js';
 import { handleRunProfile } from './profile.js';
 import { checkedProject, containProjectFiles } from './project-checks.js';
+import { handleCopyFile, handleDeleteFile, handleReplace, handleWriteText } from './project-files.js';
 import { handleProjectInfo, handleSearchProject } from './project-info.js';
+import { handleProjectReport } from './project-reports.js';
 import { handleStopProject } from './project-stop.js';
 import { handleRefreshUids, handleReimport, handleSetImportOptions } from './reimport.js';
 import { rebuildClassCache } from './reload.js';
@@ -53,9 +67,12 @@ import { handleGetDebugOutput } from './run-output.js';
 import { handleWaitForRun } from './run-wait.js';
 import { handleLateAnswer } from './runtime-ask.js';
 import { handleRuntimeCommand } from './runtime-calls.js';
+import { handleRuntimeSequence } from './runtime-sequence.js';
 import {
   handleFindRuntimeNodes,
+  handleFrameRecord,
   handleRuntimeCapture,
+  handleRuntimeClock,
   handleRuntimeWait,
   whichGame,
 } from './runtime-tools.js';
@@ -70,9 +87,30 @@ function withDefined(fields: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 }
 
+const CSHARP_CALLS = dictionary<typeof handleCsharpInfo>({
+  get_script_info: handleCsharpInfo,
+  create_script: handleCreateCsharp,
+  modify_script: handleModifyCsharp,
+});
+const RUN_ANSWER_MARGIN_MS = 3000;
+
 const SCRIPT_INFO_CALLS = dictionary<readonly [request: string, label: string]>({
   symbols: ['lsp_get_symbols', 'Symbols'],
   completion: ['lsp_get_completions', 'Completion'],
+  definition: ['lsp_get_definition', 'Definition'],
+  references: ['lsp_get_references', 'References'],
+});
+
+const EDITOR_WORKSPACE_CALLS = dictionary<string>({
+  selection: 'read_selection',
+  select: 'select_nodes',
+  scenes: 'list_open_scenes',
+  open_scene: 'open_scene',
+  close_scene: 'close_scene',
+  script: 'read_open_script',
+  open_script: 'open_script',
+  message: 'show_message',
+  main_screen: 'show_main_screen',
 });
 
 export async function dispatch(
@@ -84,7 +122,8 @@ export async function dispatch(
   if (tool !== 'editor_status' && server.godotBridge.isArriving()) {
     await waitForBridge(() => !server.godotBridge.isArriving(), Date.now() + greetingWaitMs());
   }
-  return await dispatchPasses(server, tool, op, args);
+  const passed = withPreset(tool, op, args);
+  return await recorded(server, tool, op, passed, async () => await dispatchPasses(server, tool, op, passed));
 }
 
 async function dispatchPasses(
@@ -96,10 +135,8 @@ async function dispatchPasses(
   if (ENGINE_PASSES[tool]?.includes(op) === true) {
     return op === 'reimport' ? await handleReimport(server, args) : await handleRefreshUids(server, args);
   }
-  const settingsWrite =
-    tool === 'project_settings' && op !== 'get' ? HEADLESS_OPERATIONS[tool]?.[op] : undefined;
-  if (settingsWrite !== undefined) {
-    return await handleProjectSettingsWrite(server, op, settingsWrite, args);
+  if (tool === 'project_settings') {
+    return await dispatchProjectSettings(server, op, args);
   }
   if (tool === 'project_import' && op === 'set_options') {
     return await handleSetImportOptions(server, args);
@@ -114,6 +151,21 @@ async function dispatchPasses(
     return await handleRemoveExportPreset(server, args);
   }
   return await dispatchHeadless(server, tool, op, args);
+}
+
+async function dispatchProjectSettings(
+  server: GodotServer,
+  op: string,
+  args: OperationParams,
+): Promise<ToolResponse> {
+  const tool = 'project_settings';
+  if (args['scope'] === 'editor') {
+    return await editorCallers(server, tool, op, args).bridge(`${op}_editor_setting`);
+  }
+  const write = op === 'get' ? undefined : HEADLESS_OPERATIONS[tool]?.[op];
+  return write === undefined
+    ? await dispatchHeadless(server, tool, op, args)
+    : await handleProjectSettingsWrite(server, op, write, args);
 }
 
 async function dispatchHeadless(
@@ -165,6 +217,10 @@ async function dispatchHeadlessOperation(
   answerable: OperationParams,
   args: OperationParams,
 ): Promise<ToolResponse> {
+  const csharp = isCsharp(readString(answerable, 'scriptPath')) ? CSHARP_CALLS[headless] : undefined;
+  if (csharp !== undefined) {
+    return await csharp(server, answerable);
+  }
   if (headless === 'create_script') {
     return await handleCreateScript(server, answerable);
   }
@@ -221,6 +277,22 @@ function editorCallers(
   return { bridge, editorOrEngine, editorCall };
 }
 
+async function handleManualPage(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
+  const project = checkedProject(server, args);
+  if (!project.ok) {
+    return project.response;
+  }
+  const settings = readFileSync(join(project.value.path, 'project.godot'), 'utf8');
+  const asked = await askManual(manualVersion(settings, server.locator.ownVersion()), {
+    words: readNonEmptyString(args, 'words'),
+    page: readNonEmptyString(args, 'page'),
+    part: readNumber(args, 'part') ?? 1,
+  });
+  return asked.ok
+    ? server.jsonTextResponse(asked.payload)
+    : server.createErrorResponse(asked.message, asked.solutions);
+}
+
 async function dispatchTool(
   server: GodotServer,
   tool: string,
@@ -229,18 +301,30 @@ async function dispatchTool(
 ): Promise<ToolResponse> {
   const { editorOrEngine } = editorCallers(server, tool, op, args);
   switch (tool) {
+    case 'editor_classes':
+      return await handleManualPage(server, args);
+    case 'project_import':
+      return await handleAssets(server, op, args);
     case 'project_info':
       return await handleProjectInfo(server, args);
     case 'project_search':
       return handleSearchProject(server, args);
-    case 'project_dependencies':
+    case 'project_settings':
+      return await createProject(server, args);
+    case 'project_dependencies': {
+      if (op === 'unused' || op === 'map') {
+        return await handleProjectReport(server, op, args);
+      }
       return await runHeadless(
         server,
         DEPENDENCY_OPERATIONS[args['direction'] === 'reverse' ? 'reverse' : 'forward'],
         args,
       );
+    }
     case 'project_export':
-      return await handleExportProject(server, args);
+      return op === 'run'
+        ? await handleExportProject(server, args)
+        : await handleAndroid(server, op === 'deploy' ? 'deploy' : 'device_log', args);
     case 'project_test':
       return await handleRunTests(server, args);
 
@@ -283,6 +367,10 @@ async function dispatchSceneTool(
           depth: readNumber(args, 'depth') ?? -1,
           includeProperties: properties,
           includeDefaults: defaults,
+          from: readString(args, 'from') ?? '',
+          className: readString(args, 'className') ?? '',
+          namePattern: readString(args, 'namePattern') ?? '',
+          group: readString(args, 'group') ?? '',
         }),
         async () => await bridge('list_scene_nodes', { includeProperties: properties }),
       );
@@ -336,9 +424,15 @@ async function dispatchAnimationAndScriptTool(
       }
 
     case 'script_edit':
-      return await handleRenameSymbol(server, args);
+      return op === 'fix_warnings'
+        ? await handleFixWarnings(server, args)
+        : await handleRenameSymbol(server, args);
     case 'script_info':
-      return await askScriptInfo(server, ...(SCRIPT_INFO_CALLS[op] ?? ['lsp_get_hover', 'Hover']), args);
+      return await (isCsharp(readString(args, 'scriptPath')) ? askCsharpInfo : askScriptInfo)(
+        server,
+        ...(SCRIPT_INFO_CALLS[op] ?? ['lsp_get_hover', 'Hover']),
+        args,
+      );
     case 'script_diagnostics':
       return await handleScriptDiagnostics(server, args);
 
@@ -357,8 +451,22 @@ async function dispatchResourceTool(
   switch (tool) {
     case 'resource_edit':
       switch (op) {
+        case 'repair':
+          return await handleProjectReport(server, op, args);
         case 'move':
           return await handleMoveFile(server, args);
+        case 'copy':
+          return await handleCopyFile(server, args);
+        case 'delete':
+          return await handleDeleteFile(server, args);
+        case 'replace':
+          return await handleReplace(server, args);
+        case 'write_text':
+          return await handleWriteText(server, args);
+        case 'history':
+          return handleHistory(server, args);
+        case 'restore':
+          return await handleRestore(server, args);
         case 'read': {
           const { file, inner } = keptInside(readString(args, 'resourcePath') ?? '');
           const kept: OperationParams = inner === undefined ? {} : { resourcePath: file, subResource: inner };
@@ -383,6 +491,25 @@ async function dispatchResourceTool(
   }
 }
 
+async function dispatchEditorLaunch(
+  server: GodotServer,
+  tool: string,
+  op: string,
+  args: OperationParams,
+): Promise<ToolResponse> {
+  const inEditor = EDITOR_WORKSPACE_CALLS[op];
+  if (inEditor !== undefined) {
+    return await editorCallers(server, tool, op, args).bridge(inEditor);
+  }
+  if (op === 'close') {
+    return await handleCloseEditor(server);
+  }
+  if (op === 'rebind') {
+    return await handleRebindEditorServers(server);
+  }
+  return op === 'restart' ? await handleRestartEditor(server, args) : await handleLaunchEditor(server, args);
+}
+
 async function dispatchEditorTool(
   server: GodotServer,
   tool: string,
@@ -391,15 +518,7 @@ async function dispatchEditorTool(
 ): Promise<ToolResponse> {
   switch (tool) {
     case 'editor_launch':
-      if (op === 'close') {
-        return await handleCloseEditor(server);
-      }
-      if (op === 'rebind') {
-        return await handleRebindEditorServers(server);
-      }
-      return op === 'restart'
-        ? await handleRestartEditor(server, args)
-        : await handleLaunchEditor(server, args);
+      return await dispatchEditorLaunch(server, tool, op, args);
     case 'editor_run':
       if (op === 'stop') {
         return await handleStopProject(server, args);
@@ -409,6 +528,9 @@ async function dispatchEditorTool(
       }
       if (op === 'profile') {
         return await handleRunProfile(server, args);
+      }
+      if (op === 'explore') {
+        return await handleExplore(server, args);
       }
       return await handleRunProject(server, args, op);
     case 'editor_output':
@@ -531,6 +653,9 @@ async function inspectRuntimeMore(
         },
       );
     default:
+      if (args['frames'] !== undefined || args['seconds'] !== undefined) {
+        return await handleFrameRecord(server, args);
+      }
       return await handleRuntimeCommand(
         server,
         'get_metrics',
@@ -540,6 +665,47 @@ async function inspectRuntimeMore(
   }
 }
 
+function inGame(op: string, args: OperationParams): { command: string; params: OperationParams } {
+  const read = args['properties'] === undefined ? {} : { properties: args['properties'] };
+  if (op === 'commands') {
+    return { command: 'list_commands', params: {} };
+  }
+  if (op === 'command') {
+    const offered = { command: readString(args, 'command') ?? '', args: readArray(args, 'args') ?? [] };
+    return { command: 'run_command', params: offered };
+  }
+  const path = readNonEmptyString(args, 'nodePath') ?? '';
+  if (op === 'set') {
+    const property = readString(args, 'property') ?? '';
+    return { command: 'set_property', params: { path, property, value: args['value'] } };
+  }
+  const method = readString(args, 'method') ?? '';
+  return { command: 'call_method', params: { path, method, args: readArray(args, 'args') ?? [], ...read } };
+}
+
+async function invokeInGame(server: GodotServer, op: string, args: OperationParams): Promise<ToolResponse> {
+  if (op === 'result') {
+    return handleLateAnswer(server, args);
+  }
+  if (op === 'freeze' || op === 'step' || op === 'resume') {
+    return await handleRuntimeClock(server, op, args);
+  }
+  const patience = readPositiveNumber(args, 'timeoutMs') ?? runtimeTimeoutMs();
+  const asked = { tool: 'runtime_invoke', op, patience };
+  if (op === 'run') {
+    const read = args['properties'] === undefined ? {} : { properties: args['properties'] };
+    return await handleRuntimeCommand(
+      server,
+      'run_code',
+      { ...whichGame(args), code: readString(args, 'code') ?? '', timeoutMs: patience, ...read },
+      // The game ends the code at timeoutMs itself, so its answer is waited for a little longer.
+      { ...asked, patience: patience + RUN_ANSWER_MARGIN_MS },
+    );
+  }
+  const { command, params } = inGame(op, args);
+  return await handleRuntimeCommand(server, command, { ...whichGame(args), ...params }, asked);
+}
+
 async function dispatchRuntimeTool(
   server: GodotServer,
   tool: string,
@@ -547,36 +713,8 @@ async function dispatchRuntimeTool(
   args: OperationParams,
 ): Promise<ToolResponse> {
   switch (tool) {
-    case 'runtime_invoke': {
-      if (op === 'result') {
-        return handleLateAnswer(server, args);
-      }
-      const patience = readPositiveNumber(args, 'timeoutMs') ?? runtimeTimeoutMs();
-      return op === 'set'
-        ? await handleRuntimeCommand(
-            server,
-            'set_property',
-            {
-              ...whichGame(args),
-              path: readNonEmptyString(args, 'nodePath') ?? '',
-              property: readString(args, 'property') ?? '',
-              value: args['value'],
-            },
-            { tool: 'runtime_invoke', op, patience },
-          )
-        : await handleRuntimeCommand(
-            server,
-            'call_method',
-            {
-              ...whichGame(args),
-              path: readNonEmptyString(args, 'nodePath') ?? '',
-              method: readString(args, 'method') ?? '',
-              args: readArray(args, 'args') ?? [],
-              ...(args['properties'] === undefined ? {} : { properties: args['properties'] }),
-            },
-            { tool: 'runtime_invoke', op, patience },
-          );
-    }
+    case 'runtime_invoke':
+      return await invokeInGame(server, op, args);
     default:
       return await dispatchRuntimeCaptureTool(server, tool, op, args);
   }
@@ -606,6 +744,9 @@ async function dispatchRuntimeInputTool(
     case 'runtime_input':
       if (op === 'click') {
         return await clickInGame(server, op, args);
+      }
+      if (op === 'sequence') {
+        return await handleRuntimeSequence(server, args);
       }
       return await chooseOrInjectInput(server, op, args);
     case 'runtime_wait':

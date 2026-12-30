@@ -5,6 +5,7 @@ import { engineExtras, type HeadlessOutcome } from '../headless.js';
 import { EDITOR_ANSWERS, EDITOR_CALLS } from '../headless-operations.js';
 import { resolveWithinProject } from '../paths.js';
 import { linksOut } from '../project-scan.js';
+import { isRecord } from '../records.js';
 import { resourcePathOf } from '../resource-paths.js';
 import type { GodotServer } from '../server.js';
 import { uncachedClassNote } from '../stale-class-notes.js';
@@ -30,6 +31,8 @@ const LINKS_OUT_COMMANDS: ReadonlySet<string> = new Set([
   'set_node_properties',
   'save_branch',
   'bake_navigation',
+  'run_scene_script',
+  'batch_nodes',
   ...Object.values(EDITOR_CALLS['scene_animation'] ?? {})
     .filter(([, effect]) => effect === 'writes')
     .map(([command]) => command),
@@ -114,32 +117,44 @@ export async function viaEditorOrEngine(
   const asked: OperationParams = LINKS_OUT_COMMANDS.has(command)
     ? { ...contained.value, linksOut: linksOut(projectPath) }
     : contained.value;
-  const typeArgument = TYPE_ARGUMENTS[command];
-  const typeName = typeArgument === undefined ? '' : (readString(contained.value, typeArgument) ?? '');
+  const typeName = typeToCache(projectPath, command, contained.value);
+  const does = contained.value['preview'] === true ? 'reads' : effect;
   const waited = await waitForTheEditorOpenedHere(server, contained.value, []);
   if (editorHasOpen(server, projectPath)) {
     return await editorToolThroughTheEditor(
       server,
       projectPath,
-      { command, askedAs, effect, typeName },
+      { command, askedAs, effect: does, typeName },
       asked,
     );
   }
-  if (effect === 'writes') {
+  if (does === 'writes') {
     const refused = waited ?? (await writeRefusedForAnArrivingEditor(server, projectPath, askedAs));
     if (refused !== null) {
       return refused;
     }
   }
   const run = async (): Promise<ToolResponse> =>
-    await runEditorToolHeadless(server, projectPath, { command, arguments: asked }, effect, typeName);
+    await runEditorToolHeadless(server, projectPath, { command, arguments: asked }, does, typeName);
   const written =
     readNonEmptyString(contained.value, 'scenePath') ?? readNonEmptyString(contained.value, 'resourcePath');
   const target =
-    effect === 'writes' && written !== undefined
+    does === 'writes' && written !== undefined
       ? resolveWithinProject(projectPath, written, { forTheEngine: true })
       : null;
   return target?.ok === true ? await inTurnFor(projectPath, target.absolutePath, run) : await run();
+}
+
+function typeToCache(projectPath: string, command: string, args: OperationParams): string {
+  const typeArgument = TYPE_ARGUMENTS[command];
+  if (typeArgument !== undefined) {
+    return readString(args, typeArgument) ?? '';
+  }
+  const listed = args['operations'];
+  const types = Array.isArray(listed)
+    ? listed.map((one: unknown) => (isRecord(one) ? readString(one, 'nodeType') : undefined))
+    : [];
+  return types.find((type) => declaredButUncached(projectPath, type ?? '') !== null) ?? '';
 }
 
 export function writtenOutThroughALink(

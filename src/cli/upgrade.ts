@@ -9,6 +9,7 @@ import { harnessNote } from '../harness-notes.js';
 import { servedProject } from '../harness-recorded.js';
 import { HARNESSES, type Harness } from '../harnesses.js';
 import { runOperation } from '../headless.js';
+import { refreshMergeDriver } from '../merge-driver.js';
 import { isSameDirectory } from '../paths.js';
 import { editorsOfProjectIn, processTree } from '../process-children.js';
 import { ownLine } from '../server-version.js';
@@ -57,6 +58,10 @@ export async function upgrade(): Promise<void> {
     console.log('class list: left as it was, since the addons are the same code as before');
   } else {
     said(await runOperation(godot, 'refresh_class_cache', {}, projectPath), 'rebuilding the class list');
+  }
+
+  if (refreshMergeDriver(projectPath)) {
+    console.log(`merge driver: now runs ${version}`);
   }
 
   const launch = launchFor(version, godot.godotPath, projectPath);

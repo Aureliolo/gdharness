@@ -52,6 +52,8 @@ coverage/
 /src/godot/addons/gdharness_runtime/serialisation.gd
 /src/godot/addons/gdharness_editor/setting_reads.gd
 /src/godot/addons/gdharness_editor/shader_check.gd
+/src/godot/addons/gdharness_editor/snippet.gd
+/src/godot/addons/gdharness_runtime/snippet.gd
 /src/godot/addons/gdharness_editor/value_parsing.gd
 /src/godot/addons/gdharness_editor/value_shapes.gd
 /src/godot/addons/gdharness_runtime/value_shapes.gd

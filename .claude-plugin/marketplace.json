@@ -1,0 +1,14 @@
+{
+  "name": "gdharness",
+  "description": "gdharness lets an agent drive the Godot engine and editor.",
+  "owner": {
+    "name": "Aureliolo"
+  },
+  "plugins": [
+    {
+      "name": "gdharness",
+      "source": "./plugins/gdharness",
+      "description": "Godot MCP server: agents read, run, test and debug a Godot 4.7 project, and each edit of a .gd file is compiled."
+    }
+  ]
+}

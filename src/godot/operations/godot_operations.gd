@@ -172,14 +172,7 @@ func _run(operation: String, params: Dictionary) -> Dictionary:
 		"refresh_class_cache":
 			payload = GdhClassCache.new(_log).refresh_class_cache(params)
 		"read_scene_tree":
-			payload = _read(
-				GdhSceneFileReads.scene_tree(
-					str(params.get("scene_path", "")),
-					GdhRead.as_int(params.get("depth", -1), -1),
-					GdhRead.as_bool(params.get("include_properties", false)),
-					GdhRead.as_bool(params.get("include_defaults", false))
-				)
-			)
+			payload = _read(_scene_tree(params))
 		"read_resource":
 			payload = _read(
 				GdhResourceReads.resource(
@@ -228,6 +221,10 @@ func _run(operation: String, params: Dictionary) -> Dictionary:
 
 		"get_dependencies":
 			payload = GdhDependencies.new(_log).get_dependencies(params)
+		"project_graph":
+			payload = GdhDependencies.new(_log).project_graph(params)
+		"stamp_uids":
+			payload = GdhResourceFiles.new(_log).stamp_uids(params)
 		"find_resource_usages":
 			payload = GdhResourceUsages.new(_log).find_resource_usages(params)
 		"list_script_classes":
@@ -312,6 +309,25 @@ func _editor_tool(params: Dictionary) -> Dictionary:
 		return { "ok": false, "error": "The editor tools did not load from %s." % path }
 	var answer: Dictionary = tools.call("run", params)
 	return answer
+
+
+func _scene_tree(params: Dictionary) -> Dictionary:
+	if str(params.get("from", "")) == "editor":
+		return { "ok": false, "error": GdhSceneFileReads.NEEDS_EDITOR }
+	var read: Dictionary = GdhSceneFileReads.scene_tree(
+		str(params.get("scene_path", "")),
+		GdhRead.as_int(params.get("depth", -1), -1),
+		GdhRead.as_bool(params.get("include_properties", false)),
+		GdhRead.as_bool(params.get("include_defaults", false)),
+		{
+			"className": params.get("class_name", ""),
+			"namePattern": params.get("name_pattern", ""),
+			"group": params.get("group", ""),
+		}
+	)
+	if read.get("ok", false):
+		read["readFrom"] = "file"
+	return read
 
 
 func _read(read: Dictionary) -> Dictionary:

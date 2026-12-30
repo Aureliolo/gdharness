@@ -1,6 +1,7 @@
 import { realpathSync } from 'node:fs';
-import { createConnection, type Socket } from 'node:net';
+import { createConnection } from 'node:net';
 import { dirname, resolve } from 'node:path';
+import type { Duplex } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Refusal } from './errors.js';
@@ -12,6 +13,7 @@ import {
   LanguageServerNotListening,
   LSPTimeout,
   NoDiagnosticsPublished,
+  normalizeLSPError,
 } from './lsp-errors.js';
 import { isSameDirectory } from './paths.js';
 import { numbering, PendingRequests } from './pending-requests.js';
@@ -22,7 +24,7 @@ import { Turns } from './turns.js';
 export const DEFAULT_LSP_PORT = 6005;
 
 interface Connection {
-  readonly socket: Socket;
+  readonly socket: Duplex;
   readonly requests: PendingRequests<number, unknown>;
   readonly diagnostics: PendingRequests<string, unknown[]>;
 }
@@ -68,7 +70,9 @@ function diagnosticsKey(uri: string): string {
 }
 
 export class GodotLSPClient {
-  private socket: Socket | null = null;
+  readonly extension: string = '.gd';
+  protected readonly languageId: string = 'gdscript';
+  private socket: Duplex | null = null;
   private connected = false;
   readonly port: number;
   private readonly host: string;
@@ -103,6 +107,14 @@ export class GodotLSPClient {
     this.servedHere = servedHere;
   }
 
+  protected dial(): Duplex {
+    return createConnection({ port: this.port, host: this.host });
+  }
+
+  explain(error: unknown): string {
+    return normalizeLSPError(error, this.port);
+  }
+
   async connect(): Promise<void> {
     const until = Date.now() + this.timeouts.listenMs;
     for (;;) {
@@ -135,7 +147,7 @@ export class GodotLSPClient {
     this.connectPromise = new Promise<void>((resolveConnect, rejectConnect) => {
       let settled = false;
 
-      const socket = createConnection({ port: this.port, host: this.host });
+      const socket = this.dial();
       const connection: Connection = {
         socket,
         requests: new PendingRequests<number, unknown>(),
@@ -262,7 +274,7 @@ export class GodotLSPClient {
     await this.initialize(rootPath);
   }
 
-  private async sendRequest(
+  protected async sendRequest(
     method: string,
     params?: unknown,
     timeoutMs = this.timeouts.requestMs,
@@ -314,6 +326,14 @@ export class GodotLSPClient {
       this.settleRequest(connection, message['id'], message);
     }
 
+    const { id, method, params } = message;
+    if (typeof method === 'string') {
+      const reply = this.heard(method, params);
+      if (id !== undefined && reply !== undefined) {
+        connection.socket.write(frame({ jsonrpc: '2.0', id, ...reply }));
+      }
+    }
+
     if (message['method'] === 'gdscript_client/changeWorkspace') {
       const path = asRecord(message['params'])['path'];
       this.servedWorkspace = typeof path === 'string' ? path : null;
@@ -322,6 +342,27 @@ export class GodotLSPClient {
     if (message['method'] === 'textDocument/publishDiagnostics') {
       this.settleDiagnosticsWaiter(connection, message['params']);
     }
+  }
+
+  protected heard(_method: string, _params: unknown): { result: unknown } | undefined {
+    return undefined;
+  }
+
+  protected capabilities(): Record<string, unknown> {
+    return {
+      textDocument: {
+        publishDiagnostics: {},
+        completion: {
+          completionItem: {
+            snippetSupport: true,
+          },
+        },
+        hover: {
+          contentFormat: ['markdown', 'plaintext'],
+        },
+        documentSymbol: {},
+      },
+    };
   }
 
   private settleRequest(connection: Connection, id: number, message: Record<string, unknown>): void {
@@ -379,7 +420,7 @@ export class GodotLSPClient {
     return pathToFileURL(resolve(filePath)).href;
   }
 
-  private syncDocument(filePath: string, content: string): string {
+  protected syncDocument(filePath: string, content: string): string {
     const uri = this.toFileUri(filePath);
     const currentVersion = this.documentVersions.get(uri) ?? 0;
     const nextVersion = currentVersion + 1;
@@ -389,7 +430,7 @@ export class GodotLSPClient {
       this.sendNotification('textDocument/didOpen', {
         textDocument: {
           uri,
-          languageId: 'gdscript',
+          languageId: this.languageId,
           version: nextVersion,
           text: content,
         },
@@ -411,7 +452,7 @@ export class GodotLSPClient {
     return uri;
   }
 
-  private closeDocument(uri: string): void {
+  protected closeDocument(uri: string): void {
     if (!this.documentVersions.delete(uri)) {
       return;
     }
@@ -439,20 +480,7 @@ export class GodotLSPClient {
         processId: process.pid,
         rootPath: resolvedRootPath,
         rootUri,
-        capabilities: {
-          textDocument: {
-            publishDiagnostics: {},
-            completion: {
-              completionItem: {
-                snippetSupport: true,
-              },
-            },
-            hover: {
-              contentFormat: ['markdown', 'plaintext'],
-            },
-            documentSymbol: {},
-          },
-        },
+        capabilities: this.capabilities(),
         workspaceFolders: [
           {
             uri: rootUri,
@@ -478,7 +506,7 @@ export class GodotLSPClient {
     return result;
   }
 
-  private async withDocument<T>(filePath: string, work: () => Promise<T>): Promise<T> {
+  protected async withDocument<T>(filePath: string, work: () => Promise<T>): Promise<T> {
     const key = diagnosticsKey(this.toFileUri(filePath));
     return await this.documentTurns.run(work, key);
   }

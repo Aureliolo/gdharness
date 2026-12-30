@@ -182,6 +182,9 @@ export function testTheSkillWritesNoEscapedBackticks(): void {
   for (const [name, contents] of written) {
     const offending = contents.split('\n').filter((line) => line.includes('\\`'));
     assert.deepEqual(offending, [], `${name} renders backslashes where it means code spans`);
+    if (name.endsWith('pitfalls.md')) {
+      continue;
+    }
     const sentence = contents.split('\n').find((line) => line.includes('Every call takes'));
     assert.ok(sentence, `${name} should carry the generated sentence`);
     assert.match(sentence, /`projectPath`/, `${name} should render its code spans as code spans`);
@@ -221,7 +224,7 @@ export async function testAnUnknownArgumentSaysWhichServerSaysSo(): Promise<void
       textOf(
         await server.request('tools/call', { name: 'project_settings', arguments: { nosuchargument: 1 } }),
       ) ?? '';
-    assert.match(unasked, /\bop \(get, set[^)]*\)/, unasked);
+    assert.match(unasked, /\bop \(get, create_project, set[^)]*\)/, unasked);
     const snaked =
       textOf(
         await server.request('tools/call', {
@@ -245,7 +248,7 @@ export async function testAnUnknownArgumentSaysWhichServerSaysSo(): Promise<void
       assert.match(refusal, /^project_settings does not take nosuchargument\. It takes: /, refusal);
       assert.match(
         refusal,
-        /\bop \(get, set[^)]*\)/,
+        /\bop \(get, create_project, set[^)]*\)/,
         `${inherited} is not an op, so the ops are listed: ${refusal}`,
       );
     }

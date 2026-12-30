@@ -182,6 +182,16 @@ static func _track(anim: Animation, track: int, values: GdhSerialisation) -> Dic
 			methods[method] = true
 			keyframe["method"] = method
 			keyframe["args"] = values.serialize_value(anim.method_track_get_params(track, key))
+		elif kind == Animation.TYPE_BEZIER:
+			keyframe["value"] = held_seconds(anim.bezier_track_get_key_value(track, key))
+			keyframe["inHandle"] = plain_position(anim.bezier_track_get_key_in_handle(track, key))
+			keyframe["outHandle"] = plain_position(anim.bezier_track_get_key_out_handle(track, key))
+		elif kind == Animation.TYPE_AUDIO:
+			var stream: Resource = anim.audio_track_get_key_stream(track, key)
+			keyframe["stream"] = "" if stream == null else stream.resource_path
+			var cut_start: float = anim.audio_track_get_key_start_offset(track, key)
+			keyframe["startOffset"] = held_seconds(cut_start)
+			keyframe["endOffset"] = held_seconds(anim.audio_track_get_key_end_offset(track, key))
 		else:
 			keyframe["value"] = values.serialize_value(anim.track_get_key_value(track, key))
 			var eased: float = anim.track_get_key_transition(track, key)
@@ -199,19 +209,48 @@ static func _track(anim: Animation, track: int, values: GdhSerialisation) -> Dic
 static func state_machine(
 	tree: AnimationTree, state_machine_path: String
 ) -> AnimationNodeStateMachine:
+	return blend_node(tree, state_machine_path) as AnimationNodeStateMachine
+
+
+static func blend_node(tree: AnimationTree, path: String) -> AnimationNode:
 	if tree == null:
 		return null
-	var current: AnimationNodeStateMachine = tree.tree_root as AnimationNodeStateMachine
-	if state_machine_path == "root":
+	var current: AnimationNode = tree.tree_root
+	if path == "root":
 		return current
-	for segment: String in state_machine_path.split("/", false):
-		if current == null or not current.has_node(StringName(segment)):
+	for segment: String in path.split("/", false):
+		if current == null:
 			return null
-		current = current.get_node(StringName(segment)) as AnimationNodeStateMachine
+		var held: Variant = children_of(current).get(segment)
+		current = held if held is AnimationNode else null
 	return current
 
 
+static func children_of(node: AnimationNode) -> Dictionary:
+	var children: Dictionary = {}
+	if node is AnimationNodeStateMachine:
+		var machine: AnimationNodeStateMachine = node
+		for state: StringName in machine.get_node_list():
+			children[str(state)] = machine.get_node(state)
+	elif node is AnimationNodeBlendTree:
+		var blend: AnimationNodeBlendTree = node
+		for input: StringName in blend.get_node_list():
+			children[str(input)] = blend.get_node(input)
+	elif node is AnimationNodeBlendSpace1D:
+		var line: AnimationNodeBlendSpace1D = node
+		for point: int in line.get_blend_point_count():
+			children[str(line.get_blend_point_name(point))] = line.get_blend_point_node(point)
+	elif node is AnimationNodeBlendSpace2D:
+		var plane: AnimationNodeBlendSpace2D = node
+		for point: int in plane.get_blend_point_count():
+			children[str(plane.get_blend_point_name(point))] = plane.get_blend_point_node(point)
+	return children
+
+
 static func no_machine(tree: AnimationTree, state_machine_path: String) -> String:
+	if tree != null and tree.tree_root != null and not state_machine_path.is_empty():
+		if not tree.tree_root is AnimationNodeStateMachine:
+			return "No state machine at " + state_machine_path
 	if tree == null or tree.tree_root == null:
 		return (
 			"The AnimationTree has no tree_root. Give it one with scene_node set: tree_root "
@@ -285,24 +324,20 @@ static func states(
 	player_path: String,
 	unplayed: String
 ) -> Dictionary:
-	var sm: AnimationNodeStateMachine = state_machine(tree, state_machine_path)
+	var held: AnimationNode = blend_node(tree, state_machine_path)
+	var played: Array = [player, player_path, unplayed]
+	if held is AnimationNodeBlendTree:
+		var blend: AnimationNodeBlendTree = held
+		return _blend_tree(blend, played)
+	if held is AnimationNodeBlendSpace1D or held is AnimationNodeBlendSpace2D:
+		return _blend_space(held, played)
+	var sm: AnimationNodeStateMachine = held as AnimationNodeStateMachine
 	if sm == null:
 		return { "ok": false, "error": no_machine(tree, state_machine_path) }
 	var listed: Array[Dictionary] = []
 	for state: StringName in sm.get_node_list():
-		var node: AnimationNode = sm.get_node(state)
-		var entry: Dictionary = { "stateName": str(state), "type": node.get_class() }
-		if node is AnimationNodeAnimation:
-			var plays: AnimationNodeAnimation = node
-			entry["animationName"] = str(plays.animation)
-			var found: bool = player != null and player.has_animation(plays.animation)
-			entry["animationFound"] = found
-			if player == null:
-				entry["animationMissing"] = unplayed
-			elif not found:
-				entry["animationMissing"] = missing_animation(
-					player, player_path, str(plays.animation)
-				)
+		var entry: Dictionary = { "stateName": str(state) }
+		entry.merge(_node_entry(sm.get_node(state), played))
 		listed.append(entry)
 	var transitions: Array[Dictionary] = []
 	for index: int in sm.get_transition_count():
@@ -339,6 +374,88 @@ static func states(
 	return { "ok": true, "states": listed, "transitions": transitions }
 
 
+static func _node_entry(node: AnimationNode, played: Array) -> Dictionary:
+	var entry: Dictionary = { "type": node.get_class() }
+	if not node is AnimationNodeAnimation:
+		return entry
+	var plays: AnimationNodeAnimation = node
+	var player: AnimationPlayer = played[0]
+	entry["animationName"] = str(plays.animation)
+	var found: bool = player != null and player.has_animation(plays.animation)
+	entry["animationFound"] = found
+	if player == null:
+		entry["animationMissing"] = played[2]
+	elif not found:
+		entry["animationMissing"] = missing_animation(
+			player, str(played[1]), str(plays.animation)
+		)
+	return entry
+
+
+static func connections(blend: AnimationNodeBlendTree) -> Array[Dictionary]:
+	var made: Array[Dictionary] = []
+	var flat: Array = blend.get("node_connections")
+	for at: int in range(0, flat.size(), 3):
+		var to: String = str(flat[at])
+		var input: int = GdhRead.as_int(flat[at + 1])
+		made.append(
+			{
+				"fromNode": str(flat[at + 2]),
+				"toNode": to,
+				"input": input,
+				"inputName": blend.get_node(StringName(to)).get_input_name(input),
+			}
+		)
+	return made
+
+
+static func _blend_tree(blend: AnimationNodeBlendTree, played: Array) -> Dictionary:
+	var nodes: Array[Dictionary] = []
+	for called: StringName in blend.get_node_list():
+		var node: AnimationNode = blend.get_node(called)
+		var entry: Dictionary = { "nodeName": str(called) }
+		entry.merge(_node_entry(node, played))
+		var inputs: PackedStringArray = []
+		for input: int in node.get_input_count():
+			var _listed: bool = inputs.append(node.get_input_name(input))
+		if not inputs.is_empty():
+			entry["inputs"] = inputs
+		nodes.append(entry)
+	return {
+		"ok": true,
+		"type": blend.get_class(),
+		"nodes": nodes,
+		"connections": connections(blend),
+	}
+
+
+static func _blend_space(space: AnimationNode, played: Array) -> Dictionary:
+	var points: Array[Dictionary] = []
+	var count: int = space.call("get_blend_point_count")
+	for point: int in count:
+		var node: AnimationNode = space.call("get_blend_point_node", point)
+		var entry: Dictionary = {
+			"nodeName": str(space.call("get_blend_point_name", point)),
+			"position": plain_position(space.call("get_blend_point_position", point)),
+		}
+		entry.merge(_node_entry(node, played))
+		points.append(entry)
+	return {
+		"ok": true,
+		"type": space.get_class(),
+		"minSpace": plain_position(space.get("min_space")),
+		"maxSpace": plain_position(space.get("max_space")),
+		"points": points,
+	}
+
+
+static func plain_position(position: Variant) -> Variant:
+	if position is Vector2:
+		var plane: Vector2 = position
+		return { "x": held_seconds(plane.x), "y": held_seconds(plane.y) }
+	return held_seconds(GdhRead.as_float(position))
+
+
 static func states_playing(root: Node, player: AnimationPlayer, animation_name: String) -> Array:
 	var found: Array = []
 	var trees: Array[Node] = root.find_children("*", "AnimationTree", true, false)
@@ -363,23 +480,7 @@ static func _collect_playing(
 				[plays, { "animTreePath": tree_path, "state": "." if at.is_empty() else at }]
 			)
 		return
-	var children: Dictionary = {}
-	if node is AnimationNodeStateMachine:
-		var machine: AnimationNodeStateMachine = node
-		for state: StringName in machine.get_node_list():
-			children[str(state)] = machine.get_node(state)
-	elif node is AnimationNodeBlendTree:
-		var blend: AnimationNodeBlendTree = node
-		for input: StringName in blend.get_node_list():
-			children[str(input)] = blend.get_node(input)
-	elif node is AnimationNodeBlendSpace1D:
-		var line: AnimationNodeBlendSpace1D = node
-		for point: int in line.get_blend_point_count():
-			children[str(point)] = line.get_blend_point_node(point)
-	elif node is AnimationNodeBlendSpace2D:
-		var plane: AnimationNodeBlendSpace2D = node
-		for point: int in plane.get_blend_point_count():
-			children[str(point)] = plane.get_blend_point_node(point)
+	var children: Dictionary = children_of(node)
 	for step: String in children:
 		var child: AnimationNode = children[step]
 		_collect_playing(

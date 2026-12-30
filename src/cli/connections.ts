@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { relative } from 'node:path';
-import { connect } from '../harness-connect.js';
+import { connect, entryBlock } from '../harness-connect.js';
 import { type Candidate, candidates, displayPath, type Group, groupByFile } from '../harness-detection.js';
 import type { Launch } from '../harness-entry.js';
 import { launchFor } from '../harness-entry.js';
@@ -38,7 +38,7 @@ async function chosenHarnesses(
   }
 
   const offered = candidates(projectPath);
-  if (!interactive() || args.includes('--yes')) {
+  if (!interactive() || args.includes('--yes') || args.includes('--dry-run')) {
     return {
       harnesses: offered.filter((one) => one.reason === 'configured').map((one) => one.harness),
       skipped: offered.filter((one) => one.reason !== 'configured'),
@@ -116,6 +116,29 @@ function nameAsLocal(group: Group, projectPath: string): void {
   const file = relative(projectPath, group.path).replaceAll('\\', '/');
   if (!inGitOrIgnored(projectPath, file)) {
     console.log(`  keep ${file} out of git, since it holds this machine's engine and project paths`);
+  }
+}
+
+export async function previewConnections(godot: HeadlessEngine, projectPath: string): Promise<void> {
+  const launch = launchFor(getLocalVersion(), godot.godotPath, projectPath);
+  const ask = new Ask();
+  const { harnesses, skipped } = await chosenHarnesses(projectPath, ask).finally(() => {
+    ask.close();
+  });
+  for (const group of groupByFile(harnesses, projectPath)) {
+    const who = group.harnesses.map((harness) => harness.name).join(', ');
+    console.log(`${who}: would add this to ${group.path}, replacing any gdharness entry there`);
+    for (const line of entryBlock(group.writer, launch).split('\n')) {
+      console.log(`  ${line}`);
+    }
+  }
+  for (const candidate of skipped) {
+    reportSkipped(candidate);
+  }
+  if (!args.includes('--no-skill')) {
+    for (const directory of skillDirectories(harnesses, projectPath, existsSync)) {
+      console.log(`skill: would write ${directory}`);
+    }
   }
 }
 

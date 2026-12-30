@@ -1,11 +1,21 @@
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { registered } from '../harness-connect.js';
 import { unconnectedNote } from '../harness-notes.js';
 import { HARNESSES } from '../harnesses.js';
 import type { HeadlessEngine } from '../headless.js';
-import { EDITOR_PLUGINS, enablePlugins, installAddons, loaderState, RUNTIME_AUTOLOAD } from '../setup.js';
+import { installMergeDriver, previewMergeDriver, requireRepository } from '../merge-driver.js';
+import {
+  EDITOR_PLUGINS,
+  enablePlugins,
+  installAddons,
+  loaderState,
+  RUNTIME_AUTOLOAD,
+  shippedAddonsDirectory,
+} from '../setup.js';
 import { getLocalVersion } from '../version.js';
 import { args, projectArgument } from './arguments.js';
-import { connectHarnesses, servesProject } from './connections.js';
+import { connectHarnesses, previewConnections, servesProject } from './connections.js';
 import { doctorReport } from './doctor.js';
 import { engine, rebuildClassList, said } from './engine.js';
 import { registerRuntime } from './runtime.js';
@@ -54,10 +64,46 @@ function nextSteps(
   }
 }
 
+async function previewSetup(projectPath: string, withRuntime: boolean, merge: boolean): Promise<void> {
+  const godot = await engine(projectPath);
+  console.log('Nothing is written. Without --dry-run, setup would:');
+  for (const addon of readdirSync(shippedAddonsDirectory())) {
+    const there = existsSync(join(projectPath, 'addons', addon));
+    console.log(`  ${there ? 'replace' : 'install'} addons/${addon}`);
+  }
+  console.log(`  enable ${EDITOR_PLUGINS.join(', ')} in project.godot`);
+  if (withRuntime) {
+    console.log(
+      `  register the ${RUNTIME_AUTOLOAD.name} autoload in project.godot and write res://${RUNTIME_AUTOLOAD.path}`,
+    );
+  }
+  console.log('  rebuild .godot/global_script_class_cache.cfg');
+  if (merge) {
+    for (const line of previewMergeDriver(projectPath)) {
+      console.log(`  ${line}`);
+    }
+  }
+  if (!args.includes('--no-connect')) {
+    await previewConnections(godot, projectPath);
+  }
+}
+
 export async function setup(): Promise<void> {
   const projectPath = projectArgument(1);
   const withRuntime = !args.includes('--no-runtime');
+  const merge = args.includes('--merge');
+  if (merge) {
+    requireRepository(projectPath);
+  }
+  if (args.includes('--dry-run')) {
+    await previewSetup(projectPath, withRuntime, merge);
+    return;
+  }
   const godot = await installIntoProject(projectPath, withRuntime);
+  if (merge) {
+    installMergeDriver(projectPath);
+    console.log('merge driver: set in git config and .gitattributes. Commit .gitattributes.');
+  }
 
   const wasConnected = HARNESSES.some(
     (harness) =>
@@ -69,6 +115,9 @@ export async function setup(): Promise<void> {
   const { commitLoader } = doctorReport(projectPath, { settingUp: true });
   if (!args.includes('--json')) {
     nextSteps(projectPath, withRuntime, connected, wasConnected, commitLoader);
+    console.log(
+      '\nTo list fewer tools, set GDHARNESS_TOOLS in the server entry: lean, or families such as scene,editor.',
+    );
     if (!connected) {
       console.log(`\n${unconnectedNote(projectPath, getLocalVersion())}`);
     }

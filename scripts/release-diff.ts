@@ -3,7 +3,13 @@ import process from 'node:process';
 import { spawnSyncHidden } from '../src/spawn.js';
 
 // The files scripts/bump-version.ts writes.
-const BUMPED = ['package.json', 'server.json', 'README.md'];
+const BUMPED = [
+  'package.json',
+  'server.json',
+  'README.md',
+  'plugins/gdharness/.claude-plugin/plugin.json',
+  'plugins/gdharness/hooks/hooks.json',
+];
 
 type Read = (file: string) => string;
 

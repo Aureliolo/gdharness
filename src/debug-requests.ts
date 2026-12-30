@@ -8,6 +8,7 @@ export const DEBUG_REQUESTS = {
   variables: { frame: 'number' },
   evaluate: { frame: 'number', expression: 'string' },
   output: {},
+  messages: {},
   snapshot: {},
 } as const;
 

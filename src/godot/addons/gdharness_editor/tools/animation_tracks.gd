@@ -236,15 +236,119 @@ func _plan_track(
 		_plan_property(plan, target, track, target_path, keyframes)
 	elif track_type == "method":
 		_plan_method(plan, target, track, keyframes)
+	elif track_type == "bezier":
+		_plan_bezier(plan, target, track, target_path, keyframes)
+	elif track_type == "audio":
+		_plan_audio(plan, target, track, keyframes)
 	else:
 		plan.refusal = (
 			(
-				"add_track makes property and method tracks, and track.type is %s. "
+				"add_track makes property, method, bezier and audio tracks, and track.type is %s. "
 				+ "remove_track takes any."
 			)
 			% track_type
 		)
 	return plan
+
+
+static func _unblended(track: Dictionary, keyframes: Array, kind: String) -> String:
+	for blending: String in ["update", "interpolation", "loopWrap"]:
+		if track.has(blending):
+			return "track.%s is for property tracks, not %s ones." % [blending, kind]
+	for index: int in keyframes.size():
+		var keyframe: Dictionary = keyframes[index]
+		if keyframe.has("transition"):
+			return (
+				"keyframes[%d].transition is for property tracks, not %s ones." % [index, kind]
+			)
+	return ""
+
+
+func _plan_bezier(
+	plan: GdhTrackPlan,
+	target: Node,
+	track: Dictionary,
+	target_path: String,
+	keyframes: Array
+) -> void:
+	plan.refusal = _unblended(track, keyframes, "bezier")
+	var prop_name: String = str(track.get("property", ""))
+	if plan.refusal.is_empty() and prop_name.is_empty():
+		plan.refusal = "track.property is required for bezier track"
+	if not plan.refusal.is_empty():
+		return
+	var values: Array = _key_values(target, prop_name, keyframes)
+	if not values[0]:
+		plan.refusal = str(values[1])
+		return
+	var found: Array = values[1]
+	for index: int in found.size():
+		var value: Variant = found[index]
+		if not (value is float or value is int):
+			plan.refusal = (
+				(
+					"A bezier track keys one number, and keyframes[%d].value of %s is not one. "
+					+ "Name a component, as position:x or modulate:a."
+				)
+				% [index, prop_name]
+			)
+			return
+		var keyframe: Dictionary = keyframes[index]
+		var handles: Array[Vector2] = []
+		for side: String in ["inHandle", "outHandle"]:
+			var handle: Variant = _point(keyframe.get(side, { "x": 0, "y": 0 }))
+			if handle == null:
+				plan.refusal = (
+					"keyframes[%d].%s is {x: seconds, y: value}, both numbers." % [index, side]
+				)
+				return
+			handles.append(handle)
+		plan.keys.append(
+			[value, handles[0].x, handles[0].y, handles[1].x, handles[1].y]
+		)
+	plan.kind = Animation.TYPE_BEZIER
+	plan.path = NodePath(target_path + ":" + prop_name)
+
+
+func _plan_audio(
+	plan: GdhTrackPlan, target: Node, track: Dictionary, keyframes: Array
+) -> void:
+	plan.refusal = _unblended(track, keyframes, "audio")
+	if not plan.refusal.is_empty():
+		return
+	if not (
+		target is AudioStreamPlayer
+		or target is AudioStreamPlayer2D
+		or target is AudioStreamPlayer3D
+	):
+		plan.refusal = (
+			"An audio track plays through an AudioStreamPlayer, 2D or 3D, and %s is a %s."
+			% [str(plan.path), target.get_class()]
+		)
+		return
+	for index: int in keyframes.size():
+		var keyframe: Dictionary = keyframes[index]
+		var at: String = str(keyframe.get("stream", ""))
+		var stream: Resource = null
+		if not at.is_empty() and ResourceLoader.exists(at):
+			stream = ResourceLoader.load(at)
+		if not stream is AudioStream:
+			plan.refusal = (
+				(
+					"keyframes[%d].stream is the res:// path of an imported AudioStream, and "
+					+ "\"%s\" is not one. project_import imports a new file."
+				)
+				% [index, at]
+			)
+			return
+		plan.keys.append(
+			{
+				"stream": stream,
+				"start_offset": GdhRead.as_float(keyframe.get("startOffset", 0.0)),
+				"end_offset": GdhRead.as_float(keyframe.get("endOffset", 0.0)),
+			}
+		)
+	plan.kind = Animation.TYPE_AUDIO
 
 
 func _plan_property(

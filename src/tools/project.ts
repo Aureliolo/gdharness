@@ -1,3 +1,4 @@
+import { ASSET_KINDS, ASSET_RESOLUTIONS } from '../assets/sources.js';
 import {
   CLASSES_REBUILT,
   IMPORTED_FIRST,
@@ -73,6 +74,10 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         description:
           'Extra sections. health and validation compile every script and report broken scripts, files and connections, unknown input actions and export problems.',
       },
+      findProjects: {
+        type: 'boolean',
+        description: 'List the projects under projectPath instead.',
+      },
       addonClasses: {
         type: 'array',
         items: { type: 'string' },
@@ -96,9 +101,11 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       "get answers exists, true for any setting the engine knows. at_default is true when the value is the engine's own default and so has no line in project.godot. default_value is that default, given when the value is not at it. overrides is the value each feature's override holds. Each setting under prefix carries at_default too, and default_value when it is not at it.",
       "get of a setting with no engine default, such as an input action the project added, has no at_default. An override answers override_of, its base setting. One project.godot does not set answers exists false with holds, the base setting's value. A setting an override file sets is answered with the project's value and overridden_in, the file and the value a run reads.",
       "set answers old_value and new_value. was_new is true when project.godot did not set the setting before. was_default is true when what it held was the engine's own default, which old_value then is. It adds overrides with overridesNote when a feature's override still replaces the setting, and overriddenNote when an override file does. A set that writes nothing answers unchanged true and saved false.",
+      'With scope: editor, get and set work on Editor Settings through the connected editor, which every project of this user shares. set answers old_value, new_value and a note saying so, and writes only a setting the editor already has. Give old_value to set again to put it back.',
       "unset answers removed, old_value and default_value, the value that holds now. default_value is null for a setting the engine does not declare. unset of an override, such as name.feature, also answers override_of and holds, the base setting's value that builds with the feature now read. On a setting the file does not set, unset answers removed false. Its note names the nearest settings when the engine does not declare it either.",
       'add_input_action on an existing action replaces its events, and its deadzone when one is given, and answers was_new false with old_events and old_deadzone. add_autoload on a name already registered replaces its entry and answers action updated with old_path.',
       'rename_audio_bus answers resent, the buses sending to the old name. rewritten lists the scene and resource lines giving a node the old bus. namedInScripts lists the scripts naming it in a string, which are left as they are. add_audio_bus lists every bus after the new one moves.',
+      'add_autoload with index answers autoloads, the names in their new load order. create_project writes project.godot and a .gitignore, and refuses a folder that already holds a project.',
       "Every write changes only the lines of the settings it names, apart from the header comment and config_version. An enabled plugin's code loads on the editor's next start. editorNote, on any write, is an editor that could not take the write, or one on another release's addon that was not asked. That editor still holds the old values until editor_launch restart.",
     ].join('\n\n'),
     parameters: {
@@ -107,6 +114,12 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         type: 'string',
         ops: ['get', 'set', 'unset'],
         description: 'Such as "display/window/size/viewport_width".',
+      },
+      scope: {
+        type: 'string',
+        enum: ['project', 'editor'],
+        ops: ['get', 'set'],
+        description: "Default project. editor: this user's Editor Settings, shared by all their projects.",
       },
       from: {
         type: 'string',
@@ -128,8 +141,9 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       },
       name: {
         type: 'string',
-        ops: ['add_autoload', 'remove_autoload'],
-        description: 'add_autoload replaces one of the same name.',
+        ops: ['add_autoload', 'remove_autoload', 'create_project'],
+        description:
+          "add_autoload replaces one of the same name. create_project: the game's name, default the folder's.",
       },
       path: {
         type: 'string',
@@ -141,6 +155,12 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         ops: ['add_autoload', 'set_audio_bus_effect'],
         description:
           'set_audio_bus_effect: whether the effect is on, a kept one too. Default true. add_autoload refuses false.',
+      },
+      index: {
+        type: 'integer',
+        minimum: 0,
+        ops: ['add_autoload'],
+        description: 'Load order, from 0.',
       },
       global: {
         type: 'boolean',
@@ -220,6 +240,11 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
     requires: ['projectPath'],
     operations: {
       get: { effect: 'read', summary: 'one setting, or all under prefix', requires: [] },
+      create_project: {
+        effect: 'additive',
+        summary: 'a new project in the folder projectPath names',
+        requires: [],
+      },
       set: { effect: 'destructive', summary: '', requires: ['setting', 'value'] },
       unset: {
         effect: 'destructive',
@@ -282,15 +307,15 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
     title: 'Search the project',
     effect: 'read',
     description:
-      "Searches project files, one entry per matching line. Skips dot names, gdharness's addons and folders with a .gdignore or their own project.godot.",
+      "Searches project files, one entry per matching line, or lists them when query is left out. Skips dot names, gdharness's addons and folders with a .gdignore or their own project.godot.",
     answer:
-      'total_matches counts the matching lines, however often each holds the query. Past maxResults truncated is true, and the summary still counts the whole search. A line cut to the 400 characters around its first match carries shownFrom, the column they start at. Its lineLength is the length of the whole line. not_searched names each skipped folder or link the search passed. Among them are a link out of the project and one to a folder the search is inside. A path naming a skipped folder is searched as asked, and note says the whole-project search steps over it. When no file searched has one of fileTypes, note names the extensions there are.',
+      'A listing answers files, their total, and truncated. It leaves out .uid and .import unless fileTypes names them. total_matches counts the matching lines, however often each holds the query. Past maxResults truncated is true, and the summary still counts the whole search. A line cut to the 400 characters around its first match carries shownFrom, the column they start at. Its lineLength is the length of the whole line. not_searched names each skipped folder or link the search passed. Among them are a link out of the project and one to a folder the search is inside. A path naming a skipped folder is searched as asked, and note says the whole-project search steps over it. When no file searched has one of fileTypes, note names the extensions there are.',
     parameters: {
       projectPath: PROJECT_PATH,
-      query: { type: 'string', description: 'Text or pattern.' },
+      query: { type: 'string', description: 'Left out: list the files under path.' },
       path: {
         type: 'string',
-        description: 'Folder or file, such as "res://src". Default the whole project.',
+        description: 'Folder or file, such as "res://src". Default the whole project. A listing needs it.',
       },
       fileTypes: {
         type: 'array',
@@ -302,16 +327,15 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       maxResults: {
         type: 'integer',
         minimum: 1,
-        description: 'Default 100.',
+        description: 'Default 100 matches, or 500 files listed.',
       },
     },
-    requires: ['projectPath', 'query'],
+    requires: ['projectPath'],
   },
   {
     name: 'project_dependencies',
     title: 'Project dependencies',
-    effect: 'read',
-    description: `Lists what a resource depends on, or what depends on it. Use it before moving or deleting a file. ${CLASSES_REBUILT}`,
+    description: `Lists what a resource depends on, or what depends on it, and reports on the whole project's references. Use it before moving or deleting a file. ${CLASSES_REBUILT}`,
     answer: [
       "forward lists each file this one loads or names by its path. Its kind is ext_resource, extends, preload, load or include. It is path for a path only written in a string, which the file may never load. A reference closing a cycle is marked circular, with the cycle under circular_references. A script's dependencies include every script whose class_name it uses, marked by_class, and the script of every autoload it names, marked by_autoload.",
       "forward follows an ext_resource whose uid names another file than its path to that file, as the engine loads it, with the path under stale_path. One whose uid names no file is followed by its path, with the uid under unknown_uid. A load or preload of an unknown uid is listed under that uid as missing. A shader's #include is followed relative to the shader.",
@@ -319,38 +343,51 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       'reverse lists every file that refers to this one and how, for a file that is gone too, answered with exists: false. A file claiming the same uid is listed under shares_uid, since the engine loads only one file per uid. summary.in_code counts only the kinds below that are uses, which is the number to read when asking whether anything still uses this.',
       'reverse kinds that are uses: ext_resource, extends, preload, load, include and path by path, with stale_path or unknown_uid as forward has them. setting, plugin, export_preset and import mark one in project.godot, a plugin.cfg, export_presets.cfg or an import sidecar. class_name and autoload mark a use of the declared name.',
       'reverse kinds that are not uses: doc, a name in a ## comment, and comment, one in ordinary prose. stale_path is not a use either, an ext_resource naming it by a path the engine does not load.',
+      'unused lists under unused the scripts, scenes, resources, shaders and imported assets that nothing reaches from project.godot, the config and data files, addons, tests and editor scripts. onlyNamedByUnused names the unused files referring to one, and doubt a script building a path that could name it. They are candidates to check, not a verdict.',
+      'map answers uses, what each script loads or names, signals, the connections scenes save with the scripts at both ends, signalsInCode, connect calls on an autoload or class, and loops, the groups of files that reach each other. resourcePath narrows it to one file.',
     ].join('\n\n'),
     parameters: {
       projectPath: PROJECT_PATH,
-      resourcePath: RESOURCE_PATH,
+      resourcePath: { ...RESOURCE_PATH, ops: ['list', 'map'] },
       direction: {
         type: 'string',
+        ops: ['list'],
         enum: ['forward', 'reverse'],
         description: 'forward (default): what it loads, as a tree. reverse: every file referring to it.',
       },
       depth: {
         type: 'integer',
+        ops: ['list'],
         minimum: 1,
         description: 'forward: levels. Default unlimited, which can be huge: try 2 or 3.',
       },
       includeBuiltin: {
         type: 'boolean',
+        ops: ['list'],
         description: 'forward: also list res://. files, such as under .godot. Default false.',
       },
       fileTypes: {
         type: 'array',
+        ops: ['list'],
         items: { type: 'string' },
         description:
           'reverse: extensions to read, such as ["gd", "tscn"]. "godot" is project.godot. Default all that can name a resource.',
       },
     },
-    requires: ['projectPath', 'resourcePath'],
+    requires: ['projectPath'],
+    operations: {
+      list: { effect: 'read', summary: 'one file, by direction', requires: ['resourcePath'] },
+      unused: { effect: 'read', summary: 'files nothing reaches', requires: [] },
+      map: { effect: 'read', summary: 'which scripts use and connect to which, and loops', requires: [] },
+    },
+    defaultOperation: 'list',
   },
   {
     name: 'project_import',
     title: 'Asset imports',
+    openWorld: true,
     description:
-      'Imports assets and reads or changes import settings. reimport and set_options import every file that is behind, not only resourcePath. An open editor scans the project first.',
+      'Imports assets and reads or changes import settings. reimport and set_options import every file that is behind, not only resourcePath. An open editor scans the project first. search_assets and fetch_asset get CC0 assets from Poly Haven and ambientCG over the network.',
     answer: [
       "options answers remap, deps and params as the .import file holds them, so an enum option such as compress/mode is its number. Godot's documentation of the importer says what each number means.",
       'reimport is answered from a second status read. reimported lists what is current now, and notReimported what is not. Each has one entry per status and reason, with the paths sharing them. via says which of the two did the work. When nothing needed reimporting, the two lists are empty, a note says so, and there is no via.',
@@ -360,7 +397,8 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       'set_options answers changed, each option written as {was, now}, and unchanged_options, the ones already holding the value. Nothing is written or reimported when none changed. Its reimport is answered under reimport as op reimport answers. A dictionary option keyed by numbers takes its keys as strings of digits. A font\'s opentype_features also takes a four-letter OpenType tag, so {"opentype_features": {"liga": 0}} turns ligatures off.',
       "refresh_classes answers added. For a running editor it also answers three lists. unseenByEditor is a class it cannot resolve, and heldBehindInEditor one it holds from an older text. lostSinceLastRebuild is one the editor's own save dropped from the cache, until it restarts. staleInThisEngine names a class the rebuild added that the autoloads' engine did not know.",
       "refresh_classes's twiceDeclared names a class several scripts declare, so rename it in all but one. unreadableList says the old list could not be read and every class was added.",
-      'refresh_uids names under uidsCreated the sidecars it made, and under uidsCached the files the cache newly took. stillWithoutUid names the ones the engine would not import. It writes no scene and no script.',
+      'refresh_uids names under uidsCreated the sidecars it made, and under uidsCached the files the cache newly took. stillWithoutUid names the ones the engine would not import. It writes no scene and no script, unless resources is true. Then the header of each scene and resource outside addons that has no UID gets one, named under resourcesStamped.',
+      'search_assets names under unreachable a library that did not answer. fetch_asset writes SOURCE.txt naming the source and licence. It keeps only image, sound, model and text files, and dropped names the rest. A Poly Haven texture comes as a glTF with its maps.',
     ].join('\n\n'),
     parameters: {
       projectPath: PROJECT_PATH,
@@ -386,6 +424,37 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         type: 'boolean',
         ops: ['set_options'],
         description: 'Default true.',
+      },
+      query: { type: 'string', ops: ['search_assets'], description: 'Words, all of which must match.' },
+      kind: {
+        type: 'string',
+        enum: [...ASSET_KINDS],
+        ops: ['search_assets'],
+        description: 'Default all.',
+      },
+      maxResults: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 100,
+        ops: ['search_assets'],
+        description: 'Per library. Default 10.',
+      },
+      asset: { type: 'string', ops: ['fetch_asset'], description: 'As search_assets answers it.' },
+      resolution: {
+        type: 'string',
+        enum: [...ASSET_RESOLUTIONS],
+        ops: ['fetch_asset'],
+        description: 'Default 1k.',
+      },
+      into: {
+        type: 'string',
+        ops: ['fetch_asset'],
+        description: 'A new folder. Default res://assets/<id>.',
+      },
+      resources: {
+        type: 'boolean',
+        ops: ['refresh_uids'],
+        description: 'Also give each .tscn and .tres without a UID one, in its header. Default false.',
       },
       force: {
         type: 'boolean',
@@ -432,23 +501,30 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         summary: 'rewrite the class list from class_name on disk',
         requires: [],
       },
+      search_assets: {
+        effect: 'read',
+        summary: 'find free CC0 textures, skies and models',
+        requires: ['query'],
+      },
+      fetch_asset: { effect: 'additive', summary: 'download one into a new folder', requires: ['asset'] },
     },
   },
   {
     name: 'project_export',
     title: 'Export',
     description:
-      "Exports builds and manages export presets. A secret option is never answered. set_preset writes one to .godot/export_credentials.cfg, and remove_preset takes the preset's out of it. Removing the runnable preset makes the next of its platform runnable.",
+      "Exports builds, runs an Android one on a phone and manages export presets. A secret option is never answered. set_preset writes one to .godot/export_credentials.cfg, and remove_preset takes the preset's out of it. Removing the runnable preset makes the next of its platform runnable.",
     answer:
       "add_preset writes the keys the editor's Project > Export writes for a new preset. It writes every option a new preset of its platform shows, at its default. It makes it the platform's runnable preset when the platform has none. set_preset answers under changed what each value held before and holds now, and under unchanged what already held the value given. saved is false when nothing changed, and nothing is written when any of it is refused. Option names are the exporter's own, as the Export dialog's Options tab shows them, such as binary_format/embed_pck. An enum takes the name the dialog shows or its number. Some options show only while another is on, such as codesign/identity behind codesign/enable. Such an option is taken when the preset has that one on or the same call turns it on. A secret option, such as a signing password, is written to .godot/export_credentials.cfg, where the editor keeps secrets out of the committed file. A file an option names that is not there is written and listed under missing_files, or for a secret under secretsNamingNoFile. " +
       "exportFilter's dependencies are what the engine counts as them. A file named only in a string, such as a scene path in an exported property, is left out of the export. So is a script reached only by its class_name, though project_dependencies lists both. " +
       "remove_preset names under runnableNow the next preset of the platform that becomes runnable, or null, and takes a secret the preset held with it. A preset op answers where this engine's export templates belong and whether the preset's platform has them, and list says so for every preset. An editor open on the project does not see a preset added this way until it restarts. " +
-      'run names under importedFirst what it imported first. A preset with shader_baker/enabled on, whose platform draws with Forward+ or Mobile, is exported by an editor. That editor draws with the renderer the platform uses, named under bakedWith, since a headless one bakes no shader. On Windows that editor draws out of sight. Elsewhere its window shows, which showWindow allows. run answers bytes, the size of the output. alsoWritten is what the export wrote beside it, such as the .pck a Windows or Linux build needs. Its entries are the newest two hundred distinct errors and warnings it printed. One printed more than once carries times, and errors and warnings count them. exported is true only when this run wrote the output and printed no error.',
+      'run names under importedFirst what it imported first. A preset with shader_baker/enabled on, whose platform draws with Forward+ or Mobile, is exported by an editor. That editor draws with the renderer the platform uses, named under bakedWith, since a headless one bakes no shader. On Windows that editor draws out of sight. Elsewhere its window shows, which showWindow allows. run answers bytes, the size of the output. alsoWritten is what the export wrote beside it, such as the .pck a Windows or Linux build needs. Its entries are the newest two hundred distinct errors and warnings it printed. One printed more than once carries times, and errors and warnings count them. exported is true only when this run wrote the output and printed no error. ' +
+      "deploy installs an Android preset's .apk over adb, restarts the app, waits five seconds and answers its log alone, the newest 200 lines, with running false when the app is gone. device_log reads that log again without touching the app.",
     parameters: {
       projectPath: PROJECT_PATH,
       preset: {
         type: 'string',
-        ops: ['list', 'run', 'add_preset', 'set_preset', 'remove_preset'],
+        ops: ['list', 'run', 'deploy', 'device_log', 'add_preset', 'set_preset', 'remove_preset'],
         description: 'Preset name. add_preset: the new one. list: also answers its options.',
       },
       platform: {
@@ -459,9 +535,14 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       },
       outputPath: {
         type: 'string',
-        ops: ['run', 'add_preset', 'set_preset'],
+        ops: ['run', 'deploy', 'add_preset', 'set_preset'],
         description:
-          'In the project. run: where to write, creating folders. add_preset, set_preset: the path the preset stores.',
+          'In the project. run: where to write, creating folders. deploy: the .apk, else the preset path. add_preset, set_preset: the path the preset stores.',
+      },
+      device: {
+        type: 'string',
+        ops: ['deploy', 'device_log'],
+        description: 'Serial from adb devices, needed when several are connected.',
       },
       debug: { type: 'boolean', ops: ['run'], description: 'Default false.' },
       showWindow: {
@@ -517,6 +598,12 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         summary: 'import what changed, then export',
         requires: ['preset', 'outputPath'],
       },
+      deploy: {
+        effect: 'destructive',
+        summary: 'install and start on an Android device',
+        requires: ['preset'],
+      },
+      device_log: { effect: 'read', summary: "the Android app's log", requires: ['preset'] },
       add_preset: {
         effect: 'additive',
         summary: 'add to export_presets.cfg',
@@ -540,7 +627,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
     effect: 'additive',
     changes: 'Writes under `.godot` and adds `.uid` files. Changes no script or scene.',
     description:
-      "Runs gdUnit4 suites and answers every case that did not pass. Needs addons/gdUnit4. It first updates .godot's class list and imports what is behind. The run's user:// is its own and is deleted after, but on macOS it is the player's. A suite needing a window shows one on Linux and macOS.",
+      "Runs gdUnit4 or GUT suites and answers every case that did not pass. Needs addons/gdUnit4 or addons/gut. It first updates .godot's class list and imports what is behind. The run's user:// is its own and is deleted after, but on macOS it is the player's. A suite needing a window shows one on Linux and macOS.",
     answer: [
       'passed is the verdict to read. failed has one entry per case that did not pass, with its first report as message and detail. failures counts the cases that failed an assertion, and errors the cases that hit an error. A case that did both counts in both. suites lists only the suites with something to say, and suitesPassed counts the rest.',
       'A case in failed with more than one report has them all under reports, in the order the case met them. A case can fail several assertions and then stop on a runtime error, which makes its status error. Identical reports fold into one with times. At most twenty different ones are kept, and reportsLeftOut counts the rest. Past a million characters the largest cases keep only their first message (failedWithoutDetail).',
@@ -567,6 +654,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       'An ignore entry that named a case which ran all the same comes back under ignoreNotApplied, with the form that would have left the case out. Every case the list left out comes back under ignored as suite_name:test_name, and every row as suite_name:test_name:N. An entry naming no suite, case or row under path comes back under ignoreUnmatched.',
       'A run killed at the limit answers timedOut and silentForMs, how long it had printed nothing. It is called hung only when that was half the limit, or thirty seconds of a longer one. Otherwise it was still running and wants a longer timeoutMs or a narrower path. The limit is counted from the engine starting, and the class rebuild and any import before it are outside it, though tookMs counts them. Waits for engine slots share the limit, and past it nothing runs and the call says so.',
       'With failFast the counts cover only what ran, and notRun counts the cases left. printed holds the lines matched, ignoring case, in the text and the backtrace, at most 200, the newest kept. printedOmitted counts the rest.',
+      "GUT suites run when the project has addons/gut and no addons/gdUnit4, or when runner is \"gut\". What is said above of gdUnit4's exit codes, reports, orphans, declared errors and skips is gdUnit4's alone. A GUT run fails on a failed case, a pending one (casesSkipped), any script error (uncaughtScriptErrors), a case GUT never ran (testsNotRun) or no report. A folder is searched for suite files named as .gutconfig.json's prefix and suffix say, and that file cannot narrow what was asked for. failFast is gdUnit4 only. gdharness test runs GUT suites too, with --gut where both are installed.",
     ].join('\n\n'),
     parameters: {
       projectPath: PROJECT_PATH,
@@ -575,6 +663,11 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         items: { type: 'string' },
         description:
           'Directory, suite file or a list. Default tests and test. "tests/suite.gd:test_name" runs one case.',
+      },
+      runner: {
+        type: 'string',
+        enum: ['gdunit4', 'gut'],
+        description: 'Which suites to run when the project has both addons. Default gdunit4.',
       },
       ignore: {
         type: 'array',

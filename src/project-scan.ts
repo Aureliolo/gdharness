@@ -150,6 +150,21 @@ export function scriptsWithoutUid(projectPath: string): string[] {
   return found.toSorted();
 }
 
+// The files stamp_uids writes a UID into.
+export function resourcesWithoutUid(projectPath: string): string[] {
+  return [...walkProject(projectPath, { inside: projectPath }).folders]
+    .flatMap((folder) =>
+      folder.files
+        .filter((file) => !file.twin && ['tscn', 'tres'].includes(extensionOf(file.name)))
+        .map((file) => (folder.folder === '' ? file.name : `${folder.folder}/${file.name}`)),
+    )
+    .filter((path) => {
+      const header = readFileSync(join(projectPath, path), 'utf8').split('\n', 1)[0] ?? '';
+      return !path.startsWith('addons/') && header.startsWith('[gd_') && !header.includes(' uid=');
+    })
+    .toSorted();
+}
+
 export function pathsInUidCache(projectPath: string): Set<string> | null {
   let data: Buffer;
   try {
@@ -666,6 +681,26 @@ function nothingSearchedNote(run: SearchRun): string | undefined {
   return run.met.size === 0
     ? 'No file was searched: there is no file there to search.'
     : `No file was searched: none there has the extension ${[...run.extensions].join(', ')}. The extensions there are ${[...run.met].toSorted().join(', ')}.`;
+}
+
+export function listProject(
+  projectPath: string,
+  within: string,
+  options: { readonly fileTypes?: readonly string[]; readonly maxResults: number },
+): { files: string[]; total: number; truncated: boolean } {
+  const types = options.fileTypes?.map((type) => type.replace(/^\./, '').toLowerCase());
+  const wanted = (name: string): boolean =>
+    types === undefined ? !SIDECAR_EXTENSIONS.has(extensionOf(name)) : types.includes(extensionOf(name));
+  const start = stepsBelow(projectPath, within) ?? relative(projectPath, within).split(sep);
+  const prefix = start.length === 0 ? 'res://' : `res://${start.join('/')}/`;
+  const files = statSync(within).isDirectory()
+    ? filesIn(walkProject(within, { inside: projectPath }), wanted).map((file) => `${prefix}${file}`)
+    : [`res://${start.join('/')}`];
+  return {
+    files: files.slice(0, options.maxResults),
+    total: files.length,
+    truncated: files.length > options.maxResults,
+  };
 }
 
 export function searchProject(projectPath: string, options: SearchOptions): SearchResult {

@@ -3,6 +3,7 @@ extends Node
 
 const GdhDeclared = preload("../declared_values.gd")
 const GdhSceneFileReads = preload("../scene_file_reads.gd")
+const GdhGridmapTools = preload("gridmap_tools.gd")
 const GdhRead = preload("../reading.gd")
 const GdhGroups = preload("scene_groups.gd")
 const GdhSame = preload("../same_values.gd")
@@ -11,6 +12,8 @@ const GdhDiskPaths = preload("../disk_paths.gd")
 const GdhEditorFiles = preload("../editor_files.gd")
 const GdhTilesetTools = preload("tileset_tools.gd")
 const GdhSceneValues = preload("scene_values.gd")
+const GdhSceneLaying = preload("../scene_laying.gd")
+const GdhSpatial = preload("scene_spatial.gd")
 
 var _shared: GdhSceneValues = GdhSceneValues.new()
 
@@ -20,13 +23,131 @@ func list_scene_nodes(args: Dictionary) -> Dictionary:
 	var depth: int = GdhRead.as_int(args.get("depth", -1), -1)
 	var include_properties: bool = GdhRead.as_bool(args.get("includeProperties", false))
 	var include_defaults: bool = GdhRead.as_bool(args.get("includeDefaults", false))
-
-	var read: Dictionary = GdhSceneFileReads.scene_tree(
-		scene_path, depth, include_properties, include_defaults
+	var filters: Dictionary = {
+		"className": args.get("className", ""),
+		"namePattern": args.get("namePattern", ""),
+		"group": args.get("group", ""),
+	}
+	var from_editor: bool = str(args.get("from", "")) == "editor"
+	var read: Dictionary = (
+		_open_tree(scene_path, depth, include_properties, include_defaults, filters)
+		if from_editor
+		else GdhSceneFileReads.scene_tree(
+			scene_path, depth, include_properties, include_defaults, filters
+		)
 	)
 	if read.get("ok", false):
+		read["readFrom"] = "editor" if from_editor else "file"
 		read["unsavedInEditor"] = GdhEditorFiles.unsaved(scene_path)
 	return read
+
+
+func _open_tree(
+	scene_path: String,
+	depth: int,
+	include_properties: bool,
+	include_defaults: bool,
+	filters: Dictionary
+) -> Dictionary:
+	var scene: GdhSceneFile = GdhSceneFile.new()
+	var refused: Dictionary = scene.hold(scene_path)
+	if not refused.is_empty():
+		return refused
+	var laid: Dictionary = GdhSceneLaying.laid_packed(scene.held_pack, scene_path)
+	var read: Dictionary = GdhSceneFileReads.tree_of(
+		laid, depth, include_properties, include_defaults, filters
+	)
+	var unsaved: Array[Dictionary] = []
+	for node: Node in scene.root.find_children("*", "", true, false):
+		if node.owner == null and _fits_live(node, filters):
+			unsaved.append({ "path": scene.path_of(node), "type": node.get_class() })
+	if read.get("ok", false) and not unsaved.is_empty():
+		read["notSaved"] = unsaved.slice(0, GdhSceneFileReads.MATCH_LIMIT)
+		if unsaved.size() > GdhSceneFileReads.MATCH_LIMIT:
+			read["notSavedNotListed"] = unsaved.size() - GdhSceneFileReads.MATCH_LIMIT
+	return read
+
+
+func _fits_live(node: Node, filters: Dictionary) -> bool:
+	var script: Script = node.get_script()
+	return GdhSceneFileReads.fits(
+		filters, str(node.name), node.get_class(), script, node.get_groups()
+	)
+
+
+func measure_nodes(args: Dictionary) -> Dictionary:
+	var scene_path: String = GdhDiskPaths.res_path(str(args.get("scenePath", "")))
+	var opened: Array = _opened(scene_path, args)
+	var scene: GdhSceneFile = opened[0]
+	var refused: Dictionary = opened[1]
+	if not refused.is_empty():
+		return refused
+	var ends: Array[Node] = []
+	var paths: PackedStringArray = []
+	for key: String in ["nodePath", "toNodePath"]:
+		var asked: String = str(args.get(key, "."))
+		var node: Node = GdhSceneFile.node_at(scene.root, asked)
+		if not node:
+			return scene.refuse(scene.not_found("Node not found: " + asked, asked))
+		ends.append(node)
+		var _added: bool = paths.append(scene.path_of(node))
+	var measured: Dictionary = GdhSpatial.measure(ends[0], ends[1])
+	if measured.is_empty():
+		return scene.refuse(
+			(
+				"%s is %s and %s is %s: name two nodes that are both 3D, or both 2D or Control."
+				% [paths[0], ends[0].get_class(), paths[1], ends[1].get_class()]
+			)
+		)
+	var answer: Dictionary = {
+		"ok": true, "readFrom": _source(args), "nodePath": paths[0], "toNodePath": paths[1],
+	}
+	answer.merge(measured)
+	_note_unarranged(answer, ends[0])
+	_note_unarranged(answer, ends[1])
+	scene.close()
+	_note_unsaved(answer, scene_path)
+	return answer
+
+
+func _opened(scene_path: String, args: Dictionary) -> Array:
+	if _source(args) == "file":
+		return GdhSceneValues.open_scene(scene_path, false)
+	var scene: GdhSceneFile = GdhSceneFile.new()
+	return [scene, scene.hold(scene_path)]
+
+
+func _source(args: Dictionary) -> String:
+	return "editor" if str(args.get("from", "")) == "editor" else "file"
+
+
+func _note_unsaved(answer: Dictionary, scene_path: String) -> void:
+	if GdhEditorFiles.editor_serves():
+		answer["unsavedInEditor"] = GdhEditorFiles.unsaved(scene_path)
+
+
+func _note_unarranged(answer: Dictionary, node: Node) -> void:
+	if GdhSpatial.unarranged(node):
+		answer["layoutNote"] = (
+			"A container arranges this Control as the scene runs, which a read of the file does "
+			+ "not do: from editor reads it as the editor laid it out."
+		)
+
+
+func _note_spatial(answer: Dictionary, node: Node, args: Dictionary) -> void:
+	if GdhRead.as_bool(args.get("global", false)):
+		var placed: Dictionary = GdhSpatial.placed(node)
+		if placed.is_empty():
+			answer["globalNote"] = "A %s has no position." % node.get_class()
+		else:
+			answer["global"] = placed
+			_note_unarranged(answer, node)
+	if GdhRead.as_bool(args.get("bounds", false)):
+		var box: Dictionary = GdhSpatial.bounds(node)
+		if box.is_empty():
+			answer["boundsNote"] = "Nothing at or under this node has a size to measure."
+		else:
+			answer["bounds"] = box
 
 
 func get_node_properties(args: Dictionary) -> Dictionary:
@@ -34,7 +155,7 @@ func get_node_properties(args: Dictionary) -> Dictionary:
 	var node_path: String = str(args.get("nodePath", "."))
 	var include_defaults: bool = GdhRead.as_bool(args.get("includeDefaults", false))
 
-	var opened: Array = GdhSceneValues.open_scene(scene_path, false)
+	var opened: Array = _opened(scene_path, args)
 	var scene: GdhSceneFile = opened[0]
 	var refused: Dictionary = opened[1]
 	if not refused.is_empty():
@@ -47,10 +168,13 @@ func get_node_properties(args: Dictionary) -> Dictionary:
 	var set_here: Dictionary = scene.set_here(node)
 	var props: Dictionary = _properties_of(node, include_defaults, set_here)
 	var cells: Dictionary = GdhTilesetTools.cells_of(node)
+	var level: Dictionary = GdhGridmapTools.facts(node)
 	var at: String = scene.path_of(node)
 	var here: Array = set_here.keys()
 	here.sort()
 	var answer: Dictionary = { "ok": true, "nodePath": at, "properties": props, "setHere": here }
+	answer["readFrom"] = _source(args)
+	_note_spatial(answer, node, args)
 	_note_placement(answer, node, props)
 	_note_missing_bus(answer, node, props, set_here, at)
 	var layers: Dictionary = _layers_of(node, props)
@@ -66,9 +190,9 @@ func get_node_properties(args: Dictionary) -> Dictionary:
 		answer["editableChildren"] = scene.root.is_editable_instance(node)
 		answer["placeholder"] = node.get_scene_instance_load_placeholder()
 	scene.close()
-	if GdhEditorFiles.editor_serves():
-		answer["unsavedInEditor"] = GdhEditorFiles.unsaved(scene_path)
+	_note_unsaved(answer, scene_path)
 	answer.merge(cells)
+	answer.merge(level)
 	if props.is_empty() and not include_defaults:
 		answer["note"] = (
 			"Every property of this node is at its default, so none is listed. "

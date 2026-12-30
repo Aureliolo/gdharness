@@ -8,8 +8,12 @@ import { captureTargetRefused } from './capture.js';
 import { sheetPathsOf } from './clip.js';
 import { keptHoldOn } from './game-hold.js';
 import { runtimeStaleNote } from './notes.js';
+import { type Comparison, comparisonAsked, comparisonRefused } from './picture-baseline.js';
 import { ALONGSIDE_NOTE, pictureAnswer, picturesAsked, screenshotScratchFor } from './runtime-pictures.js';
 import { longerWaitNote } from './runtime-waits.js';
+
+const BLOCKED_BY_THE_CODE =
+  'The code is still holding the main thread, in a call timeoutMs cannot end: the game draws no frames and answers nothing else until it returns. editor_run stop ends the game.';
 
 export class RuntimeCallState {
   readonly heldWhilePending = new Set<number>();
@@ -43,11 +47,13 @@ export async function askTheGame(
   const { expectsSheets, expectsScreenshot } = picturesAsked(command, params);
   const saveTo = expectsScreenshot && typeof outputPath === 'string' ? outputPath : null;
   const sendsThePicture = readBoolean(callArgs, 'inline') !== false;
+  const comparison = comparisonAsked(callArgs);
   const notAsked = refusedBeforeAsking(server, choice.endpoint, {
     expectsScreenshot,
     sheets: expectsSheets ? sheetPathsOf(params) : undefined,
     saveTo,
     sendsThePicture,
+    comparison,
   });
   if (notAsked !== null) {
     return notAsked;
@@ -88,6 +94,7 @@ export async function askTheGame(
       screenshotPath,
       saveTo,
       sendsThePicture,
+      comparison,
       fromPid: chosenAmongSeveral ? own : undefined,
       ranWith: [...onGame.alongside],
     });
@@ -107,10 +114,14 @@ function refusedBeforeAsking(
     sheets: ((path: string) => string[]) | undefined;
     saveTo: string | null;
     sendsThePicture: boolean;
+    comparison: Comparison | null;
   },
 ): ToolResponse | null {
+  const projects = [endpoint.project.path];
+  const sends = shot.sendsThePicture || shot.comparison !== null;
   const placeRefused = shot.expectsScreenshot
-    ? captureTargetRefused(server, shot.saveTo, shot.sendsThePicture, [endpoint.project.path], shot.sheets)
+    ? (captureTargetRefused(server, shot.saveTo, sends, projects, shot.sheets) ??
+      comparisonRefused(server, shot.comparison, projects))
     : null;
   if (placeRefused !== null) {
     return placeRefused;
@@ -156,7 +167,7 @@ async function pendingAnswer(
     ...(heldSince === null ? {} : { heldAt: heldSince }),
     note:
       heldSince === null
-        ? `${reply.message} ${longerWaitNote(asked.tool, asked.op, timeoutMs)}`
+        ? `${reply.message} ${command === 'run_code' ? BLOCKED_BY_THE_CODE : longerWaitNote(asked.tool, asked.op, timeoutMs)}`
         : `The game is ${heldSince.description}, so it answers once it goes on: debug_control continue lets it go, and runtime_invoke op result with requestId ${requestId} then answers with what the call returned.`,
     ...extra,
   });

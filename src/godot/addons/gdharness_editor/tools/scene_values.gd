@@ -13,6 +13,8 @@ var properties: GdhPropertyValues = GdhPropertyValues.new()
 
 
 static func open_scene(scene_path: String, for_writing: bool) -> Array:
+	if GdhSceneFile.batched != null:
+		return [GdhSceneFile.batched, {}]
 	var scene: GdhSceneFile = GdhSceneFile.new()
 	return [scene, scene.open(scene_path, for_writing)]
 

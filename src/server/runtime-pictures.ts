@@ -6,6 +6,7 @@ import type { GodotServer } from '../server.js';
 import { type OperationParams, readNumber, readString } from '../tool-args.js';
 import { captureSavedAndSent } from './capture.js';
 import { clipAnswer } from './clip.js';
+import type { Comparison } from './picture-baseline.js';
 
 export const ALONGSIDE_NOTE =
   'Another call on this game was running while this one was: calls sent together run together and are answered as each finishes, so this answer is not from after the other. Send a call meant to come after another once that one has answered.';
@@ -82,9 +83,10 @@ function screenshotAnswer(
     sendsThePicture: boolean;
     fromPid: number | undefined;
     ranWith: string[];
+    comparison: Comparison | null;
   },
 ): ToolResponse {
-  const { screenshotPath, saveTo, sendsThePicture, fromPid, ranWith } = shot;
+  const { screenshotPath, saveTo, sendsThePicture, fromPid, ranWith, comparison } = shot;
   const returnedPath = readString(payload, 'path');
   if (readString(payload, 'type') !== 'screenshot_file' || !returnedPath || !screenshotPath) {
     return server.createErrorResponse(`The game answered a capture with ${JSON.stringify(payload)}`);
@@ -103,6 +105,7 @@ function screenshotAnswer(
     saveTo,
     sendsThePicture,
     readString(payload, 'jpegPath'),
+    comparison,
   );
   if (!kept.ok) {
     return kept.response;

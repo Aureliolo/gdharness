@@ -1,21 +1,24 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { importRefusal, protectedRefusal } from '../access.js';
 import { withAddonPathsCounted } from '../addon-counts.js';
 import type { ToolResponse } from '../answer-json.js';
 import { AddonOfAnotherRelease } from '../bridge-errors.js';
 import { errorMessage } from '../errors.js';
 import { engineExtras, runImport } from '../headless.js';
 import { importedIntoTheProject } from '../import-freshness.js';
-import { pathsInUidCache, scriptsWithoutUid } from '../project-scan.js';
+import { pathsInUidCache, resourcesWithoutUid, scriptsWithoutUid } from '../project-scan.js';
 import { isRecord } from '../records.js';
 import type { GodotServer } from '../server.js';
 import {
   asParams,
   type OperationParams,
+  readBoolean,
   readNonEmptyString,
   readNumber,
   readPositiveNumber,
   readString,
+  readStringArray,
 } from '../tool-args.js';
 import { editorIsScanningOrImporting } from './capture.js';
 import { editorHasOpen } from './editor-connection.js';
@@ -103,6 +106,35 @@ interface ImportOptionsWrite {
   readonly before: string | null;
 }
 
+const STAMPED_NOTE =
+  'The scenes and resources under resourcesStamped had their header rewritten with a UID, and nothing else in them.';
+
+async function stampResources(
+  server: GodotServer,
+  args: OperationParams,
+  projectPath: string,
+): Promise<{ report: Record<string, unknown> } | { refusal: ToolResponse }> {
+  if (readBoolean(args, 'resources') !== true) {
+    return { report: {} };
+  }
+  const kept = protectedRefusal(projectPath, resourcesWithoutUid(projectPath));
+  if (kept !== null) {
+    return { refusal: server.createErrorResponse(`${kept} Or leave resources out.`) };
+  }
+  const outcome = await headlessOperation(server, 'stamp_uids', {}, projectPath);
+  if (!outcome.ok) {
+    return { refusal: headlessOutcomeAnswer(server, outcome) };
+  }
+  const refused = readStringArray(outcome.payload, 'refused') ?? [];
+  return {
+    report: {
+      resourcesStamped: readStringArray(outcome.payload, 'stamped') ?? [],
+      ...(refused.length > 0 ? { resourcesRefused: refused } : {}),
+      note: STAMPED_NOTE,
+    },
+  };
+}
+
 export async function handleRefreshUids(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   const project = checkedProject(server, args);
   if (!project.ok) {
@@ -115,6 +147,10 @@ export async function handleRefreshUids(server: GodotServer, args: OperationPara
   }
 
   const scanned = await untilTheEditorsScanIsWritten(server, projectPath);
+  const stamped = await stampResources(server, args, projectPath);
+  if ('refusal' in stamped) {
+    return stamped.refusal;
+  }
   const before = scriptsWithoutUid(projectPath);
   const cachedBefore = pathsInUidCache(projectPath);
   const imported = await runImport(engine.value, projectPath);
@@ -147,6 +183,7 @@ export async function handleRefreshUids(server: GodotServer, args: OperationPara
             : { uidsCached: cached }),
           stillWithoutUid: after,
           note: uidsLeftNote(after.length),
+          ...stamped.report,
           ...(imported.extensionNote === undefined ? {} : { extensionNote: imported.extensionNote }),
           ...(imported.extensionsListed === undefined ? {} : { extensionsListed: imported.extensionsListed }),
           ...(imported.docCacheNote === undefined ? {} : { docCacheNote: imported.docCacheNote }),
@@ -430,6 +467,13 @@ export async function reimport(
     };
   }
 
+  const behind = importStatuses(before.payload, 'project')
+    .filter((one) => one.status !== 'up_to_date' && one.status !== 'missing_source')
+    .map((one) => one.path);
+  const kept = await importRefusal(projectPath, [...targets, ...behind]);
+  if (kept !== null) {
+    return { ok: false, response: server.createErrorResponse(kept) };
+  }
   return await reimportTargets(server, {
     projectPath,
     resourcePath,

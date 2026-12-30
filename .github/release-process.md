@@ -70,7 +70,7 @@ The SBOM takes its packages from the lockfile, because a bundle names nothing on
 
 1. **publish** rechecks the checksum and verifies that file against every subject the way a user
    would, naming `release-build.yml` at the tag as the builder. It creates the GitHub Release with
-   all four files.
+   all five files, the Claude Desktop bundle `gdharness-X.Y.Z.mcpb` among them.
 2. **npm** publishes that same signed archive to npm, where every harness installs the server from.
    It needs no token, because npm's trusted publisher names this workflow and takes the job's OIDC
    token.
@@ -154,7 +154,7 @@ naming it, before it writes a branch.
 
 Re-running the release workflow on the tag is safe and the first thing to try. Each of the three
 steps that publish something asks what is already there before acting. The release job passes when
-the tag already carries exactly the four files. The npm job takes a version the registry already
+the tag already carries exactly the five files. The npm job takes a version the registry already
 holds as done. The MCP registry job publishes nothing it already serves correctly.
 
 A re-run of a release whose jobs all went red therefore does only the parts that did not happen.
@@ -180,7 +180,7 @@ Running "Tag release" by hand also starts the release workflow again on a tag th
 - `The SBOM does not list X` can also mean a syft upgrade changed what its catalogers see. The fix
   is the same.
 - `vX.Y.Z already has a release, and it carries ...` means the tag has a release with something
-  other than the four files, after an upload failed part way. Look at what is attached before
+  other than the five files, after an upload failed part way. Look at what is attached before
   deciding anything, since a published release is not rewritten here.
 
 ## Registry refusals
