@@ -3,6 +3,7 @@ extends RefCounted
 signal _stepped
 
 const GdhRead = preload("reading.gd")
+const GdhMouse = preload("runtime_mouse.gd")
 const MOST_FRAMES: int = 600
 const MOST_SECONDS: int = 120
 const MOST_HELD_INPUTS: int = 100
@@ -14,6 +15,7 @@ var _moving: bool = false
 var _own_pause: bool = false
 var _held: Array[Dictionary] = []
 var _results: Array[Dictionary] = []
+var _sending: bool = false
 var _by_physics: bool = true
 var _wanted: int = 0
 var _ticks: int = 0
@@ -49,7 +51,7 @@ func hold_input(command: String, params: Dictionary) -> Dictionary:
 		"note":
 		(
 			"The game is frozen, so this input has not been sent yet. The next runtime_invoke step "
-			+ "or resume sends it and answers with its result under input."
+			+ "or resume sends held inputs in order and answers with their results under input."
 		),
 	}
 
@@ -96,14 +98,15 @@ func step(params: Dictionary) -> Dictionary:
 	# a frame.
 	await tree.process_frame
 	tree.paused = _own_pause
-	_send_held()
+	_results.clear()
+	_send_next()
 	_ticks = 0
 	_passes = 0
 	_drawn = false
 	var _ticked: int = tree.physics_frame.connect(_on_physics_frame)
 	var _passed: int = tree.process_frame.connect(_on_process_frame)
 	await _stepped
-	var outlasted: bool = await _finish_held()
+	var outlasted: bool = await _finish_held(false)
 	_moving = false
 	var answer: Dictionary = {
 		"type": "stepped",
@@ -114,6 +117,8 @@ func step(params: Dictionary) -> Dictionary:
 	}
 	if not _results.is_empty():
 		answer["input"] = _results.duplicate()
+	if not _held.is_empty():
+		answer["held_inputs"] = _held.size()
 	if outlasted:
 		answer["note"] = (
 			"An input took longer than the step, so its later frames, such as a release or the "
@@ -131,8 +136,9 @@ func resume(_params: Dictionary) -> Dictionary:
 	await _host.get_tree().process_frame
 	_host.get_tree().paused = _own_pause
 	_frozen = false
-	_send_held()
-	var _outlasted: bool = await _finish_held()
+	_results.clear()
+	_send_next()
+	var _outlasted: bool = await _finish_held(true)
 	_moving = false
 	var answer: Dictionary = { "type": "resumed", "frozen": false, "was_frozen": true }
 	if not _results.is_empty():
@@ -140,25 +146,56 @@ func resume(_params: Dictionary) -> Dictionary:
 	return answer
 
 
-func _send_held() -> void:
-	var sending: Array[Dictionary] = _held.duplicate()
-	_held.clear()
-	_results.clear()
-	for entry: Dictionary in sending:
+func _send_next() -> void:
+	while not _sending and not _held.is_empty():
+		var entry: Dictionary = _held.pop_front()
 		_results.append({})
 		_send_one.call(_results.size() - 1, entry)
 
 
 func _send_one(at: int, entry: Dictionary) -> void:
-	var result: Dictionary = await _execute.call(entry["command"], entry["params"])
+	var command: String = entry["command"]
+	var params: Dictionary = entry["params"]
+	var spans: bool = not _sent_at_once(command, params)
+	if spans:
+		_sending = true
+	var result: Dictionary = await _execute.call(command, params)
 	_results[at] = result
+	if spans:
+		_sending = false
 
 
-func _finish_held() -> bool:
+static func _sent_at_once(command: String, params: Dictionary) -> bool:
+	var half: bool = params.has("pressed")
+	match command:
+		"inject_mouse_motion":
+			return true
+		"inject_joypad_motion":
+			return not params.has("holdFrames")
+		"inject_action", "inject_key", "inject_joypad_button", "inject_touch":
+			return half
+		"inject_mouse_click":
+			var button: int = GdhMouse.button_of(params.get("button", MOUSE_BUTTON_LEFT))
+			if GdhMouse.mask_of(button) == 0:
+				return true
+			var doubled: bool = (
+				GdhRead.as_bool(params.get("doubleClick", false))
+				and GdhRead.as_bool(params.get("pressed", true), true)
+			)
+			return half and not doubled
+	return false
+
+
+func _finish_held(sends_the_rest: bool) -> bool:
 	var outlasted: bool = false
-	while _results.any(func(result: Dictionary) -> bool: return result.is_empty()):
+	while (
+		_results.any(func(result: Dictionary) -> bool: return result.is_empty())
+		or (sends_the_rest and not _held.is_empty())
+	):
 		outlasted = true
 		await _host.get_tree().process_frame
+		if sends_the_rest:
+			_send_next()
 	return outlasted
 
 
@@ -174,11 +211,14 @@ func _on_process_frame() -> void:
 	if not _by_physics:
 		if _passes == _wanted:
 			_stop()
+			return
 	elif _ticks == _wanted:
 		# One process frame after the last tick, so what it moved is drawn and seen by _process.
 		if _drawn:
 			_stop()
 		_drawn = true
+		return
+	_send_next()
 
 
 func _stop() -> void:
