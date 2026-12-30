@@ -498,7 +498,13 @@ hang (`timeoutMs`) and a scene tree left paused through 600 frames.
 
 The answer lists each distinct fault once, with its seed and a file under `res://playtests`
 holding the steps that led there. `gdharness playtest` reruns that file. The same seed on the
-same build sends the same input. The steps are cut off at the fault and not shrunk further.
+same build sends the same input.
+
+Each new fault is then rerun with inputs taken out, halves first and then smaller pieces. The time
+of an input taken out stays as a wait, and the file holds the shortest list seen to end in the same
+fault. `leftOut` counts the inputs gone. The reruns stop at `shrinkRuns` (20) or `shrinkMs`
+(45000) per fault, and `atLimit` says that they did. A fault that the first rerun does not bring
+back is answered with `repeats: false`, and its file keeps every step. `shrinkRuns: 0` skips this.
 
 ## Reading a running game
 

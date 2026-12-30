@@ -11,6 +11,8 @@ const UI_ACTIONS: Array[String] = [
 const MOST_HELD_FRAMES: int = 20
 
 var taken: Array[Dictionary] = []
+# The physics frame each taken step began on.
+var began: Array[int] = []
 var _host: Node
 var _random: RandomNumberGenerator = RandomNumberGenerator.new()
 var _frames: int = 0
@@ -59,6 +61,7 @@ func trouble() -> String:
 
 
 func next_step() -> Dictionary:
+	began.append(Engine.get_physics_frames())
 	var held: int = _random.randi_range(1, MOST_HELD_FRAMES)
 	var kind: int = _random.randi_range(0, 9)
 	var actions: Array[String] = _actions()

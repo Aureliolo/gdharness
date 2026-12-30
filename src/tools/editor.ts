@@ -274,6 +274,19 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         ops: ['explore'],
         description: 'Games to play, on seed, seed+1 and so on. Default 1.',
       },
+      shrinkRuns: {
+        type: 'integer',
+        minimum: 0,
+        maximum: 200,
+        ops: ['explore'],
+        description: 'Reruns to cut the steps to a fault down, per fault. Default 20; 0 keeps them all.',
+      },
+      shrinkMs: {
+        type: 'integer',
+        minimum: 1,
+        ops: ['explore'],
+        description: 'Time to start those reruns in, per fault. Default 45000.',
+      },
       timeoutMs: {
         type: 'integer',
         minimum: 1,

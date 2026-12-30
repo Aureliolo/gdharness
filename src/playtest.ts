@@ -23,7 +23,7 @@ const STEP_KINDS = ['input', 'frames', 'seconds', 'expect', 'capture'] as const;
 const NOT_A_STEP = new Set(['record', 'save_recording', 'sequence']);
 const PLAN_KEYS = new Set(['steps', 'watch', 'scene', 'seed', 'maxPausedFrames']);
 const EXPECT_KEYS = new Set(['nodePath', 'property', 'value', 'compare', 'says', 'includeHidden']);
-const MOST_FRAMES = 600;
+export const MOST_FRAMES = 600;
 
 export function playPlanFile(file: string): PlayPlan {
   let parsed: unknown;

@@ -52,7 +52,7 @@ func _play(plan: Dictionary, result_file: String, explorer: GdhExplore) -> Dicti
 			break
 		var step: Dictionary = steps[index]
 		var said: Dictionary = { "step": index + 1, "did": step["label"] }
-		_keep(result_file, done, said, steps.size(), explorer.taken)
+		_keep(result_file, done, said, steps.size(), explorer)
 		said.merge(await _take(step))
 		var trouble: String = explorer.trouble()
 		if said["ok"] and not trouble.is_empty():
@@ -76,6 +76,8 @@ func _play(plan: Dictionary, result_file: String, explorer: GdhExplore) -> Dicti
 	}
 	if explorer.exploring():
 		answer["taken"] = explorer.taken
+		answer["began"] = explorer.began
+		answer["ended"] = Engine.get_physics_frames()
 		answer["early"] = early
 	_write(result_file, answer)
 	return answer
@@ -129,15 +131,16 @@ func _keep(
 	done: Array[Dictionary],
 	running: Dictionary,
 	total: int,
-	taken: Array[Dictionary],
+	explorer: GdhExplore,
 ) -> void:
 	var kept: Dictionary = {
 		"steps": done,
 		"running": running.duplicate(),
 		"not_run": total - done.size(),
 	}
-	if not taken.is_empty():
-		kept["taken"] = taken
+	if not explorer.taken.is_empty():
+		kept["taken"] = explorer.taken
+		kept["began"] = explorer.began
 	_write(file, kept)
 
 

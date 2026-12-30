@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { runHidden } from '../../src/spawn.js';
@@ -68,10 +68,14 @@ export async function testExploringSavesTheStepsToAScriptErrorAsAPlayTest(): Pro
     assert.equal(get(first, 'found', 1), undefined, JSON.stringify(first));
     assert.equal(get(first, 'found', 0, 'times'), 2, JSON.stringify(first));
     assert.match(String(get(first, 'found', 0, 'fault')), /missing.*main\.gd:15/);
+    assert.ok(Number(get(first, 'found', 0, 'leftOut')) > 0, JSON.stringify(first));
     const file = String(get(first, 'found', 0, 'file'));
     const saved = readFileSync(file, 'utf8');
     await call('editor_run', asked);
     assert.equal(readFileSync(file, 'utf8'), saved, 'the same seed sends the same input');
+    assert.equal(saved.match(/"input":/g)?.length, 1, saved);
+    const limited = await call('editor_run', { ...asked, shrinkRuns: 1 });
+    assert.equal(get(limited, 'found', 0, 'atLimit'), true, JSON.stringify(limited));
 
     const rerun = await runHidden(process.execPath, [resolve('build', 'cli.js'), 'playtest', project], {
       env: { ...process.env, GODOT_PATH: resolveGodotPath() ?? '' },
@@ -81,6 +85,42 @@ export async function testExploringSavesTheStepsToAScriptErrorAsAPlayTest(): Pro
     );
     assert.match(rerun, /1 play test, 1 failed/);
     assert.match(rerun, /missing/);
+  });
+}
+
+export async function testExploringKeepsEveryStepOfAFaultThatDoesNotRepeat(): Promise<void> {
+  const once = BREAKS.replace(
+    '\tprint(stock["missing"])',
+    [
+      '\tif not FileAccess.file_exists("res://broke"):',
+      '\t\tFileAccess.open("res://broke", FileAccess.WRITE).close()',
+      '\t\tprint(stock["missing"])',
+    ].join('\n'),
+  );
+  await withAHeadlessProbeGame('explore-once', PROBE_SCENE_HEAD, { 'main.gd': once }, async (call) => {
+    const project = String(
+      get(
+        await call('runtime_inspect', { op: 'property', nodePath: '/root/Main', property: 'home' }),
+        'value',
+      ),
+    );
+    await call('editor_run', { projectPath: project, op: 'stop' });
+    const answer = await call('editor_run', { op: 'explore', projectPath: project, seed: 5 });
+    assert.equal(get(answer, 'found', 0, 'repeats'), false, JSON.stringify(answer));
+    assert.equal(get(answer, 'found', 0, 'leftOut'), undefined, JSON.stringify(answer));
+    const saved: unknown = JSON.parse(readFileSync(String(get(answer, 'found', 0, 'file')), 'utf8'));
+    const count = Number(get(answer, 'found', 0, 'steps'));
+    assert.ok(get(saved, 'steps', count - 1) !== undefined, JSON.stringify(saved));
+    assert.equal(get(saved, 'steps', count), undefined, JSON.stringify(saved));
+
+    rmSync(join(project, 'broke'));
+    const limited = await call('editor_run', {
+      op: 'explore',
+      projectPath: project,
+      seed: 5,
+      shrinkRuns: 0,
+    });
+    assert.equal(get(limited, 'found', 0, 'repeats'), undefined, JSON.stringify(limited));
   });
 }
 
