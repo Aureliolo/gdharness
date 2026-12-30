@@ -9,7 +9,15 @@ import { checkOutput, OUT } from './docs/check-output.js';
 import { layout, renderFooterNav, renderTopLinks } from './docs/chrome.js';
 import { renderBreadcrumbs, renderLlmsTxt, renderSitemap, renderStructured } from './docs/listings.js';
 import { escaped, restartHeadingIds } from './docs/markup.js';
-import { AGENT_GUIDE, INDEXNOW_KEY, PAGES, SEARCH_CONSOLE_PROOF, SITE_URL, urlOf } from './docs/pages.js';
+import {
+  AGENT_GUIDE,
+  BING_SITE_USER,
+  INDEXNOW_KEY,
+  PAGES,
+  SEARCH_CONSOLE_PROOF,
+  SITE_URL,
+  urlOf,
+} from './docs/pages.js';
 import { filled } from './docs/placeholders.js';
 
 const DOCS = 'docs';
@@ -92,6 +100,11 @@ function build(): void {
   cpSync(join(THEME, 'demo'), join(OUT, 'demo'), { recursive: true });
   writeFileSync(join(OUT, `${INDEXNOW_KEY}.txt`), INDEXNOW_KEY, 'utf8');
   writeFileSync(join(OUT, SEARCH_CONSOLE_PROOF), `google-site-verification: ${SEARCH_CONSOLE_PROOF}`, 'utf8');
+  writeFileSync(
+    join(OUT, 'BingSiteAuth.xml'),
+    `<?xml version="1.0"?>\n<users>\n  <user>${BING_SITE_USER}</user>\n</users>`,
+    'utf8',
+  );
   writeFileSync(join(OUT, 'llms.txt'), renderLlmsTxt(), 'utf8');
   writeFileSync(
     join(OUT, 'llms-full.txt'),

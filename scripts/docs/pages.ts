@@ -35,6 +35,8 @@ export interface Page {
 export const INDEXNOW_KEY = '9f3c1a7e5b2d4c8e9a61f04d7b3e2c58'; // gitleaks:allow
 // Public by design: Google Search Console stops verifying the site if this file goes.
 export const SEARCH_CONSOLE_PROOF = 'google80d556482e4b070b.html';
+// Public by design: Bing Webmaster Tools stops verifying the site if this code goes.
+export const BING_SITE_USER = '27D31FE3F09DC103F89BA4C93E628EC6'; // gitleaks:allow
 
 export function urlOf(page: Page): string {
   return page.home === true ? `${SITE_URL}/` : `${SITE_URL}/${page.path}`;
