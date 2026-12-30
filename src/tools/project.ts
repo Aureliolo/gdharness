@@ -513,7 +513,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
     name: 'project_export',
     title: 'Export',
     description:
-      "Exports builds, runs an Android one on a phone and manages export presets. A secret option is never answered. set_preset writes one to .godot/export_credentials.cfg, and remove_preset takes the preset's out of it. Removing the runnable preset makes the next of its platform runnable.",
+      'Exports builds, runs an Android one on a phone and manages export presets. A secret option is never answered.',
     answer:
       "add_preset writes the keys the editor's Project > Export writes for a new preset. It writes every option a new preset of its platform shows, at its default. It makes it the platform's runnable preset when the platform has none. set_preset answers under changed what each value held before and holds now, and under unchanged what already held the value given. saved is false when nothing changed, and nothing is written when any of it is refused. Option names are the exporter's own, as the Export dialog's Options tab shows them, such as binary_format/embed_pck. An enum takes the name the dialog shows or its number. Some options show only while another is on, such as codesign/identity behind codesign/enable. Such an option is taken when the preset has that one on or the same call turns it on. A secret option, such as a signing password, is written to .godot/export_credentials.cfg, where the editor keeps secrets out of the committed file. A file an option names that is not there is written and listed under missing_files, or for a secret under secretsNamingNoFile. " +
       "exportFilter's dependencies are what the engine counts as them. A file named only in a string, such as a scene path in an exported property, is left out of the export. So is a script reached only by its class_name, though project_dependencies lists both. " +
@@ -545,6 +545,12 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         description: 'Serial from adb devices, needed when several are connected.',
       },
       debug: { type: 'boolean', ops: ['run'], description: 'Default false.' },
+      slotWaitMs: {
+        type: 'integer',
+        minimum: 1,
+        ops: ['run'],
+        description: 'Longest wait for a free engine slot, not a limit on the export. Default 180000.',
+      },
       showWindow: {
         type: 'boolean',
         ops: ['run'],

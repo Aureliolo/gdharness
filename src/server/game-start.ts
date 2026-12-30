@@ -96,7 +96,7 @@ export async function handleRunProject(
   op: string,
 ): Promise<ToolResponse> {
   if (op !== 'start') {
-    limitSlotWaits(bootLimits(args).timeoutMs);
+    limitSlotWaits(bootLimits(args).timeoutMs, 'timeoutMs');
   }
   const project = checkedProject(server, args);
   if (!project.ok) {

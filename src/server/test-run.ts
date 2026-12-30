@@ -71,7 +71,7 @@ export function withPreviousCut(answer: ToolResponse, previous: CutTestRun): Too
 }
 
 export async function handleRunTests(server: GodotServer, given: OperationParams): Promise<ToolResponse> {
-  limitSlotWaits(readPositiveNumber(given, 'timeoutMs') ?? TEST_TIMEOUT_MS);
+  limitSlotWaits(readPositiveNumber(given, 'timeoutMs') ?? TEST_TIMEOUT_MS, 'timeoutMs');
   const project = checkedProject(server, given);
   if (!project.ok) {
     return project.response;

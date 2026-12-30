@@ -1,8 +1,10 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
 import { answerJson, type ToolResponse } from '../answer-json.js';
+import { limitSlotWaits } from '../call-signal.js';
 import { docCacheCrash, docCachesWritten, editorCacheDirectory } from '../doc-cache.js';
 import { type EngineRun, exitCodeText, howItEnded, runEngine } from '../engine-run.js';
+import { callSlotLimitMs } from '../engine-slots.js';
 import { errorMessage } from '../errors.js';
 import { engineExtras, type HeadlessOutcome, librariesNotCopied, runOperation } from '../headless.js';
 import { freeLibraryCopiesAsync } from '../library-copies.js';
@@ -12,7 +14,13 @@ import { settingKeys } from '../resources.js';
 import { discard, scratchDirectory } from '../scratch.js';
 import type { GodotServer } from '../server.js';
 import { DEBUG_MODE } from '../server-version.js';
-import { type OperationParams, readBoolean, readNonEmptyString, readString } from '../tool-args.js';
+import {
+  type OperationParams,
+  readBoolean,
+  readNonEmptyString,
+  readPositiveNumber,
+  readString,
+} from '../tool-args.js';
 import { EXPORT_PLATFORMS } from '../tools/project.js';
 import { editorHasOpen } from './editor-connection.js';
 import { headlessOperation, headlessOutcomeAnswer } from './headless-ops.js';
@@ -487,6 +495,7 @@ async function exportOptions(
 }
 
 export async function handleExportProject(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
+  limitSlotWaits(readPositiveNumber(args, 'slotWaitMs') ?? callSlotLimitMs(), 'slotWaitMs');
   const project = checkedProject(server, args);
   if (!project.ok) {
     return project.response;
