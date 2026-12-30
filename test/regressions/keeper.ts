@@ -81,6 +81,7 @@ export async function testADebugRequestIsCheckedAgainstItsTable(): Promise<void>
     variables: { op: 'variables', frame: 0 },
     evaluate: { op: 'evaluate', frame: 1, expression: 'a + 1' },
     output: { op: 'output' },
+    messages: { op: 'messages' },
     snapshot: { op: 'snapshot' },
   };
   assert.deepEqual(

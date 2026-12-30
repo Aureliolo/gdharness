@@ -311,6 +311,10 @@ function inBatch(edit: unknown): unknown {
 
 // What the caller gave beside a preset is written over what it sets.
 export function withPreset(tool: string, op: string, args: OperationParams): OperationParams {
+  // project_export and project_info take a preset argument of their own, which stays as given.
+  if (tool !== 'scene_node' && tool !== 'resource_edit' && tool !== 'scene_animation') {
+    return args;
+  }
   if (tool === 'scene_node' && op === 'batch') {
     return { ...args, operations: (readArray(args, 'operations') ?? []).map(inBatch) };
   }
