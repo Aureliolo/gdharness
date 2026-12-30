@@ -254,7 +254,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         minimum: 0,
         ops: ['start'],
         description:
-          "Wait for the runtime to announce. Default 1.5x the slowest of the scene's last five boots, 5000 to 60000. 0 does not wait. A start also waits this long for a free engine slot, at least 60 s, with no upper limit.",
+          "Wait for runtime to announce and a free engine slot (at least 60 s, no upper limit). Default 1.5x the scene's slowest of last 5 boots, 5000-60000. 0: no wait.",
       },
       frames: {
         type: 'integer',
