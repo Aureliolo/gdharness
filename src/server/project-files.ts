@@ -78,7 +78,7 @@ async function targetOf(
   };
 }
 
-function answeredSettled(
+export function answeredSettled(
   server: GodotServer,
   report: Record<string, unknown>,
   settled: { ok: boolean; report: Record<string, unknown> },
@@ -361,7 +361,7 @@ export async function handleCopyFile(server: GodotServer, given: OperationParams
   );
 }
 
-interface Replacement {
+export interface Replacement {
   readonly absolute: string;
   readonly path: string;
   readonly before: string;
@@ -439,7 +439,7 @@ function replacementsIn(
   return { found, notUtf8 };
 }
 
-function reportOf(found: readonly Replacement[], notUtf8: readonly string[]): Record<string, unknown> {
+export function reportOf(found: readonly Replacement[], notUtf8: readonly string[]): Record<string, unknown> {
   let room = SHOWN_LINES;
   const files = found.map((one) => {
     const shown = one.lines.slice(0, room).map((line) => ({
@@ -458,7 +458,7 @@ function reportOf(found: readonly Replacement[], notUtf8: readonly string[]): Re
   return { files, summary, ...(notUtf8.length > 0 ? { notUtf8 } : {}) };
 }
 
-async function writeReplacements(
+export async function writeReplacements(
   server: GodotServer,
   projectPath: string,
   found: readonly Replacement[],

@@ -54,6 +54,17 @@ gives it its own, and it drops a copied `class_name`.
 A delete asks the engine what refers to each file that goes, with those files left out as
 referrers. A `.scn` or `.res` naming one counts too.
 
+### Repairing a move made elsewhere
+
+`resource_edit repair` (`src/server/project-reports.ts`) takes the references to files that
+are not there, and the ones a uid finds elsewhere. A uid proves where the file went. Failing that,
+one file of the same name does. Two files of that name prove nothing, so both are listed. The
+proven moves are then rewritten as `resource_edit move` rewrites them, without moving a file.
+
+The same pass over the project answers `unused` and `map`. `unused` is what nothing reaches from
+`project.godot`, the config and data files, addons, tests and editor scripts. A path built in code
+cannot be followed, so it answers candidates.
+
 ### Telling the editor about a move
 
 An editor serving the project is then told what moved, as its own FileSystem dock tells itself.
@@ -234,9 +245,12 @@ writes the class cache there because that is what it was asked to do.
 project, rather than `--script`. That pass is the only thing that mints a `.uid`.
 So it scans, writes under `.godot`, and writes a `.uid` beside each script and shader that had none.
 
-It writes no file that already exists. The pass leaves every scene byte for byte as it was. A
+The pass writes no file that already exists. It leaves every scene byte for byte as it was. A
 headless resave would rebuild the header from what the engine could see. It would drop `load_steps`
 and the scene's own `uid=`. That would delete the very references the op exists to keep resolvable.
+
+With `resources: true` it also gives each `.tscn` and `.tres` that has no UID one, through
+`ResourceSaver.set_uid`, which does not load the resource.
 
 ## What a project walk skips
 

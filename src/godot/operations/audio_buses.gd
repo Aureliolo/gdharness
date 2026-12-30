@@ -2,12 +2,44 @@ extends RefCounted
 
 const GdhRead = preload("reading.gd")
 const GdhLog = preload("logger.gd")
+const GdhPatterns = preload("patterns.gd")
+const GdhFileWalk = preload("file_walk.gd")
+const GdhSourceText = preload("source_text.gd")
+const SAVED_BUS: String = "(?m)^(?:audio_|reverb_)?bus(?:_name)? = &?\"([^\"]+)\""
+const CODE_BUS: String = "(?:\\.bus\\s*=|\\bget_bus_index\\()\\s*&?\"([^\"]+)\""
+const ADDED_BUS: String = "\\bset_bus_name\\([^,\\n]+,\\s*&?\"([^\"]+)\""
 
 var _log: GdhLog
 
 
 func _init(p_log: GdhLog) -> void:
 	_log = p_log
+
+
+## Each bus a scene, resource or script names that the project's layout does not have.
+static func unknown_named() -> Array[Dictionary]:
+	var files: GdhFileWalk = GdhFileWalk.new()
+	var named: Dictionary = {}
+	var added: Dictionary = {}
+	for file: String in files.find_files_with_extensions("res://", ["tscn", "tres", "gd"]):
+		if file.begins_with("res://addons/"):
+			continue
+		var content: String = FileAccess.get_file_as_string(file)
+		var pattern: String = SAVED_BUS
+		if file.get_extension() == "gd":
+			content = GdhSourceText.code_lines(content)
+			pattern = CODE_BUS
+			for found: RegExMatch in GdhPatterns.compiled(ADDED_BUS).search_all(content):
+				added[found.get_string(1)] = true
+		for found: RegExMatch in GdhPatterns.compiled(pattern).search_all(content):
+			var naming: Array = named.get_or_add(found.get_string(1), [])
+			if not file in naming:
+				naming.append(file)
+	var unknown: Array[Dictionary] = []
+	for bus: String in named:
+		if AudioServer.get_bus_index(bus) < 0 and not added.has(bus):
+			unknown.append({ "bus": bus, "named_by": named[bus] })
+	return unknown
 
 
 func create_audio_bus(params: Dictionary) -> Dictionary:

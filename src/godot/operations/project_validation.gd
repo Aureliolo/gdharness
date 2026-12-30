@@ -10,6 +10,7 @@ const GdhPatterns = preload("patterns.gd")
 const GdhProjectConfig = preload("project_config.gd")
 const GdhRead = preload("reading.gd")
 const GdhSceneConnections = preload("scene_connections.gd")
+const GdhAudioBuses = preload("audio_buses.gd")
 const GdhScriptCheck = preload("script_check.gd")
 const CONNECTION_FIX: String = (
 	"Write the method or signal, give the method the arguments the connection passes, or point"
@@ -209,6 +210,27 @@ func _check_code(found: GdhFindings, params: Dictionary) -> void:
 	found.checks.append("connections")
 	for entry: Dictionary in GdhSceneConnections.new().broken():
 		found.warn("connections", GdhSceneConnections.broken_line(entry), CONNECTION_FIX)
+
+	found.checks.append("signal_handlers")
+	for entry: Dictionary in GdhSceneConnections.new().unconnected_handlers():
+		found.warn(
+			"signal_handlers",
+			(
+				"%s line %d declares %s, which no scene connects and nothing else names"
+				% [entry["script"], entry["line"], entry["method"]]
+			),
+			"Connect it or delete it, unless code builds its name or a binary scene connects it"
+		)
+
+	found.checks.append("audio_buses")
+	for entry: Dictionary in GdhAudioBuses.unknown_named():
+		var named: Array = entry["named_by"]
+		var naming: PackedStringArray = PackedStringArray(named)
+		found.warn(
+			"audio_buses",
+			"No audio bus is named %s, and %s names it" % [entry["bus"], ", ".join(naming)],
+			"Add it with project_settings add_audio_bus, or correct the name"
+		)
 
 
 static func _script_notes(script_files: Array[String]) -> Array[Dictionary]:

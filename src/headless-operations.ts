@@ -46,7 +46,7 @@ export const DEPENDENCY_OPERATIONS = {
 } as const;
 
 export const HEADLESS_TOOLS: Readonly<Record<string, readonly string[]>> = dictionary({
-  project_dependencies: Object.values(DEPENDENCY_OPERATIONS),
+  project_dependencies: [...Object.values(DEPENDENCY_OPERATIONS), 'project_graph'],
 });
 
 export const EDITOR_ANSWERS: Readonly<Record<string, Readonly<Record<string, string>>>> = dictionary({

@@ -56,6 +56,7 @@ import { handleRunProfile } from './profile.js';
 import { checkedProject, containProjectFiles } from './project-checks.js';
 import { handleCopyFile, handleDeleteFile, handleReplace, handleWriteText } from './project-files.js';
 import { handleProjectInfo, handleSearchProject } from './project-info.js';
+import { handleProjectReport } from './project-reports.js';
 import { handleStopProject } from './project-stop.js';
 import { handleRefreshUids, handleReimport, handleSetImportOptions } from './reimport.js';
 import { rebuildClassCache } from './reload.js';
@@ -305,12 +306,16 @@ async function dispatchTool(
       return handleSearchProject(server, args);
     case 'project_settings':
       return await createProject(server, args);
-    case 'project_dependencies':
+    case 'project_dependencies': {
+      if (op === 'unused' || op === 'map') {
+        return await handleProjectReport(server, op, args);
+      }
       return await runHeadless(
         server,
         DEPENDENCY_OPERATIONS[args['direction'] === 'reverse' ? 'reverse' : 'forward'],
         args,
       );
+    }
     case 'project_export':
       return op === 'run'
         ? await handleExportProject(server, args)
@@ -437,6 +442,8 @@ async function dispatchResourceTool(
   switch (tool) {
     case 'resource_edit':
       switch (op) {
+        case 'repair':
+          return await handleProjectReport(server, op, args);
         case 'move':
           return await handleMoveFile(server, args);
         case 'copy':

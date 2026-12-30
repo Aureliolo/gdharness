@@ -272,6 +272,11 @@ resource saved as \`.res\` cannot be rewritten and is listed under \`leftAlone\`
 a moved file by its UID. To move a script with its class, use \`script_edit rename\` with
 \`newScriptPath\`.
 
+A file already moved outside gdharness, by Git or an IDE, leaves paths that name nothing:
+\`resource_edit repair\` shows the ones it can prove and writes them with \`write: true\`.
+\`project_dependencies unused\` lists candidates for deletion and \`map\` what scripts use and
+connect to what.
+
 Editing a file while a game is running does not change the running game. \`auto_reload\` is an
 editor plugin and reloads into the editor's own process. The game is a separate process holding
 its own copy. So a long run is not a reason to stop editing, and the new code arrives on the next

@@ -13,10 +13,12 @@ import type { GodotServer } from '../server.js';
 import {
   asParams,
   type OperationParams,
+  readBoolean,
   readNonEmptyString,
   readNumber,
   readPositiveNumber,
   readString,
+  readStringArray,
 } from '../tool-args.js';
 import { editorIsScanningOrImporting } from './capture.js';
 import { editorHasOpen } from './editor-connection.js';
@@ -104,6 +106,31 @@ interface ImportOptionsWrite {
   readonly before: string | null;
 }
 
+const STAMPED_NOTE =
+  'The scenes and resources under resourcesStamped had their header rewritten with a UID, and nothing else in them.';
+
+async function stampResources(
+  server: GodotServer,
+  args: OperationParams,
+  projectPath: string,
+): Promise<{ report: Record<string, unknown> } | { refusal: ToolResponse }> {
+  if (readBoolean(args, 'resources') !== true) {
+    return { report: {} };
+  }
+  const outcome = await headlessOperation(server, 'stamp_uids', {}, projectPath);
+  if (!outcome.ok) {
+    return { refusal: headlessOutcomeAnswer(server, outcome) };
+  }
+  const refused = readStringArray(outcome.payload, 'refused') ?? [];
+  return {
+    report: {
+      resourcesStamped: readStringArray(outcome.payload, 'stamped') ?? [],
+      ...(refused.length > 0 ? { resourcesRefused: refused } : {}),
+      note: STAMPED_NOTE,
+    },
+  };
+}
+
 export async function handleRefreshUids(server: GodotServer, args: OperationParams): Promise<ToolResponse> {
   const project = checkedProject(server, args);
   if (!project.ok) {
@@ -116,6 +143,10 @@ export async function handleRefreshUids(server: GodotServer, args: OperationPara
   }
 
   const scanned = await untilTheEditorsScanIsWritten(server, projectPath);
+  const stamped = await stampResources(server, args, projectPath);
+  if ('refusal' in stamped) {
+    return stamped.refusal;
+  }
   const before = scriptsWithoutUid(projectPath);
   const cachedBefore = pathsInUidCache(projectPath);
   const imported = await runImport(engine.value, projectPath);
@@ -148,6 +179,7 @@ export async function handleRefreshUids(server: GodotServer, args: OperationPara
             : { uidsCached: cached }),
           stillWithoutUid: after,
           note: uidsLeftNote(after.length),
+          ...stamped.report,
           ...(imported.extensionNote === undefined ? {} : { extensionNote: imported.extensionNote }),
           ...(imported.extensionsListed === undefined ? {} : { extensionsListed: imported.extensionsListed }),
           ...(imported.docCacheNote === undefined ? {} : { docCacheNote: imported.docCacheNote }),

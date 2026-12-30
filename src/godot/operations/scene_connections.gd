@@ -3,6 +3,8 @@ extends RefCounted
 const GdhProjectNames = preload("project_names.gd")
 const GdhFileWalk = preload("file_walk.gd")
 const GdhRead = preload("reading.gd")
+const GdhPatterns = preload("patterns.gd")
+const GdhSourceText = preload("source_text.gd")
 const EXT_RESOURCE: String = '^\\[ext_resource [^\\]]*?path="([^"]+)"[^\\]]*? id="([^"]+)"'
 const NODE: String = "^\\[node ([^\\]]*)\\]"
 const CONNECTION: String = "^\\[connection ([^\\]]*)\\]"
@@ -28,6 +30,99 @@ func _init() -> void:
 
 func broken() -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
+	for connected: Dictionary in _connected():
+		var nodes: Dictionary = connected["nodes"]
+		var line: String = connected["line"]
+		var from: String = connected["from"]
+		var to: String = connected["to"]
+		var signal_name: String = connected["signal"]
+		var method: String = connected["method"]
+		var root: Dictionary = nodes.get(".", {})
+		var root_name: String = str(root.get("name", "."))
+		var entry: Dictionary = {
+			"scene": connected["scene"],
+			"from": root_name if from == "." else from,
+			"signal": signal_name,
+			"to": root_name if to == "." else to,
+			"method": method,
+		}
+		if _lacks(nodes, from, signal_name, "signals"):
+			entry["fault"] = "signal"
+			found.append(entry)
+			continue
+		if _lacks(nodes, to, method, "methods"):
+			entry["fault"] = "method"
+			found.append(entry)
+			continue
+		var sent: int = _signal_arguments(nodes, from, signal_name)
+		var takes: Dictionary = _method_arguments(nodes, to, method)
+		if sent < 0 or takes.is_empty():
+			continue
+		var kept: int = sent - _unbinds(line)
+		if kept < 0:
+			continue
+		var appended: int = 1 if _flags(line) & Object.CONNECT_APPEND_SOURCE_OBJECT else 0
+		var passed: int = kept + appended + _binds(line)
+		var least: int = takes["least"]
+		var most: int = takes["most"]
+		if passed < least or (most >= 0 and passed > most):
+			var misfit: Dictionary = {
+				"fault": "arguments", "passed": passed, "least": least, "most": most,
+			}
+			entry.merge(misfit)
+			found.append(entry)
+	return found
+
+
+func wired() -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for connected: Dictionary in _connected():
+		var nodes: Dictionary = connected["nodes"]
+		var from: Dictionary = nodes.get(connected["from"], {})
+		var to: Dictionary = nodes.get(connected["to"], {})
+		var entry: Dictionary = {
+			"scene": connected["scene"],
+			"signal": connected["signal"],
+			"method": connected["method"],
+			"from": str(from.get("script", "")),
+			"from_node": connected["from"],
+			"to": str(to.get("script", "")),
+			"to_node": connected["to"],
+		}
+		found.append(entry)
+	return found
+
+
+func unconnected_handlers() -> Array[Dictionary]:
+	var used: Dictionary = {}
+	var declared: Array[Dictionary] = []
+	for script: String in _files.find_files("res://", ".gd"):
+		var lines: Array[String] = GdhSourceText.code_by_line(
+			FileAccess.get_file_as_string(script)
+		)
+		for at: int in lines.size():
+			var line: String = lines[at]
+			var named: RegExMatch = GdhPatterns.compiled(FUNC_LINE).search(line.strip_edges())
+			if named != null and named.get_string(1).begins_with("_on_"):
+				var method: String = named.get_string(1)
+				if not script.begins_with("res://addons/"):
+					declared.append({ "script": script, "method": method, "line": at + 1 })
+				line = line.replace("func " + method, "")
+			_note_handlers(line, used)
+	for file: String in _files.find_files_with_extensions("res://", ["tscn", "tres"]):
+		_note_handlers(FileAccess.get_file_as_string(file), used)
+	return declared.filter(
+		func(entry: Dictionary) -> bool: return not used.has(entry["method"])
+	)
+
+
+static func _note_handlers(text: String, into: Dictionary) -> void:
+	for found: RegExMatch in GdhPatterns.compiled("\\b_on_\\w+").search_all(text):
+		into[found.get_string()] = true
+
+
+func _connected() -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
 	var connection: RegEx = RegEx.create_from_string(CONNECTION)
 	for scene: String in _files.find_files_with_extensions("res://", ["tscn"]):
 		var content: String = FileAccess.get_file_as_string(scene)
@@ -36,46 +131,17 @@ func broken() -> Array[Dictionary]:
 			var matched: RegExMatch = connection.search(line)
 			if matched == null:
 				continue
-			var heading: String = matched.get_string(1)
-			var attributes: Dictionary = _attributes(heading)
-			var from: String = str(attributes.get("from", ""))
-			var to: String = str(attributes.get("to", ""))
-			var signal_name: String = str(attributes.get("signal", ""))
-			var method: String = str(attributes.get("method", ""))
-			var root: Dictionary = nodes.get(".", {})
-			var root_name: String = str(root.get("name", "."))
+			var attributes: Dictionary = _attributes(matched.get_string(1))
 			var entry: Dictionary = {
 				"scene": scene,
-				"from": root_name if from == "." else from,
-				"signal": signal_name,
-				"to": root_name if to == "." else to,
-				"method": method,
+				"nodes": nodes,
+				"line": line,
+				"from": str(attributes.get("from", "")),
+				"to": str(attributes.get("to", "")),
+				"signal": str(attributes.get("signal", "")),
+				"method": str(attributes.get("method", "")),
 			}
-			if _lacks(nodes, from, signal_name, "signals"):
-				entry["fault"] = "signal"
-				found.append(entry)
-				continue
-			if _lacks(nodes, to, method, "methods"):
-				entry["fault"] = "method"
-				found.append(entry)
-				continue
-			var sent: int = _signal_arguments(nodes, from, signal_name)
-			var takes: Dictionary = _method_arguments(nodes, to, method)
-			if sent < 0 or takes.is_empty():
-				continue
-			var kept: int = sent - _unbinds(line)
-			if kept < 0:
-				continue
-			var appended: int = 1 if _flags(line) & Object.CONNECT_APPEND_SOURCE_OBJECT else 0
-			var passed: int = kept + appended + _binds(line)
-			var least: int = takes["least"]
-			var most: int = takes["most"]
-			if passed < least or (most >= 0 and passed > most):
-				var misfit: Dictionary = {
-					"fault": "arguments", "passed": passed, "least": least, "most": most,
-				}
-				entry.merge(misfit)
-				found.append(entry)
+			found.append(entry)
 	return found
 
 

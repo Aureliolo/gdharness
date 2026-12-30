@@ -221,6 +221,10 @@ func _run(operation: String, params: Dictionary) -> Dictionary:
 
 		"get_dependencies":
 			payload = GdhDependencies.new(_log).get_dependencies(params)
+		"project_graph":
+			payload = GdhDependencies.new(_log).project_graph(params)
+		"stamp_uids":
+			payload = GdhResourceFiles.new(_log).stamp_uids(params)
 		"find_resource_usages":
 			payload = GdhResourceUsages.new(_log).find_resource_usages(params)
 		"list_script_classes":

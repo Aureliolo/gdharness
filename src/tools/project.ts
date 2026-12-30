@@ -335,8 +335,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
   {
     name: 'project_dependencies',
     title: 'Project dependencies',
-    effect: 'read',
-    description: `Lists what a resource depends on, or what depends on it. Use it before moving or deleting a file. ${CLASSES_REBUILT}`,
+    description: `Lists what a resource depends on, or what depends on it, and reports on the whole project's references. Use it before moving or deleting a file. ${CLASSES_REBUILT}`,
     answer: [
       "forward lists each file this one loads or names by its path. Its kind is ext_resource, extends, preload, load or include. It is path for a path only written in a string, which the file may never load. A reference closing a cycle is marked circular, with the cycle under circular_references. A script's dependencies include every script whose class_name it uses, marked by_class, and the script of every autoload it names, marked by_autoload.",
       "forward follows an ext_resource whose uid names another file than its path to that file, as the engine loads it, with the path under stale_path. One whose uid names no file is followed by its path, with the uid under unknown_uid. A load or preload of an unknown uid is listed under that uid as missing. A shader's #include is followed relative to the shader.",
@@ -344,32 +343,44 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       'reverse lists every file that refers to this one and how, for a file that is gone too, answered with exists: false. A file claiming the same uid is listed under shares_uid, since the engine loads only one file per uid. summary.in_code counts only the kinds below that are uses, which is the number to read when asking whether anything still uses this.',
       'reverse kinds that are uses: ext_resource, extends, preload, load, include and path by path, with stale_path or unknown_uid as forward has them. setting, plugin, export_preset and import mark one in project.godot, a plugin.cfg, export_presets.cfg or an import sidecar. class_name and autoload mark a use of the declared name.',
       'reverse kinds that are not uses: doc, a name in a ## comment, and comment, one in ordinary prose. stale_path is not a use either, an ext_resource naming it by a path the engine does not load.',
+      'unused lists under unused the scripts, scenes, resources, shaders and imported assets that nothing reaches from project.godot, the config and data files, addons, tests and editor scripts. onlyNamedByUnused names the unused files referring to one, and doubt a script building a path that could name it. They are candidates to check, not a verdict.',
+      'map answers uses, what each script loads or names, signals, the connections scenes save with the scripts at both ends, signalsInCode, connect calls on an autoload or class, and loops, the groups of files that reach each other. resourcePath narrows it to one file.',
     ].join('\n\n'),
     parameters: {
       projectPath: PROJECT_PATH,
-      resourcePath: RESOURCE_PATH,
+      resourcePath: { ...RESOURCE_PATH, ops: ['list', 'map'] },
       direction: {
         type: 'string',
+        ops: ['list'],
         enum: ['forward', 'reverse'],
         description: 'forward (default): what it loads, as a tree. reverse: every file referring to it.',
       },
       depth: {
         type: 'integer',
+        ops: ['list'],
         minimum: 1,
         description: 'forward: levels. Default unlimited, which can be huge: try 2 or 3.',
       },
       includeBuiltin: {
         type: 'boolean',
+        ops: ['list'],
         description: 'forward: also list res://. files, such as under .godot. Default false.',
       },
       fileTypes: {
         type: 'array',
+        ops: ['list'],
         items: { type: 'string' },
         description:
           'reverse: extensions to read, such as ["gd", "tscn"]. "godot" is project.godot. Default all that can name a resource.',
       },
     },
-    requires: ['projectPath', 'resourcePath'],
+    requires: ['projectPath'],
+    operations: {
+      list: { effect: 'read', summary: 'one file, by direction', requires: ['resourcePath'] },
+      unused: { effect: 'read', summary: 'files nothing reaches', requires: [] },
+      map: { effect: 'read', summary: 'which scripts use and connect to which, and loops', requires: [] },
+    },
+    defaultOperation: 'list',
   },
   {
     name: 'project_import',
@@ -386,7 +397,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       'set_options answers changed, each option written as {was, now}, and unchanged_options, the ones already holding the value. Nothing is written or reimported when none changed. Its reimport is answered under reimport as op reimport answers. A dictionary option keyed by numbers takes its keys as strings of digits. A font\'s opentype_features also takes a four-letter OpenType tag, so {"opentype_features": {"liga": 0}} turns ligatures off.',
       "refresh_classes answers added. For a running editor it also answers three lists. unseenByEditor is a class it cannot resolve, and heldBehindInEditor one it holds from an older text. lostSinceLastRebuild is one the editor's own save dropped from the cache, until it restarts. staleInThisEngine names a class the rebuild added that the autoloads' engine did not know.",
       "refresh_classes's twiceDeclared names a class several scripts declare, so rename it in all but one. unreadableList says the old list could not be read and every class was added.",
-      'refresh_uids names under uidsCreated the sidecars it made, and under uidsCached the files the cache newly took. stillWithoutUid names the ones the engine would not import. It writes no scene and no script.',
+      'refresh_uids names under uidsCreated the sidecars it made, and under uidsCached the files the cache newly took. stillWithoutUid names the ones the engine would not import. It writes no scene and no script, unless resources is true. Then the header of each scene and resource outside addons that has no UID gets one, named under resourcesStamped.',
       'search_assets names under unreachable a library that did not answer. fetch_asset writes SOURCE.txt naming the source and licence. It keeps only image, sound, model and text files, and dropped names the rest. A Poly Haven texture comes as a glTF with its maps.',
     ].join('\n\n'),
     parameters: {
@@ -439,6 +450,11 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         type: 'string',
         ops: ['fetch_asset'],
         description: 'A new folder. Default res://assets/<id>.',
+      },
+      resources: {
+        type: 'boolean',
+        ops: ['refresh_uids'],
+        description: 'Also give each .tscn and .tres without a UID one, in its header. Default false.',
       },
       force: {
         type: 'boolean',
