@@ -511,7 +511,7 @@ one call. Without the addon the node is absent and the call is skipped, as in a 
 func _ready() -> void:
     var gdh: Node = get_node_or_null(^"/root/GdharnessRuntime")
     if gdh:
-        gdh.call(&"add_command", "save_state", "Saves the run to a slot", save_state)
+        gdh.call(&"add_command", "save_state", "Saves the run", save_state)
 
 
 func save_state(slot: int) -> String:

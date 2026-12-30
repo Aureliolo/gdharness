@@ -699,13 +699,14 @@ func _handle_message(client: StreamPeerTCP, line: String) -> void:
 		_send_response(client, result)
 
 
-# A recording, a replay and a sequence count the frames that pass, which a frozen game spends doing nothing.
+# A recording, a replay and a sequence count frames that pass, which a frozen game spends idle.
 func _clock_refusal(command: String) -> String:
 	var recorder: Object = _modules.get(REPLAY)
 	if command == "freeze_time" and recorder != null:
 		return str(recorder.call(&"keeps_time"))
 	var steps: Object = _modules.get(STEPS)
-	if command in ["inject_record", "inject_replay", "inject_sequence"] and steps != null and steps.call(&"frozen"):
+	var counted: bool = command in ["inject_record", "inject_replay", "inject_sequence"]
+	if counted and steps != null and steps.call(&"frozen"):
 		return "The game is frozen: runtime_invoke resume first, then send this again."
 	return ""
 

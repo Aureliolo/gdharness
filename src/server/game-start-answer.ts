@@ -89,6 +89,24 @@ function spawnedInsteadNote(server: GodotServer, run: RunPlayed): string {
   return '';
 }
 
+function startedMessage(
+  server: GodotServer,
+  run: RunPlayed,
+  started: GodotProcess,
+  said: { endedForThis: string; alsoRunning: string; holding: boolean },
+): string {
+  const held =
+    started.keeper !== undefined && said.holding
+      ? ' It stops at the lines under breakpoints, and debug_state stack reads where it is held.'
+      : '';
+  const stops = run.stopOnError
+    ? ' It stops at the first script error, where debug_state reads the stack and variables and debug_control continue goes on.'
+    : '';
+  const spawnedInstead = stoppingNote(server, run) ?? spawnedInsteadNote(server, run);
+  const hostEnded = said.endedForThis !== '' && started.network !== undefined ? HOST_ENDED_NOTE : '';
+  return `Use editor_output for what it prints and editor_run stop to end it.${held}${stops}${spawnedInstead}${said.endedForThis}${hostEnded}${said.alsoRunning}`;
+}
+
 export async function spawnedStartAnswer(
   server: GodotServer,
   run: RunPlayed,
@@ -115,7 +133,6 @@ export async function spawnedStartAnswer(
     exported !== null
       ? { started: first, runtime: undefined }
       : await runtimeOfTheStart(server, run, first, launch);
-  const spawnedInstead = stoppingNote(server, run) ?? spawnedInsteadNote(server, run);
   const endedForThis = endedToStartThis(ended);
   const stranded = wereHereFirst.filter((one) => one.pid !== ended?.pid && alive(one.pid));
   const handed = dapHoldingBreakpointsOf(server, project.value.path).breakpointsHeld();
@@ -150,6 +167,6 @@ export async function spawnedStartAnswer(
     previousRunLeft: previousRunLeft(ended),
     ...previousRunHow(ended),
     runtime,
-    message: `Use editor_output for what it prints and editor_run stop to end it.${started.keeper !== undefined && handed.length > 0 ? ' It stops at the lines under breakpoints, and debug_state stack reads where it is held.' : ''}${run.stopOnError ? ' It stops at the first script error, where debug_state reads the stack and variables and debug_control continue goes on.' : ''}${spawnedInstead}${endedForThis}${endedForThis !== '' && started.network !== undefined ? HOST_ENDED_NOTE : ''}${alsoRunning}`,
+    message: startedMessage(server, run, started, { endedForThis, alsoRunning, holding: handed.length > 0 }),
   });
 }
