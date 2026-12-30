@@ -140,7 +140,7 @@ export async function testAssetSearchAnswersOneLibraryWhenTheOtherIsDown(): Prom
   );
   await standingIn(
     (address) =>
-      address.startsWith('https://api.polyhaven.com')
+      new URL(address).host === 'api.polyhaven.com'
         ? Response.json({
             wall: { name: 'Brick Wall', type: 1, tags: ['red'], categories: [], download_count: 1 },
             sky: { name: 'Sky', type: 0, tags: [], categories: [], download_count: 2 },
