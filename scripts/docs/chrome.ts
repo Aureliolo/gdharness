@@ -53,7 +53,12 @@ function renderContents(html: string): string {
   }
   const items = found.map(([, depth = '3', heading, text = '', tool]) => {
     const id = tool ?? heading ?? '';
-    const plain = tool ?? text.replace(/<[^>]+>/g, '');
+    const plain =
+      tool ??
+      text
+        .split('<')
+        .map((part, at) => (at === 0 ? part : part.slice(part.indexOf('>') + 1)))
+        .join('');
     const kind = tool === undefined ? `d${depth}` : 'd3 tool-name';
     return `<li class="${kind}"><a href="#${id}">${plain}</a></li>`;
   });
