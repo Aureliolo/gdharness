@@ -539,7 +539,9 @@ function unwatchedNotes(run: GodotProcess, announced: boolean): string[] {
     endedWithoutACode({
       throughEditor: run.throughEditor,
       announced,
-      couldAnnounce: run.projectPath !== null && existsSync(join(run.projectPath, RUNTIME_SCRIPT)),
+      couldAnnounce:
+        run.shippedRuntime === true ||
+        (run.projectPath !== null && existsSync(join(run.projectPath, RUNTIME_SCRIPT))),
       endedHere: typeof run.endedHere === 'string',
       pickedUp: run.pickedUp === true,
     }),

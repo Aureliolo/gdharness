@@ -1,4 +1,4 @@
-import { RUNTIME_ADDON } from './debug-stepping.js';
+import { isRuntimeScript } from './debug-stepping.js';
 import { RUNTIME_AUTOLOAD } from './setup.js';
 
 export const UNNAMED_PREFIX = '#';
@@ -30,7 +30,7 @@ const RUNTIME_LOADER = `res://${RUNTIME_AUTOLOAD.path}`;
 
 export function isRuntimeAddon(signature: string): boolean {
   const { script } = signatureParts(signature);
-  return script.startsWith(RUNTIME_ADDON) || script === RUNTIME_LOADER;
+  return isRuntimeScript(script) || script === RUNTIME_LOADER;
 }
 
 export function isCalibration(signature: string): boolean {

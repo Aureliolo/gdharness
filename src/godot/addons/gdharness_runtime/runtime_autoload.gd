@@ -110,6 +110,8 @@ var values: RefCounted:
 		return _values
 
 var _values: RefCounted
+var _script: Script = get_script()
+var _from: String = _script.resource_path.get_base_dir() + "/"
 var _frames: GdhFrames = GdhFrames.new()
 var _modules_requested: bool = false
 var _in_flight: String = ""
@@ -156,6 +158,7 @@ func _ready() -> void:
 		if noted != OK:
 			push_error("gdharness could not watch for the game's tree ending: %d" % noted)
 	_report_errors()
+	_step_before_the_scene()
 	_start_server()
 	_record_or_replay_from_the_start()
 
@@ -223,6 +226,14 @@ func _notification(what: int) -> void:
 		_cleanup()
 
 
+# Loaded from the server's own copy, this node arrives after the scene, and a game reads the root's
+# last child as its current scene.
+func _step_before_the_scene() -> void:
+	var scene: Node = get_tree().current_scene
+	if _from != ADDON_DIR and scene != null and scene.get_parent() == get_parent():
+		get_parent().move_child.call_deferred(self, scene.get_index())
+
+
 func add_command(called: String, description: String, run: Callable) -> void:
 	if called.is_empty() or not run.is_valid():
 		push_error("gdharness: add_command needs a name and a method to run, and got '%s'" % called)
@@ -230,13 +241,13 @@ func add_command(called: String, description: String, run: Callable) -> void:
 	offered_commands[called] = { "description": description, "run": run }
 
 
-static func _loaded(file: String) -> GDScript:
-	return load(ADDON_DIR + file) as GDScript
+func _loaded(file: String) -> GDScript:
+	return load(_from + file) as GDScript
 
 
 func _request_modules() -> void:
 	for file: String in MODULES:
-		var path: String = ADDON_DIR + file
+		var path: String = _from + file
 		if path != _in_flight and not _queued.has(path) and not ResourceLoader.has_cached(path):
 			_queued.append(path)
 	_advance_modules()
@@ -262,7 +273,7 @@ func _advance_modules() -> void:
 
 func _compiled(file: String) -> GDScript:
 	var started: int = Time.get_ticks_usec()
-	var path: String = ADDON_DIR + file
+	var path: String = _from + file
 	var cached: bool = ResourceLoader.has_cached(path)
 	if not cached:
 		_frames.skip_this_frame()
@@ -337,7 +348,8 @@ func _wait_for_the_profiler() -> void:
 		return
 	_profiled_from_start = true
 	OS.unset_environment(PROFILE_FROM_START)
-	if not EngineDebugger.is_active():
+	# Added by the server after the first frames, this runtime would hold nothing back by waiting.
+	if not EngineDebugger.is_active() or _from != ADDON_DIR:
 		return
 	var deadline: int = Time.get_ticks_msec() + PROFILER_WAIT_MS
 	while not EngineDebugger.is_profiling("servers"):

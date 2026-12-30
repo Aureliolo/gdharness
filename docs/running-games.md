@@ -11,6 +11,28 @@ its debugger. A connected editor plays it when you pass `silent: false`, or when
 `editor/run/main_run_args` holds `--headless`. The server connects the debug adapter first, so the
 game's first lines are not lost. `debug_*` and `editor_output` answer for both.
 
+### A project without the addon
+
+`editor_run start` reaches a game in a project gdharness was never set up in, and changes no file
+or setting of it, `.godot` aside. Once the game is up, the server adds its own copy of the runtime to
+the running game over the engine's live editing. The autoloads, the main loop, the current scene and
+the exit code stay as they are. The answer says so under `runtime.withoutAddon`. An addon in the
+project wins over the server's copy.
+
+The addon is still needed for these:
+
+- an exported build, and a game the editor plays
+- a game that restarts itself, whose successor has no debugger
+- `gdharness playtest` and test suites
+- what has to be there before the main scene's first frames: a profile of the startup, a game that
+  quits at once, and `add_command` called from a `_ready`
+- a game with no scene file instanced exactly once in its tree, which the runtime cannot be added to
+
+The editor writes a `.import` beside an asset and a `.uid` beside a script as it imports. So where an
+import would add such a file, the start imports nothing and says so under `importNote`. The game then
+loads none of what was not imported. `project_import` imports it, and so does opening the project
+in the editor once.
+
 ### What makes a run spawned
 
 Some arguments have the server start the game even then, because the editor cannot be given them.
@@ -511,7 +533,8 @@ back is answered with `repeats: false`, and its file keeps every step. `shrinkRu
 ### Commands a game offers
 
 A game or an addon offers the agent an action of its own, such as saving and restoring state, with
-one call. Without the addon the node is absent and the call is skipped, as in a release export.
+one call. Without the addon the node is absent while `_ready` runs and the call is skipped, as in a
+release export.
 
 ```gdscript
 func _ready() -> void:

@@ -169,6 +169,10 @@ export function shippedOperationsScript(): string {
   return join(dirname(fileURLToPath(import.meta.url)), 'godot', 'operations', 'godot_operations.gd');
 }
 
+export function shippedRuntimeScene(): string {
+  return join(dirname(fileURLToPath(import.meta.url)), 'godot', 'shipped', 'runtime.tscn');
+}
+
 export function shippedLoader(): string {
   return join(dirname(fileURLToPath(import.meta.url)), 'godot', 'loader', 'loader.gd');
 }

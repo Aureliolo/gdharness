@@ -33,6 +33,7 @@ export interface GodotProcess {
   restartedFrom?: readonly RestartedFrom[];
   pickedUp?: boolean;
   exported?: true;
+  shippedRuntime?: true;
   throughEditor: boolean;
   pickedUpPlaying?: boolean;
   consoleLost?: boolean;

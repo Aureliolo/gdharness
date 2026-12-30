@@ -19,7 +19,7 @@ const ADDON_FRAMES = 5;
 const ADDON_LINES = 200;
 const LET_GO = 'The game was let go again before its stack could be read.';
 const UNANSWERED = `The stack could not be read: the game did not answer within ${READ_MS / 1000}s. debug_state stack asks again.`;
-export const RUNTIME_ADDON = 'res://addons/gdharness_runtime/';
+const RUNTIME_ADDON = 'res://addons/gdharness_runtime/';
 const RUNTIME_AUTOLOAD = `${RUNTIME_ADDON}runtime_autoload.gd`;
 let frameEnd: number | null = null;
 
@@ -38,8 +38,14 @@ function spentAddonBudget(
   return null;
 }
 
+export function isRuntimeScript(script: string): boolean {
+  const shipped = `${join(shippedAddonsDirectory(), 'gdharness_runtime').replaceAll('\\', '/')}/`;
+  return script.startsWith(RUNTIME_ADDON) || script.startsWith(shipped);
+}
+
 function topIsTheAddon(frames: readonly DebugFrame[]): boolean {
-  return frames[0]?.script.startsWith(RUNTIME_ADDON) ?? false;
+  const top = frames[0];
+  return top !== undefined && isRuntimeScript(top.script);
 }
 
 function frameEndLine(): number {

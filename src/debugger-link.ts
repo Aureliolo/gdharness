@@ -15,6 +15,7 @@ type ObserverSend = (message: string, data: readonly SentValue[], thread?: numbe
 export interface DebugObserver {
   connected(send: ObserverSend): void;
   message(received: DebuggerMessage, send: ObserverSend): void;
+  closed?(): void;
 }
 
 const REPLIES: ReadonlySet<string> = new Set([
@@ -115,6 +116,9 @@ export class DebuggerLink {
     socket.on('close', () => {
       this.ended = true;
       this.held = null;
+      for (const observer of observers) {
+        observer.closed?.();
+      }
       for (const waiter of this.waiters.splice(0)) {
         waiter.resolve(null);
       }

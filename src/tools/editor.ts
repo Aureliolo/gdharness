@@ -163,7 +163,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
     name: 'editor_run',
     title: 'Run the game',
     description:
-      'Runs the project or a scene. Output is in editor_output. A scene that prints an answer and quits is start, then wait. start says under runtime whether runtime_* can reach the game. A start ends the run of its project and user:// folder, and goes beside any other. start and check first import what changed on disk since its import.',
+      'Runs the project or a scene. Output is in editor_output. A scene that prints an answer and quits is start, then wait. start says under runtime whether runtime_* can reach the game. A start ends the run of its project and user:// folder, and goes beside any other. start and check first import what changed on disk since its import. Without the addon, start adds the runtime to the running game, writing no project file.',
     parameters: {
       projectPath: {
         ...PROJECT_PATH,

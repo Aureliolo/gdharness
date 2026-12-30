@@ -85,7 +85,7 @@ async function runThatMayStillAnnounce(
     project === null ||
     run.announcedPid !== undefined ||
     (run.projectPath !== null && !isSameDirectory(run.projectPath, project)) ||
-    !existsSync(join(project, RUNTIME_SCRIPT)) ||
+    (run.shippedRuntime === undefined && !existsSync(join(project, RUNTIME_SCRIPT))) ||
     !(await runStillGoing(server, run))
   ) {
     return null;

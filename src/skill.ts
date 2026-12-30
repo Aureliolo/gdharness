@@ -69,6 +69,9 @@ what it works on, such as \`scene_node\`.
   it or the editor plays it, the \`debug_*\` tools reach its debugger. Its answer
   says under \`runtime\` whether the game can be talked to yet. When it cannot, \`mayYetAnnounce\`
   false is a runtime that is not coming and true is a game still on its way up.
+- A project without the addon still gets \`runtime_*\` from \`editor_run start\`: the server adds its
+  runtime to the running game, no file of the project changes, and \`runtime.withoutAddon\` in the
+  answer says what still needs the addon.
 - Read \`editor_output\` after every run. Its entries carry the engine's errors and warnings with
   their backtraces, and its \`clean\` verdict judges the run. For a run the editor plays, the errors
   come from the game through the runtime addon, so a played game without the addon answers

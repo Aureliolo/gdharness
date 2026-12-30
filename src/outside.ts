@@ -24,6 +24,7 @@ interface OutsideSpec {
     readonly debugged?: boolean;
     readonly engineVersion?: string;
     readonly stopOnError?: boolean;
+    readonly shippedRuntime?: string;
     readonly slot?: { readonly lock: string };
   };
   readonly desktop?: string;
@@ -141,6 +142,7 @@ type OptionalRunFields = Pick<
   | 'debugged'
   | 'engineVersion'
   | 'stopOnError'
+  | 'shippedRuntime'
 >;
 
 function isStamps(value: unknown): value is SeededFiles {
@@ -167,8 +169,10 @@ function optionalRunFieldsAreTyped(
     debugged,
     engineVersion,
     stopOnError,
+    shippedRuntime,
   } = value;
   return (
+    (shippedRuntime === undefined || typeof shippedRuntime === 'string') &&
     (servedBy === undefined || typeof servedBy === 'string') &&
     (serverPid === undefined || typeof serverPid === 'number') &&
     (savesIn === undefined || typeof savesIn === 'string') &&
@@ -199,6 +203,7 @@ function optionalRunFieldsOf(value: Readonly<Record<string, unknown>>): Optional
     debugged,
     engineVersion,
     stopOnError,
+    shippedRuntime,
   } = value;
   return {
     ...(servedBy === undefined ? {} : { servedBy }),
@@ -212,6 +217,7 @@ function optionalRunFieldsOf(value: Readonly<Record<string, unknown>>): Optional
     ...(debugged === undefined ? {} : { debugged }),
     ...(engineVersion === undefined ? {} : { engineVersion }),
     ...(stopOnError === undefined ? {} : { stopOnError }),
+    ...(shippedRuntime === undefined ? {} : { shippedRuntime }),
   };
 }
 

@@ -17,7 +17,12 @@ import { type OperationParams, readBoolean, readNonEmptyString, readStringArray 
 import { bootLimits, checkBoot } from './game-check.js';
 import { startAfterTheCheck } from './game-launch.js';
 import { mainSceneOf, type RunBase, type RunEngine, type RunExported, type RunOptions } from './game-run.js';
-import { afterTheImport, importWhatChanged, refreshStaleClasses } from './import-scan.js';
+import {
+  afterTheImport,
+  importWhatAddsNoFile,
+  importWhatChanged,
+  refreshStaleClasses,
+} from './import-scan.js';
 import {
   checkedProject,
   chosenEngine,
@@ -222,7 +227,8 @@ async function runAfterTheEngine(server: GodotServer, run: RunEngine): Promise<T
   if (!refreshed.ok) {
     return refreshed.response;
   }
-  const imported = exported === null ? await importWhatChanged(server, project.value.path) : undefined;
+  const importFirst = op === 'start' ? importWhatAddsNoFile : importWhatChanged;
+  const imported = exported === null ? await importFirst(server, project.value.path) : undefined;
   const scanned = await afterTheImport(server, project.value.path, waited, imported);
 
   const sceneArgument = sceneToRun?.ok ? sceneToRun.relativePath : null;
