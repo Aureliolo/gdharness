@@ -69,7 +69,7 @@ export const PATH_SOLUTIONS = [
 
 export const SLOTS_BUSY_SOLUTIONS = [
   'Ask again once a slot is free: a gdharness test run gives each slot back as its engine ends',
-  'A runtimeWaitMs above a minute waits that long for a slot',
+  'A new call starts at the end of the line, so one call with a long runtimeWaitMs, such as 7200000 (there is no upper limit), gets a slot sooner than several short ones',
 ];
 
 export function isDirectory(path: string): boolean {

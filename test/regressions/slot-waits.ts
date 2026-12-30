@@ -263,7 +263,7 @@ function waitingCall(limitMs: number | null, slotless: boolean): string {
 }
 
 const SLOT_WAIT_ADVICE =
-  'Call again when the machine is less busy, or give a longer timeoutMs to wait longer.';
+  'Call again when the machine is less busy, or give a longer timeoutMs to wait longer. A new call starts at the end of the line.';
 
 export async function testACallWaitsForSlotsNoLongerThanItsTimeoutMs(): Promise<void> {
   await onAFullMachine(async (machine) => {
@@ -318,6 +318,25 @@ export async function testTheLimitCountsTheWaitForTheProjectsLockToo(): Promise<
   });
 }
 
+export async function testARefusalForTheProjectsLockNamesNoLine(): Promise<void> {
+  await onAFullMachine(async (machine) => {
+    const lock = projectLockOf(machine.project, machine.directory);
+    mkdirSync(dirname(lock), { recursive: true });
+    const held = tryOsLock(lock);
+    assert.ok(held !== null, 'the test holds the project lock');
+    try {
+      const printed = sayingOf(machine.program(waitingCall(3000, true)));
+      assert.ok(await untilTrue(() => /^refused /mu.test(printed.text()), 20_000), printed.text());
+      assert.equal(
+        /^refused \d+\.\d (.*)$/mu.exec(printed.text())?.[1],
+        `Nothing ran: this call waited 3 s to start an engine, as long as its timeoutMs, and another engine of the project ${machine.project} kept running. Call again when the machine is less busy, or give a longer timeoutMs to wait longer.`,
+      );
+    } finally {
+      held.release();
+    }
+  });
+}
+
 export async function testARefusalAfterAnEngineRanDoesNotSayNothingRan(): Promise<void> {
   await onAFullMachine(async (machine) => {
     const callModule = JSON.stringify(pathToFileURL(resolve('src', 'call-signal.ts')).href);
@@ -368,13 +387,11 @@ export async function testACallWithoutALimitOfItsOwnIsRefusedAtTheDefault(): Pro
       ]);
       const said = JSON.stringify(answered);
       assert.notEqual(answered, 'late', 'the export is refused at the limit');
-      assert.ok(
-        said.includes(
-          'Nothing ran: this call waited 3 s to start an engine, as long as a call waits, and the one engine slot on this machine',
-        ),
+      assert.equal(
+        answered,
+        `Export could not be run: Nothing ran: this call waited 3 s to start an engine, as long as a call waits, and the one engine slot on this machine (${machine.directory}) stayed in use. Call again when the machine is less busy. A new call starts at the end of the line.`,
         said,
       );
-      assert.ok(said.includes('stayed in use. Call again when the machine is less busy.'), said);
       assert.doesNotMatch(said, /timeoutMs/);
       assert.deepEqual(engineSpans(machine.log), [], 'no engine ran');
     },

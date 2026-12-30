@@ -401,6 +401,12 @@ async function checksTheStartWaitCountsAfterTheSlot(
   }
 }
 
+const SLOTS_BUSY_NEXT = [
+  'Next:',
+  '- Ask again once a slot is free: a gdharness test run gives each slot back as its engine ends',
+  '- A new call starts at the end of the line, so one call with a long runtimeWaitMs, such as 7200000 (there is no upper limit), gets a slot sooner than several short ones',
+].join('\n');
+
 async function checksAStartOnAFullMachineAnswersInsideItsWait(
   fixture: MachineSlotFixture,
   server: ServerProcess,
@@ -419,10 +425,9 @@ async function checksAStartOnAFullMachineAnswersInsideItsWait(
     );
     const took = performance.now() - from;
     assert.equal(get(answer, 'result', 'isError'), true, JSON.stringify(answer));
-    assert.ok(
-      (textOf(answer) ?? '').includes(
-        `The game could not be started: the one engine slot on this machine (${slots}) stayed in use for 60 s, as long as a start waits for one.`,
-      ),
+    assert.equal(
+      textOf(answer),
+      `The game could not be started: the one engine slot on this machine (${slots}) stayed in use for 60 s, as long as a start waits for one.${SLOTS_BUSY_NEXT}`,
       JSON.stringify(answer),
     );
     assert.ok(took >= 59_000 && took < 75_000, `it answered after ${String(took)} ms`);

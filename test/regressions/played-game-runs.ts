@@ -84,6 +84,12 @@ export async function testAPlayedRunWithNoReportGivesNoVerdict(): Promise<void> 
   );
 }
 
+const SLOTS_BUSY_NEXT = [
+  'Next:',
+  '- Ask again once a slot is free: a gdharness test run gives each slot back as its engine ends',
+  '- A new call starts at the end of the line, so one call with a long runtimeWaitMs, such as 7200000 (there is no upper limit), gets a slot sooner than several short ones',
+].join('\n');
+
 export async function testAPlayOnAFullMachineAnswersInsideItsWait(): Promise<void> {
   const slots = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-played-busy-'));
   const taken = tryOsLock(join(slots, '0.held'));
@@ -98,10 +104,9 @@ export async function testAPlayOnAFullMachineAnswersInsideItsWait(): Promise<voi
       async ({ start }) => {
         const { answer, waitedMs } = await start(45_000);
         const refused = text(get(answer, 'refused'));
-        assert.ok(
-          refused.includes(
-            `The game could not be played: the one engine slot on this machine (${slots}) stayed in use for 60 s, as long as a start waits for one.`,
-          ),
+        assert.equal(
+          refused,
+          `The game could not be played: the one engine slot on this machine (${slots}) stayed in use for 60 s, as long as a start waits for one.${SLOTS_BUSY_NEXT}`,
           JSON.stringify(answer),
         );
         assert.ok(waitedMs >= 59_000 && waitedMs < 75_000, `it answered after ${String(waitedMs)} ms`);
