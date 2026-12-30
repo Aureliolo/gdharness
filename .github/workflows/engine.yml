@@ -68,6 +68,7 @@ jobs:
       # The C# lookups and renames drive Microsoft's language server, a dotnet tool the image lacks.
       - name: Install the C# language server
         if: runner.os == 'Linux'
+        # renovate: datasource=nuget depName=roslyn-language-server
         run: dotnet tool install --global roslyn-language-server --version 5.13.0-1.26514.10
 
       # The suites start servers from the bundle.

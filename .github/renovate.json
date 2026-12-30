@@ -101,6 +101,14 @@
       ]
     },
     {
+      "description": "A dotnet tool a workflow installs by version: the C# language server the Linux engine leg drives.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/.+\\.ya?ml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>nuget) depName=(?<depName>\\S+)\\n\\s*run: dotnet tool install .*--version (?<currentValue>\\S+)"
+      ]
+    },
+    {
       "description": "The Node the release job sets up, which is there only for the npm that comes with it: trusted publishing needs a newer one than the runner ships.",
       "customType": "regex",
       "managerFilePatterns": ["/^\\.github/.+\\.ya?ml$/"],
