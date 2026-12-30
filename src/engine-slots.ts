@@ -416,6 +416,7 @@ async function withinTheLimit<T>(
   signal: AbortSignal | undefined,
   what: () => string,
   wait: (signal: AbortSignal | undefined) => Promise<T>,
+  inLine = true,
 ): Promise<T> {
   if (waits?.limitMs === undefined) {
     return await wait(signal);
@@ -439,8 +440,9 @@ async function withinTheLimit<T>(
       waits.ran === true ? 'An earlier engine of this call ran, and the next was not started' : 'Nothing ran';
     const asLongAs = waits.byTimeout === true ? 'its timeoutMs' : 'a call waits';
     const longer = waits.byTimeout === true ? ', or give a longer timeoutMs to wait longer' : '';
+    const again = inLine ? ' A new call starts at the end of the line.' : '';
     throw new SlotRefusal(
-      `${began}: this call waited ${String(Math.round(limitMs / 1000))} s to start an engine, as long as ${asLongAs}, and ${what()}. Call again when the machine is less busy${longer}.`,
+      `${began}: this call waited ${String(Math.round(limitMs / 1000))} s to start an engine, as long as ${asLongAs}, and ${what()}. Call again when the machine is less busy${longer}.${again}`,
     );
   } finally {
     clearTimeout(timeout);
@@ -639,6 +641,7 @@ async function inTheProjectsTurn<T>(body: () => Promise<T>, project: string | un
           }
         }
       },
+      false,
     );
   }
   if (waits !== undefined && blocked) {
