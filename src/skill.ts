@@ -232,7 +232,9 @@ scripts and reports their errors, with lines but no columns and no warnings.
 On a C# script, \`script_info structure\`, \`script_edit create\` and \`modify\` work on the text of
 the file, and \`script_diagnostics\` runs \`dotnet build\`, so it needs the .NET SDK and the project's
 \`.csproj\`. Attaching a \`.cs\` script to a node needs the .NET build of Godot, and the project built.
-\`script_edit rename\` and \`script_lsp\` are for GDScript only.
+\`script_info symbols\`, \`completion\`, \`hover\`, \`definition\` and \`references\`, and \`script_edit rename\`, ask
+Microsoft's C# language server, which needs no editor. Install it once with
+\`dotnet tool install --global roslyn-language-server --prerelease\`.
 
 \`project_info\`, \`project_dependencies\`, \`project_settings\`, \`project_import\`,
 \`project_export\`, \`project_test\`, \`script_edit\`, \`script_info structure\` and

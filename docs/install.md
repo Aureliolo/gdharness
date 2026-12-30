@@ -287,7 +287,21 @@ the server's environment.
 
 The editor's language server reads every script in the project before it answers the first request
 after the editor starts. The server waits three minutes for that. A project whose language server
-reads for longer sets `GDHARNESS_LSP_INITIALIZE_TIMEOUT_MS`.
+reads for longer sets `GDHARNESS_LSP_INITIALIZE_TIMEOUT_MS`. The same wait covers the C# language
+server loading a project.
+
+## C# lookups and renames
+
+`script_info`'s symbols, completion, hover, definition and references, and `script_edit rename`, ask
+Microsoft's C# language server about a `.cs` file. It is a .NET tool and needs the .NET 10 runtime
+or newer. gdharness does not install it:
+
+```bash
+dotnet tool install --global roslyn-language-server --prerelease
+```
+
+The server is found on `PATH` or in `~/.dotnet/tools`, and `GDHARNESS_CSHARP_LSP` names one
+installed elsewhere. It needs the project's `.csproj` and no editor.
 
 ### Shorter waits
 

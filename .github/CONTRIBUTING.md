@@ -210,6 +210,8 @@ checker covers everything Bun runs.
 │   ├── lsp-tools.ts       # The LSP tool calls, checked and answered
 │   ├── lsp-answers.ts     # Reading and shaping what the language server sends
 │   ├── lsp-errors.ts      # The LSP failures and how each one reads
+│   ├── csharp-lsp.ts      # The C# language server client
+│   ├── csharp-rename.ts   # What a C# rename changes, scenes included
 │   ├── dap-wire.ts        # Godot debug adapter connection and requests
 │   ├── dap-breakpoints.ts # The breakpoints held in the adapter
 │   ├── dap-client.ts      # Godot debug adapter client: stepping, stack, values

@@ -3,13 +3,14 @@ import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { diagnosticsIn } from '../../src/csharp-build.js';
+import { CSHARP_SERVER_INSTALL, csharpServerProgram } from '../../src/csharp-lsp.js';
 import { foldedRepeats, GameLog } from '../../src/game-log.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import { get } from '../support/json.js';
 import { type JsonRpcMessage, parseTextContent, textOf } from '../support/json-rpc.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
-import { ServerProcess } from '../support/server.js';
+import { type ServerOptions, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
 const PLAYER = [
@@ -38,13 +39,14 @@ async function inProject(
     call: (name: string, args: Record<string, unknown>) => Promise<JsonRpcMessage>,
     at: string,
   ) => Promise<void>,
+  options: ServerOptions = {},
 ): Promise<void> {
   const project = mkdtempSync(join(tmpdir(), 'gdharness-csharp-'));
   const all = { 'project.godot': 'config_version=5\n', ...files };
   for (const [name, text] of Object.entries(all)) {
     writeFileSync(join(project, name), text);
   }
-  const server = new ServerProcess();
+  const server = new ServerProcess(options);
   try {
     await server.initialize();
     await use(async (name, args) => {
@@ -174,4 +176,76 @@ export async function testACsharpScriptOnAnEngineWithoutCsharpNamesTheDotnetBuil
     );
     assert.match(said ?? '', /no C# support.*godotengine\.org/s);
   });
+}
+
+const PLAIN_CSPROJ =
+  '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>' +
+  '<TargetFramework>net$(BundledNETCoreAppTargetFrameworkVersion)</TargetFramework>' +
+  '</PropertyGroup></Project>\n';
+
+export async function testCsharpUsesAreFoundAndRenamedAcrossScriptsAndScenes(): Promise<void> {
+  if (csharpServerProgram() === null) {
+    const installed =
+      process.env['CI'] && process.env['GDHARNESS_REQUIRE_GODOT'] && process.platform === 'linux';
+    assert.ok(!installed, 'the Linux engine leg installs the C# language server');
+    console.log('C# language server regression skipped (roslyn-language-server not found)');
+    return;
+  }
+  const scene = [
+    '[gd_scene format=3]',
+    '',
+    '[ext_resource type="Script" path="res://Player.cs" id="1"]',
+    '',
+    '[node name="Main" type="Node"]',
+    'script = ExtResource("1")',
+    'Speed = 5',
+    '',
+  ].join('\n');
+  await inProject(
+    {
+      'game.csproj': PLAIN_CSPROJ,
+      'Player.cs': 'public partial class Player\n{\n    public int Speed = 1;\n}\n',
+      'Enemy.cs': 'public class Enemy\n{\n    void Chase(Player p) => p.Speed = 3;\n}\n',
+      'main.tscn': scene,
+    },
+    async (call, project) => {
+      const at = { scriptPath: 'Enemy.cs', line: 3, character: 31 };
+      const defined = parseTextContent(await call('script_info', { op: 'definition', ...at }));
+      assert.equal(get(defined, 'definitions', 0, 'file'), 'res://Player.cs', JSON.stringify(defined));
+      assert.equal(get(defined, 'definitions', 0, 'line'), 3, JSON.stringify(defined));
+      const used = parseTextContent(await call('script_info', { op: 'references', ...at }));
+      assert.match(
+        JSON.stringify(used),
+        /res:\/\/Player\.cs.*res:\/\/Enemy\.cs|res:\/\/Enemy\.cs.*res:\/\/Player\.cs/,
+      );
+
+      const rename = { op: 'rename', scriptPath: 'Player.cs', symbol: 'Speed', newName: 'Pace' };
+      const preview = JSON.stringify(
+        parseTextContent(await call('script_edit', { ...rename, preview: true })),
+      );
+      assert.match(preview, /main\.tscn/);
+      assert.equal(readFileSync(join(project, 'main.tscn'), 'utf8'), scene);
+
+      const done = textOf(await call('script_edit', rename)) ?? '';
+      assert.match(readFileSync(join(project, 'Player.cs'), 'utf8'), /int Pace = 1;/, done);
+      assert.match(readFileSync(join(project, 'Enemy.cs'), 'utf8'), /p\.Pace = 3/, done);
+      assert.match(readFileSync(join(project, 'main.tscn'), 'utf8'), /^Pace = 5$/m, done);
+    },
+  );
+}
+
+export async function testWithNoCsharpServerTheRefusalNamesTheInstall(): Promise<void> {
+  await inProject(
+    { 'game.csproj': PLAIN_CSPROJ, 'Player.cs': PLAYER },
+    async (call) => {
+      for (const [name, args] of [
+        ['script_info', { op: 'references', scriptPath: 'Player.cs', line: 4, character: 22 }],
+        ['script_edit', { op: 'rename', scriptPath: 'Player.cs', symbol: 'Speed', newName: 'Pace' }],
+      ] as const) {
+        const said = textOf(await call(name, args)) ?? '';
+        assert.ok(said.includes(CSHARP_SERVER_INSTALL), said);
+      }
+    },
+    { env: { GDHARNESS_CSHARP_LSP: 'none-installed' } },
+  );
 }

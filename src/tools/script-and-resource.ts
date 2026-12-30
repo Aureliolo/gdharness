@@ -97,11 +97,12 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
     name: 'script_edit',
     title: 'Edit scripts',
     description:
-      "Creates GDScript and C# files, adds members, renames a GDScript class or member project-wide, or fixes safe warnings. To change a line, edit the text. Read a rename's leftAlone before calling the rename done. create writes a .uid and puts its class_name in the class list, and an open editor then scans and reloads changed scripts. ok false after a write leaves the files changed. A rename's lists past 300 lines go to a file under .godot.",
+      "Creates GDScript and C# files, adds members, renames a GDScript or C# class or member project-wide, or fixes safe warnings. To change a line, edit the text. Read a rename's leftAlone before calling the rename done. create writes a .uid and puts its class_name in the class list, and an open editor then scans and reloads changed scripts. ok false after a write leaves the files changed. A rename's lists past 300 lines go to a file under .godot.",
     answer: [
       'fix_warnings reads the warnings of one .gd script as script_diagnostics does and prefixes with _ each unused variable, local constant and parameter. fixed lists each change with its line, was and now. left names every other warning, and why. The script is checked again, and put back when it no longer compiles.',
       'Each GDScript write is loaded and answered with parses. modify makes every addition or none, and rename writes every file or none.',
-      'A .cs scriptPath writes C#, and nothing is compiled: script_diagnostics does that. create writes a partial class named as the file, deriving from extends, and takes the resource template only. modify adds members to that class: params, varType, returnType, values, defaultValue and body are C#. add_variable and add_constant need varType. exportHint takes range(a, b). There is no isOnready, and rename does not cover C#.',
+      'A .cs scriptPath writes C#, and nothing is compiled: script_diagnostics does that. create writes a partial class named as the file, deriving from extends, and takes the resource template only. modify adds members to that class: params, varType, returnType, values, defaultValue and body are C#. add_variable and add_constant need varType. exportHint takes range(a, b). There is no isOnready.',
+      "rename in a .cs file asks Microsoft's C# language server and needs no editor. It renames every use in the .cs files and what scenes and resources save for the member. Renaming the class named as its file takes newScriptPath.",
       "create answers the extends and class_name the engine read (class_name null for a script declaring none). It writes the .uid beside the script and answers it under uid. A class_name is put in the project's class list, and registered says whether it is there. An editor serving the project scans for it (editorRescanned).",
       'create refuses a class_name another script or an engine class holds, or an extends naming no class, with nothing written. parses is false for a script that fails only because a script it depends on does, and dependencies_with_errors names those.',
       "modify refuses additions that would stop a script that parses from parsing, and changes nothing. It gives the engine's reasons and the line each addition is on. With an editor serving the project it reloads the script there too (editorReloaded). editorNote says when it could not, or when a script tab holds unsaved edits that saving would write over the file.",
@@ -144,7 +145,7 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
         type: 'string',
         ops: ['rename'],
         description:
-          'Declared by scriptPath: its class_name, or a top-level method, variable, constant, signal, enum, enum value or inner class. All but a class_name need the editor open.',
+          'Declared by scriptPath: its class_name, or a top-level method, variable, constant, signal, enum, enum value or inner class. All but a class_name need the editor open. In .cs, any type or member.',
       },
       newName: {
         type: 'string',
@@ -186,9 +187,10 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
   {
     name: 'script_info',
     title: 'Script info',
-    description: 'Reads a .gd or .cs file. To find uses, project_search.',
+    description: 'Reads a .gd or .cs file. To find a word, project_search.',
     answer:
-      'structure of a .cs file is read from its text, with no engine or .NET. It answers language C#, class_name and extends of the class named as the file, is_abstract and global_class. Then signals, variables (fields and properties, is_export for [Export]), functions, constants, enums, inner_classes and line_count, each with its line. The other ops read GDScript only. ' +
+      'structure of a .cs file is read from its text, with no engine or .NET. It answers language C#, class_name and extends of the class named as the file, is_abstract and global_class. Then signals, variables (fields and properties, is_export for [Export]), functions, constants, enums, inner_classes and line_count, each with its line. ' +
+      "The other ops on a .cs file ask Microsoft's C# language server, installed with dotnet tool install --global roslyn-language-server --prerelease. It needs a .csproj and no editor, and the first call loads the project. definition and references give each place's file, line, column and text. " +
       'structure gives each parameter\'s default as the source text after its =, so = null reads "null". A parameter with none gives null. Static variables are marked is_static. A variable written with := has the type of a literal or built-in constructor it is given, marked inferred, as a constant always does. An export in an inspector group names it under group, as "Stats/Loot" for a subgroup. Each enum has its members under values and their numbers under numbers, counted as the engine counts and left out from one given an expression. inner_classes gives each with its name, line and extends, and its own members in the same fields. It also answers class_name, extends, is_abstract and line_count. dependencies are the paths the script loads or preloads as written, by a constant too, and the paths it or an inner class extends by. Then come the scripts declaring each project class_name its code uses, which classes_used names with the class. autoloads_used names each autoload the code uses, with its script. A member or inner class with a ## comment directly above it carries the text as doc. The script\'s own comment above class_name or extends comes back as class_doc. With includeInherited each inherited member carries inherited_from, the file declaring it. The answer gains inherits_from, the chain walked, and a name the script overrides is listed at both its lines. ' +
       'symbols gives each symbol its kind, the line and column of its name, and lastLine, the end of its declaration. detail is the language server\'s own text, which writes a default through the engine (Callable() as "null::null") and leaves out a signal\'s argument types. completion is narrowed to the part of a name written before the position. symbols, completion and hover name under unseenByEditor each project class the editor cannot see yet, with unseenNote. The language server reads such a class as nothing. A completion after self. in a script extending one comes back empty. editor_rescan brings it in.',
     parameters: {
@@ -203,13 +205,13 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
       line: {
         type: 'integer',
         minimum: 1,
-        ops: ['completion', 'hover'],
+        ops: ['completion', 'hover', 'definition', 'references'],
         description: 'From 1, as the editor shows it.',
       },
       character: {
         type: 'integer',
         minimum: 1,
-        ops: ['completion', 'hover'],
+        ops: ['completion', 'hover', 'definition', 'references'],
         description: 'Column from 1, a tab counts as one.',
       },
     },
@@ -233,6 +235,16 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
       hover: {
         effect: 'read',
         summary: 'hover text at a position',
+        requires: ['line', 'character'],
+      },
+      definition: {
+        effect: 'read',
+        summary: 'where the name at a position is declared',
+        requires: ['line', 'character'],
+      },
+      references: {
+        effect: 'read',
+        summary: 'every use of the name at a position',
         requires: ['line', 'character'],
       },
     },

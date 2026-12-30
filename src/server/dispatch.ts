@@ -28,6 +28,7 @@ import {
 import { handleAssets } from './assets.js';
 import { handleViaBridge, noEditorYet } from './bridge-calls.js';
 import { handleEditorCapture } from './capture.js';
+import { askCsharpInfo } from './csharp-language-server.js';
 import { handleCreateCsharp, handleCsharpInfo, handleModifyCsharp, isCsharp } from './csharp-scripts.js';
 import { dispatchDebugTool } from './debug-tools.js';
 import { handleAndroid } from './deploy.js';
@@ -96,6 +97,8 @@ const RUN_ANSWER_MARGIN_MS = 3000;
 const SCRIPT_INFO_CALLS = dictionary<readonly [request: string, label: string]>({
   symbols: ['lsp_get_symbols', 'Symbols'],
   completion: ['lsp_get_completions', 'Completion'],
+  definition: ['lsp_get_definition', 'Definition'],
+  references: ['lsp_get_references', 'References'],
 });
 
 const EDITOR_WORKSPACE_CALLS = dictionary<string>({
@@ -425,7 +428,11 @@ async function dispatchAnimationAndScriptTool(
         ? await handleFixWarnings(server, args)
         : await handleRenameSymbol(server, args);
     case 'script_info':
-      return await askScriptInfo(server, ...(SCRIPT_INFO_CALLS[op] ?? ['lsp_get_hover', 'Hover']), args);
+      return await (isCsharp(readString(args, 'scriptPath')) ? askCsharpInfo : askScriptInfo)(
+        server,
+        ...(SCRIPT_INFO_CALLS[op] ?? ['lsp_get_hover', 'Hover']),
+        args,
+      );
     case 'script_diagnostics':
       return await handleScriptDiagnostics(server, args);
 

@@ -13,6 +13,7 @@ import {
   stillGoingSaid,
   withCallSignal,
 } from './call-signal.js';
+import type { CsharpLspClient } from './csharp-lsp.js';
 import type { GodotDAPClient } from './dap-client.js';
 import { ensureHelperCompiled } from './desktop.js';
 import { emptyRecord } from './dictionary.js';
@@ -103,6 +104,7 @@ export class GodotServer {
   readonly runs: GodotProcess[] = [];
   readonly updates = new UpdateCheck(SERVER_VERSION);
   lspClient: GodotLSPClient | null = null;
+  csharpLsp: CsharpLspClient | null = null;
   dapClient: GodotDAPClient | null = null;
   bridgeStartupError: string | null = null;
   consoleWatch: NodeJS.Timeout | null = null;
@@ -278,6 +280,8 @@ export class GodotServer {
       }
       this.lspClient = null;
     }
+    await this.csharpLsp?.disconnect();
+    this.csharpLsp = null;
     if (this.dapClient) {
       try {
         // Abandoned rather than disconnected: Godot stops the game it is playing when the session

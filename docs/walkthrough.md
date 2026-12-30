@@ -187,7 +187,8 @@ And `project_test` answers:
 ## What it does not do
 
 - It is not tested below Godot 4.7.
-- Its renames and symbol lookups work on GDScript only, not C#.
+- Its C# renames and symbol lookups need Microsoft's C# language server, installed once with
+  `dotnet tool install --global roslyn-language-server --prerelease`.
 - It gives no pictures of a headless game. Screenshots need a window.
 - It adds addons to your project. A release export leaves out the part that runs inside the game.
 - It does not decide whether your game is fun. You still have to play it.

@@ -252,8 +252,10 @@ printed last. An editor somebody opened by hand has no log and is refused saying
 | `editor_classes page`                                                                                                                                                     | `docs.godotengine.org` or the kept copy, and no engine                                                                                 | A network the first time                        |
 | `editor_status`                                                                                                                                                           | All of them, to report what answers                                                                                                    | Nothing                                         |
 
-A `.cs` script takes none of those script routes. The server reads and changes it itself, and
-`script_diagnostics` builds the project with `dotnet build`.
+A `.cs` script takes none of those script routes. The server reads and changes it itself,
+`script_diagnostics` builds the project with `dotnet build`, and the other `script_info` ops and
+`script_edit rename` ask Microsoft's C# language server over stdio. The server starts that one on
+the first such call and stops it as it exits.
 
 ## Finding a running game
 

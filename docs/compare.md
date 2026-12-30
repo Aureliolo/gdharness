@@ -14,8 +14,8 @@ Pick another one when:
 
 - **Your project is on Godot 4.6 or older.** gdharness is not tested there. For breakpoints there,
   take Godot MCP Native or GoPeak. The table lists the versions the others name.
-- **You want C# tooling written in C#.** gdharness reads, edits and builds `.cs` scripts, but
-  renames and symbol lookups are for GDScript only.
+- **You want C# tooling written in C#.** gdharness is written in TypeScript, and its C# lookups and
+  renames go through Microsoft's C# language server, installed beside it.
   [IvanMurzak/Godot-MCP](https://github.com/IvanMurzak/Godot-MCP) is itself written in C#.
 - **You want nothing added to the project.** gdharness installs addons. Godot MCP Runtime adds its
   bridge when the game starts and takes it out afterwards.
