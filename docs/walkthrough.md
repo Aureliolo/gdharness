@@ -12,7 +12,7 @@ the game running headless.
 
 ## Set up
 
-You need Godot 4.7 or 4.8 and Node 22 or newer. For the tests you also need the
+You need Godot 4.7 or newer and Node 22 or newer. For the tests you also need the
 [gdUnit4](https://github.com/godot-gdunit-labs/gdUnit4) addon in `addons/gdUnit4`. Then run this
 in your project folder:
 
@@ -20,7 +20,7 @@ in your project folder:
 npx -y gdharness@{{version}} setup
 ```
 
-It installs the addons and asks which MCP client to connect, such as Claude Code, Codex or Cursor.
+It installs the addons and asks which MCP client to connect, such as Codex, Cursor or Claude Code.
 Restart the client afterwards, approve gdharness if it asks, and open the project in Godot.
 
 ## The game
@@ -190,7 +190,7 @@ And `project_test` answers:
 - Its C# renames and symbol lookups need Microsoft's C# language server, installed once with
   `dotnet tool install --global roslyn-language-server --prerelease`.
 - It gives no pictures of a headless game. Screenshots need a window.
-- It adds addons to your project. A release export leaves out the part that runs inside the game.
+- `setup` adds addons to your project. A release export leaves out the part that runs inside the game.
 - It does not decide whether your game is fun. You still have to play it.
 
 ## Try it on a bug you have

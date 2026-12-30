@@ -35,6 +35,14 @@ command asks from what it finds in the project, then comes back with what it cho
 npx -y gdharness@{{version}} setup
 ```
 
+It finds the harnesses you have and asks before writing their config.
+
+### Name your harness
+
+{{picker}}
+
+### What the command does
+
 That installs the addons, enables the editor plugins and registers the runtime autoload. It also
 rebuilds the class list, writes the gdharness skill and registers the server with your harnesses.
 
@@ -51,8 +59,8 @@ Run at a terminal with no harness named, it asks about each one it finds. It wri
 did not answer for:
 
 ```text
-Claude Code is set up here. Add gdharness to it? [Y/n]
 Cursor is installed. Set it up for this project? [Y/n]
+VS Code is set up here. Add gdharness to it? [Y/n]
 Windsurf is on this machine and has no project-level config.
 Write ~/.codeium/windsurf/mcp_config.json? That affects every project. [y/N]
 ```

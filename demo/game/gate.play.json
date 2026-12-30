@@ -1,0 +1,130 @@
+{
+  "watch": [
+    {
+      "nodePath": "%Hud",
+      "property": "lit"
+    }
+  ],
+  "steps": [
+    {
+      "input": "key",
+      "keycode": "Right",
+      "pressed": true
+    },
+    {
+      "frames": 67
+    },
+    {
+      "input": "key",
+      "keycode": "Space",
+      "pressed": true
+    },
+    {
+      "frames": 6
+    },
+    {
+      "input": "key",
+      "keycode": "Space",
+      "pressed": false
+    },
+    {
+      "frames": 71
+    },
+    {
+      "input": "key",
+      "keycode": "Space",
+      "pressed": true
+    },
+    {
+      "frames": 6
+    },
+    {
+      "input": "key",
+      "keycode": "Space",
+      "pressed": false
+    },
+    {
+      "frames": 37
+    },
+    {
+      "input": "key",
+      "keycode": "Space",
+      "pressed": true
+    },
+    {
+      "frames": 6
+    },
+    {
+      "input": "key",
+      "keycode": "Space",
+      "pressed": false
+    },
+    {
+      "frames": 64
+    },
+    {
+      "input": "key",
+      "keycode": "Space",
+      "pressed": true
+    },
+    {
+      "frames": 6
+    },
+    {
+      "input": "key",
+      "keycode": "Space",
+      "pressed": false
+    },
+    {
+      "frames": 70
+    },
+    {
+      "input": "key",
+      "keycode": "Space",
+      "pressed": true
+    },
+    {
+      "frames": 6
+    },
+    {
+      "input": "key",
+      "keycode": "Space",
+      "pressed": false
+    },
+    {
+      "frames": 101
+    },
+    {
+      "input": "key",
+      "keycode": "Right",
+      "pressed": false
+    },
+    {
+      "frames": 30
+    },
+    {
+      "expect": {
+        "nodePath": "%Gate",
+        "property": "open",
+        "value": true
+      },
+      "timeoutMs": 600
+    },
+    {
+      "input": "key",
+      "keycode": "Right",
+      "pressed": true
+    },
+    {
+      "frames": 48
+    },
+    {
+      "input": "key",
+      "keycode": "Right",
+      "pressed": false
+    },
+    {
+      "frames": 40
+    }
+  ]
+}

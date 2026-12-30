@@ -1,30 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { marked, type Token, type Tokens } from 'marked';
+import { PROMPT_SPECS } from '../../src/prompts.js';
+import { RESOURCE_COUNT } from '../../src/resources.js';
+import { runLine } from '../../src/runner.js';
+import { SERVER_VERSION } from '../../src/server-version.js';
+import { renderDemo } from './demo.js';
 import { codeText, escaped } from './markup.js';
-import { TOOL_COUNT } from './placeholders.js';
-import { renderPicker } from './setup-blocks.js';
-
-const PARTS = [
-  {
-    kicker: 'Inside Godot',
-    title: 'Four addons',
-    body: 'They make the open editor and the running game answerable, reload the editor when files change on disk, and give test suites waits, steps and input.',
-    link: 'architecture.html',
-    linkText: 'How it works',
-  },
-  {
-    kicker: 'The server',
-    title: `${TOOL_COUNT} tools`,
-    body: 'Named <code>domain_verb</code>, with four <code>godot://</code> resources. An unknown op is refused with the valid set listed.',
-    link: 'tools.html',
-    linkText: 'Tool reference',
-  },
-  {
-    kicker: 'The CLI',
-    title: 'One command',
-    body: 'Addons in, plugins on, class list rebuilt, the skill written, and the server registered with your harness.',
-    link: 'install.html',
-    linkText: 'Install',
-  },
-];
+import { commonOf, matrixOf, renderMatrix } from './matrix.js';
+import { filled, TOOL_COUNT } from './placeholders.js';
+import { commandFigure, renderPicker } from './setup-blocks.js';
 
 const PASTE = [
   'Install gdharness in this Godot project by following',
@@ -33,42 +17,155 @@ const PASTE = [
 ];
 
 const NEEDS =
-  'You need Godot 4.7 or 4.8, and Node 22 or newer. C# needs the .NET build of Godot and the .NET SDK.';
+  'You need Godot 4.7 or newer, and Node 22 or newer. C# needs the .NET build of Godot and the .NET SDK.';
+
+const FINDS = 'It finds the harnesses you have and asks before writing their config.';
 
 const THEN =
   'Then restart your agent in the project folder and approve gdharness if it asks, open the project in Godot, and ask: "Run the game and tell me what is on the screen." On Windows the game runs out of sight, so ask for a visible run to watch it. If setup cannot find Godot, set GODOT_PATH to the full path of the program and run it again.';
 
-export function renderHome(): string {
-  const paste = PASTE.join('\n');
+const WITHOUT_AND_WITH = [
+  [
+    'It says the fix works. Nobody ran the game.',
+    'It runs the game, presses the buttons by their text and reads what is on screen.',
+  ],
+  ['A crash is a line in a log.', 'It stops at a breakpoint and reads the variables.'],
+  [
+    'A bug shows once in ten runs.',
+    'It plays the game with seeded random input and cuts the run down to the few steps that lead to the fault.',
+  ],
+  [
+    'It changes something you wanted to keep.',
+    'You see what each call changed and take it back, with Ctrl+Z in the open editor, or Cmd+Z on macOS.',
+  ],
+  [
+    'You click through the menus again after every change.',
+    'It saves that play as a test and runs it again with one command.',
+  ],
+  [
+    'Multiplayer works on your desk and not for your players.',
+    'It runs a host and a client with delay and packet loss between them.',
+  ],
+  [
+    'You need a rock or a texture to try an idea.',
+    'It fetches a free CC0 asset from Poly Haven or ambientCG into the project.',
+  ],
+  [
+    'A change breaks the game and you find out weeks later.',
+    'It writes a CI workflow that checks every pull request.',
+  ],
+] as const;
 
-  const cards = PARTS.map((part) =>
-    [
-      '<div class="card">',
-      `<span class="kicker">${escaped(part.kicker)}</span>`,
-      `<h3>${escaped(part.title)}</h3>`,
-      `<p>${part.body}</p>`,
-      `<a class="go" href="${part.link}">${escaped(part.linkText)}</a>`,
-      '</div>',
-    ].join(''),
-  );
+const RIVALS = 5;
+const COMMON = [
+  { label: 'Runs the game, reads its output', of: ['Runs the game, reads its output'], needs: 'all' },
+  { label: 'Creates scenes, adds nodes', of: ['Creates scenes, adds nodes'], needs: 'all' },
+  { label: 'Takes screenshots of the game', of: ['Screenshot'], needs: 'all' },
+  { label: 'Presses keys, moves the mouse', of: ['Keys and mouse'], needs: 'all' },
+  { label: 'Exports a build', of: ['Exports a build'], needs: 'all' },
+  { label: 'Runs your test suite (gdUnit4 or GUT)', of: ['Runs gdUnit4', 'Runs GUT'], needs: 'any' },
+  { label: 'Saved play tests', of: ['Saved play tests'], needs: 'all' },
+  {
+    label: 'Breakpoints and variables',
+    of: ['Breakpoints and stepping', 'Stack and variables'],
+    needs: 'all',
+  },
+] as const;
+const DIFFERENCES = 4;
+
+const SUM =
+  'Eight features, the most common first, for gdharness and the five others with the most GitHub stars of the {{servers}} servers compared, with Godot MCP Pro in its free edition.';
+
+const FIRST_STEPS = [
+  'Run the command in your project folder.',
+  'Restart your agent there. Approve gdharness, or trust the project, if it asks.',
+  'Open the project in Godot.',
+  'Ask it: <q>Run the game and tell me what is on the screen.</q> On Windows the game runs out of sight, so ask for a visible run to watch it.',
+];
+
+const FORK =
+  '<p class="small">Fork of <a href="https://github.com/HaD0Yun/Doyunha-Gopeak">GoPeak</a> v2.3.9, September 2026, MIT: the original MCP server <a href="https://github.com/Coding-Solo/godot-mcp">godot-mcp</a> by <a href="https://github.com/Coding-Solo">Solomon Elias</a>, GoPeak by <a href="https://github.com/HaD0Yun">HaD0Yun</a>. Not affiliated with GoPeak or the Godot Foundation.</p>';
+
+function inline(text: string): string {
+  return marked.parseInline(text, { async: false });
+}
+
+function isTable(token: Token): token is Tokens.Table {
+  return token.type === 'table';
+}
+
+function differencesOf(compare: string): string {
+  const section = compare.split('## What gdharness does differently')[1]?.split('\n## ')[0] ?? '';
+  const items = [...section.matchAll(/^- \*\*([\s\S]*?)\*\*([\s\S]*?)(?=^- |\n\n|(?![\s\S]))/gm)];
+  return items
+    .slice(0, DIFFERENCES)
+    .map(([, term = '', said = '']) => {
+      const rest = said.replace(/^[.,]?\s*/, '').replace(/^[a-z]/, (letter) => letter.toUpperCase());
+      return `<div><dt>${inline(term.replace(/[,.]$/, ''))}</dt><dd>${inline(rest)}</dd></div>`;
+    })
+    .join('');
+}
+
+function renderWithout(): string {
+  const rows = WITHOUT_AND_WITH.map(([without, withIt]) => `<tr><td>${without}</td><td>${withIt}</td></tr>`);
+  return [
+    '<section class="wrap band without"><h2>Without it, and with it</h2>',
+    '<div class="scroll"><table><thead><tr><th>Your agent alone</th><th>With gdharness</th></tr></thead>',
+    `<tbody>${rows.join('')}</tbody></table></div>`,
+    '<p class="more"><a href="play-tests.html">Play tests and recordings</a></p></section>',
+  ].join('');
+}
+
+function renderVersus(): string {
+  const compare = readFileSync('docs/compare.md', 'utf8').replaceAll('\r\n', '\n');
+  const tokens = marked.lexer(compare);
+  const at = tokens.findIndex((token) => isTable(token) && matrixOf(token) !== undefined);
+  const table = tokens[at];
+  const matrix = table !== undefined && isTable(table) ? matrixOf(table) : undefined;
+  if (matrix === undefined) {
+    throw new Error('docs/compare.md has no table of marks for the home page');
+  }
+  const read = /^Read from [\s\S]*?\.$/m.exec(
+    tokens
+      .slice(at + 1)
+      .map((token) => token.raw)
+      .join(''),
+  )?.[0];
 
   return [
-    '<section class="hero">',
-    '<h1>Make the engine answer.</h1>',
-    '<p class="sub">gdharness is a Godot MCP server for AI coding agents such as Claude Code, Codex and Cursor. Your agent can play your Godot 4 game, set breakpoints, run its tests, and edit its scenes and scripts.</p>',
-    '<p class="sub"><a href="walkthrough.html">See an agent find and fix a bug</a>, or <a href="compare.html">how it compares with other Godot MCP servers</a>.</p>',
+    '<section class="band versus"><div class="wrap"><h2>How it compares</h2>',
+    `<p class="sum">${inline(filled(SUM, false))}</p>`,
+    renderMatrix(commonOf(matrix, COMMON, RIVALS), 'How gdharness compares'),
+    `<p class="more"><a href="compare.html">All ${matrix.columns.length} servers, and when to pick another one</a></p>`,
+    read === undefined ? '' : `<p class="read">${inline(read)}</p>`,
+    `<dl class="differs">${differencesOf(compare)}</dl></div></section>`,
+  ].join('');
+}
+
+function renderInstall(): string {
+  return [
+    '<section class="wrap band install" id="install"><h2>Install it</h2><div class="two">',
+    '<div><h3>Hand it to your agent</h3>',
+    `<figure class="code prompt"><pre tabindex="0"><code>${codeText(PASTE.join('\n'))}</code></pre></figure>`,
+    '<p class="where">It reads the guide, installs the four addons, writes the config for the harness it is running in, and reports what is left for you.</p></div>',
+    `<div><h3>Or run one command</h3>${commandFigure('setup')}<p class="where">${FINDS}</p>`,
+    `<h4>Name your harness</h4>${renderPicker()}`,
+    `<ol class="steps">${FIRST_STEPS.map((step) => `<li>${step}</li>`).join('')}</ol></div></div>`,
+    `<p class="then">${escaped(NEEDS)} If setup cannot find Godot, set <code>GODOT_PATH</code> to the full path of the program and run it again. <a href="install.html">Every step, with what to check</a>. <a href="what-install-writes.html">What an install writes</a> has every harness it knows.</p>`,
+    FORK,
     '</section>',
-    `<div class="cards">${cards.join('')}</div>`,
-    '<section class="install">',
-    '<h2 class="step">Hand it to your agent</h2>',
-    `<figure class="code"><figcaption>paste this</figcaption><pre><code>${codeText(paste)}</code></pre></figure>`,
-    '<p class="note">It reads the guide, installs the addons, writes the config for the harness it is running in, and reports what is left for you.</p>',
-    '<h2 class="step">Or do it yourself</h2>',
-    `<p class="note">${escaped(NEEDS)}</p>`,
-    renderPicker(),
-    `<p class="note">${escaped(THEN)} <a href="what-install-writes.html">What an install writes</a> has every harness it knows.</p>`,
-    '</section>',
-    '<p class="smallprint">Fork of <a href="https://github.com/HaD0Yun/Doyunha-Gopeak">GoPeak</a> v2.3.9, September 2026, MIT: the original MCP server <a href="https://github.com/Coding-Solo/godot-mcp">godot-mcp</a> by <a href="https://github.com/Coding-Solo">Solomon Elias</a>, GoPeak by <a href="https://github.com/HaD0Yun">HaD0Yun</a>, and completely reworked since to be hardened, condensed and more streamlined. Not affiliated with GoPeak or the Godot Foundation.</p>',
+  ].join('\n');
+}
+
+export function renderHome(): string {
+  return [
+    '<section class="wrap hero"><h1>Your agent can <em>play</em> the game it is writing.</h1>',
+    `<div class="intro"><p>gdharness is a free Godot MCP server for Codex, Cursor, Claude Code and other AI coding agents. They press the buttons in your Godot 4 game, stop it at a breakpoint and run its tests, with ${TOOL_COUNT} tools.</p>`,
+    `<div class="quick">${commandFigure('setup')}<p class="finds">${FINDS}</p><p><a href="#install">Name your harness</a><a href="walkthrough.html">Walkthrough</a><a href="compare.html">Compare servers</a></p></div></div></section>`,
+    `<div class="wrap">${renderDemo()}</div>`,
+    renderWithout(),
+    renderVersus(),
+    renderInstall(),
   ].join('\n');
 }
 
@@ -76,7 +173,7 @@ export function renderHomeText(): string {
   return [
     '# gdharness',
     '',
-    'gdharness is a Godot MCP server for AI coding agents such as Claude Code, Codex and Cursor. It lets',
+    'gdharness is a Godot MCP server for AI coding agents such as Codex, Cursor and Claude Code. It lets',
     'the agent play your Godot 4 game, set breakpoints, run its tests, and edit its scenes and scripts.',
     'An agent cannot see a running game. With gdharness it can ask one.',
     '',
@@ -88,12 +185,24 @@ export function renderHomeText(): string {
     ...PASTE,
     '```',
     '',
-    'Or run it yourself. It is the same command every time; what changes is the file it writes.',
+    'Or run it yourself:',
+    '',
+    '```bash',
+    runLine('npx', SERVER_VERSION, 'setup'),
+    '```',
+    '',
+    FINDS,
     NEEDS,
     '',
     '{{picker}}',
     '',
     THEN,
+    '',
+    '## Without it, and with it',
+    '',
+    '| Your agent alone | With gdharness |',
+    '| --- | --- |',
+    ...WITHOUT_AND_WITH.map(([without, withIt]) => `| ${without} | ${withIt} |`),
     '',
     '## Three parts',
     '',
@@ -101,9 +210,9 @@ export function renderHomeText(): string {
     'answerable, reload the editor when files change on disk, and give test suites waits, steps and',
     'input.',
     '',
-    `**The MCP server.** ${TOOL_COUNT} tools named \`domain_verb\`, and four \`godot://\` resources. An`,
-    'unknown op or argument is refused with the valid set listed, and every answer is read back from',
-    'the engine rather than echoed from the request.',
+    `**The MCP server.** ${TOOL_COUNT} tools named \`domain_verb\`, ${RESOURCE_COUNT} \`godot://\` resources and`,
+    `${PROMPT_SPECS.length} prompts. An unknown op or argument is refused with the valid set listed, and`,
+    'every answer is read back from the engine rather than echoed from the request.',
     '',
     '**The CLI.** Installs the addons, writes the skill, registers the server, checks all of it, and',
     'takes it back out again.',
@@ -114,6 +223,11 @@ export function renderHomeText(): string {
     '- [Walkthrough](walkthrough.md): one bug found by playing, stopped in the debugger and tested.',
     '- [How it works](architecture.md): the entry to seven pages, from what an install writes to how',
     '  a scene edit reaches the engine.',
+    '- [Play tests](play-tests.md): play steps in the running game, save them and run them again.',
+    '- [Multiplayer](multiplayer-testing.md): a host and a client on one PC with delay and loss.',
+    '- [C#](csharp.md): read, edit and build C# scripts.',
+    '- [Free assets](assets.md): fetch CC0 assets from Poly Haven and ambientCG.',
+    '- [CI for your game](game-ci.md): a workflow that checks and tests your game.',
     '- [Test runs](test-runs.md): `gdharness test`, and which page below holds what.',
     '- [Test options](test-options.md): the command, its options and the result file.',
     '- [Suites](test-suites.md): which suites run, and what a suite can declare and use.',
@@ -128,9 +242,8 @@ export function renderHomeText(): string {
     '',
     'Fork of [GoPeak](https://github.com/HaD0Yun/Doyunha-Gopeak) v2.3.9, September 2026, MIT: the',
     'original MCP server [godot-mcp](https://github.com/Coding-Solo/godot-mcp) by',
-    '[Solomon Elias](https://github.com/Coding-Solo), GoPeak by [HaD0Yun](https://github.com/HaD0Yun),',
-    'and completely reworked since to be hardened, condensed and more streamlined. Not affiliated with',
-    'GoPeak or the Godot Foundation.',
+    '[Solomon Elias](https://github.com/Coding-Solo), GoPeak by [HaD0Yun](https://github.com/HaD0Yun).',
+    'Not affiliated with GoPeak or the Godot Foundation.',
     '',
   ].join('\n');
 }

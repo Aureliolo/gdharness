@@ -18,6 +18,8 @@
     // Bundled beside cli.js and started by it with Node, so nothing imports it.
     "src/keeper.ts!",
     "scripts/*.ts",
+    // Run by hand to record the home page demo again, so nothing imports it.
+    "scripts/demo/record.ts",
     "test/*.ts",
     "test/regressions/*.ts",
     "test/support/helper-owner.ts",

@@ -25,6 +25,11 @@ gitignored. The generator is `scripts/build-docs.ts` with its modules in
 | `test-failures.md`       | What fails a run, and what a failed run prints                         |
 | `engine-slots.md`        | The limit on engines that every tool on the machine shares             |
 | `spread.md`              | `gdharness spread`, a bench over several engines gathered back whole   |
+| `play-tests.md`          | Saved play tests, the game clock, input replay and random play         |
+| `multiplayer-testing.md` | A host and a client on one PC with delay and loss                      |
+| `csharp.md`              | What works in a C# project and what does not                           |
+| `assets.md`              | Fetching CC0 textures, skies and models                                |
+| `game-ci.md`             | `gdharness ci`, a workflow for your game                               |
 | `compare.md`             | How it compares with the other Godot MCP servers                       |
 | `agent.md`               | The install written for an agent. Markdown only, not in the navigation |
 
@@ -34,7 +39,9 @@ first by `renderHome` and the second from the tools `src/tool-definitions.ts` li
 ## What the build publishes
 
 Every page is published as HTML and as its markdown. `llms.txt` indexes the markdown, and
-`llms-full.txt` is all of it in one file. `sitemap.xml` lists the pages. A page in `docs/` that the
-generator does not list fails the build.
+`llms-full.txt` is all of it in one file. `sitemap.xml` lists the pages with the date each source
+last changed. After a deploy, `scripts/indexnow.ts` sends IndexNow the pages a push changed.
+A page in `docs/` that the generator does
+not list fails the build.
 
 Cutting a release is in [.github/release-process.md](../.github/release-process.md).

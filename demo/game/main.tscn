@@ -1,0 +1,56 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://main.gd" id="1"]
+[ext_resource type="Script" path="res://backdrop.gd" id="2"]
+[ext_resource type="Script" path="res://world.gd" id="3"]
+[ext_resource type="Script" path="res://gate.gd" id="4"]
+[ext_resource type="Script" path="res://hero.gd" id="5"]
+[ext_resource type="Script" path="res://hud.gd" id="6"]
+
+[node name="Main" type="Node2D"]
+script = ExtResource("1")
+
+[node name="Backdrop" type="Node2D" parent="."]
+unique_name_in_owner = true
+script = ExtResource("2")
+
+[node name="World" type="Node2D" parent="."]
+unique_name_in_owner = true
+script = ExtResource("3")
+
+[node name="Gate" type="Node2D" parent="World"]
+unique_name_in_owner = true
+position = Vector2(770, 116)
+script = ExtResource("4")
+
+[node name="Hero" type="Node2D" parent="World"]
+unique_name_in_owner = true
+position = Vector2(24, 116)
+script = ExtResource("5")
+
+[node name="Hud" type="Node2D" parent="."]
+unique_name_in_owner = true
+script = ExtResource("6")
+
+[node name="Menu" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+offset_left = 123.0
+offset_top = 64.0
+offset_right = 197.0
+offset_bottom = 123.0
+theme_override_constants/separation = 5
+
+[node name="Play" type="Button" parent="Menu"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "PLAY"
+
+[node name="Options" type="Button" parent="Menu"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "OPTIONS"
+
+[node name="Quit" type="Button" parent="Menu"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "QUIT"

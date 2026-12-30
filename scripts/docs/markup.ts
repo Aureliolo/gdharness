@@ -1,5 +1,6 @@
 import { marked, type Tokens } from 'marked';
 import { HeadingIds } from '../doc-slug.js';
+import { matrixOf, renderMatrix } from './matrix.js';
 
 export const codeBlocks: string[] = [];
 
@@ -18,30 +19,45 @@ marked.use({
     },
     code(token: Tokens.Code) {
       const [language = '', ...rest] = (token.lang ?? '').split(' ');
-      const label = rest.join(' ');
-      const bar = label === '' ? '' : `<figcaption>${escaped(label)}</figcaption>`;
       codeBlocks.push(token.text);
-      return `<figure class="code">${bar}<pre><code>${coloured(token.text, language)}</code></pre></figure>\n`;
+      return `${figure(token.text, language, rest.join(' '))}\n`;
+    },
+    table(token: Tokens.Table) {
+      const matrix = matrixOf(token);
+      return matrix === undefined ? false : renderMatrix(matrix, 'Feature comparison');
     },
   },
 });
 
-function coloured(code: string, language: string): string {
-  const text = escaped(code);
-  if (language === 'json' || language === 'jsonc') {
-    return text
-      .replaceAll(/^(\s*)(\/\/.*)$/gm, '$1<i class="c">$2</i>')
-      .replaceAll(/&quot;([^&]*?)&quot;(\s*:)/g, '<i class="k">&quot;$1&quot;</i>$2')
-      .replaceAll(/:(\s*)&quot;([^&]*?)&quot;/g, ':$1<i class="s">&quot;$2&quot;</i>')
-      .replaceAll(/\b(true|false|null|-?\d+(?:\.\d+)?)\b/g, '<i class="n">$1</i>');
+export function figure(code: string, language: string, label = ''): string {
+  const bar = label === '' ? '' : `<figcaption>${escaped(label)}</figcaption>`;
+  const one = code.trimEnd().includes('\n') ? '' : ' one';
+  const prose = language === 'text' && label !== '' ? ' prompt' : '';
+  return `<figure class="code${one}${prose}">${bar}<pre tabindex="0"><code>${coloured(code, language)}</code></pre></figure>`;
+}
+
+const SYNTAX: Readonly<Record<string, RegExp>> = {
+  json: /(?<c>\/\/.*$)|(?<k>"(?:[^"\\\n]|\\.)*"(?=\s*:))|(?<s>"(?:[^"\\\n]|\\.)*")|(?<n>\b(?:true|false|null)\b|-?\b\d+(?:\.\d+)?\b)/gm,
+  bash: /(?<c>(?<=^|\s)#.*$)|(?<k>^[a-z][\w.-]*)|(?<n>(?<=\s)--?[a-z][\w-]*)/gm,
+  gdscript:
+    /(?<c>#.*$)|(?<s>"(?:[^"\\\n]|\\.)*")|(?<k>\b(?:class_name|extends|var|func|if|return|true|false)\b)|(?<n>\b\d+\b)/gm,
+};
+
+const ALIASES: Readonly<Record<string, string>> = { jsonc: 'json', sh: 'bash' };
+
+export function coloured(code: string, language: string): string {
+  const syntax = SYNTAX[ALIASES[language] ?? language];
+  if (syntax === undefined) {
+    return escaped(code);
   }
-  if (language === 'bash' || language === 'sh') {
-    return text
-      .replaceAll(/(^|\s)(#.*)$/gm, '$1<i class="c">$2</i>')
-      .replaceAll(/(^|\n)([a-z][\w.-]*)/g, '$1<i class="k">$2</i>')
-      .replaceAll(/(\s)(--?[a-z][\w-]*)/g, '$1<i class="n">$2</i>');
+  let text = '';
+  let from = 0;
+  for (const match of code.matchAll(syntax)) {
+    const kind = Object.entries(match.groups ?? {}).find(([, found]) => Boolean(found))?.[0] ?? '';
+    text += `${escaped(code.slice(from, match.index))}<i class="${kind}">${escaped(match[0])}</i>`;
+    from = match.index + match[0].length;
   }
-  return text;
+  return text + escaped(code.slice(from));
 }
 
 export function escaped(text: string): string {

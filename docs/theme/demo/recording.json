@@ -1,0 +1,1272 @@
+{
+  "release": "1.4.75",
+  "duration": 20.73,
+  "steps": [
+    {
+      "step": "play",
+      "at": 0
+    },
+    {
+      "step": "run",
+      "at": 1.4
+    },
+    {
+      "step": "check",
+      "at": 8.7
+    },
+    {
+      "step": "stop",
+      "at": 10.43
+    },
+    {
+      "step": "held",
+      "at": 11.33
+    },
+    {
+      "step": "fix",
+      "at": 13.93
+    },
+    {
+      "step": "proof",
+      "at": 16.83,
+      "seek": 17.33
+    }
+  ],
+  "keys": [
+    {
+      "key": "Right",
+      "at": 1.45,
+      "end": 8.7
+    },
+    {
+      "key": "Space",
+      "at": 2.58,
+      "end": 2.7
+    },
+    {
+      "key": "Space",
+      "at": 3.9,
+      "end": 4.02
+    },
+    {
+      "key": "Space",
+      "at": 4.65,
+      "end": 4.77
+    },
+    {
+      "key": "Space",
+      "at": 5.85,
+      "end": 5.97
+    },
+    {
+      "key": "Space",
+      "at": 7.15,
+      "end": 7.27
+    },
+    {
+      "key": "Right",
+      "at": 8.7,
+      "end": 8.97
+    },
+    {
+      "key": "Left",
+      "at": 9.9,
+      "end": 10.42
+    },
+    {
+      "key": "Right",
+      "at": 10.43,
+      "end": 11.33
+    },
+    {
+      "key": "Right",
+      "at": 11.33,
+      "end": 11.35
+    },
+    {
+      "key": "Right",
+      "at": 13.93,
+      "end": 13.95
+    },
+    {
+      "key": "Right",
+      "at": 16.83,
+      "end": 18.1
+    },
+    {
+      "key": "Right",
+      "at": 18.62,
+      "end": 19.43
+    }
+  ],
+  "calls": [
+    {
+      "take": 1,
+      "tool": "editor_run",
+      "args": {
+        "op": "start",
+        "projectPath": "<project>",
+        "headless": false,
+        "engineArgs": ["--write-movie", "<work>\\take1\\f.png", "--fixed-fps", "60"],
+        "runtimeWaitMs": 60000
+      },
+      "answer": {
+        "started": true,
+        "through": "gdharness",
+        "pid": 48220,
+        "scene": "re…",
+        "arguments": [
+          "--path",
+          "<project>",
+          "--audio-driver",
+          "Dummy",
+          "--screen",
+          "0",
+          "--disable-vsync",
+          "--max-fps",
+          "60",
+          "--write-movie",
+          "<work>\\take1\\f.png",
+          "--fixed-fps",
+          "60"
+        ],
+        "transcript": "…",
+        "refreshedClasses": [],
+        "runtime": {
+          "listening": true,
+          "pid": 48220,
+          "port": 50123,
+          "userDir": "…"
+        },
+        "message": "Use editor_output for what it prints and editor_run stop to end it."
+      }
+    },
+    {
+      "take": 1,
+      "tool": "runtime_inspect",
+      "args": {
+        "op": "rect",
+        "nodePath": "%Play"
+      },
+      "answer": {
+        "type": "rect",
+        "path": "%Play",
+        "visible": true,
+        "in_view": true,
+        "canvas": {
+          "position": {
+            "x": 123,
+            "y": 64,
+            "_type": "Vector2"
+          },
+          "size": {
+            "x": 74,
+            "y": 15,
+            "_type": "Vector2"
+          },
+          "_type": "Rect2"
+        },
+        "window": {
+          "position": {
+            "x": 492,
+            "y": 256,
+            "_type": "Vector2"
+          },
+          "size": {
+            "x": 296,
+            "y": 60,
+            "_type": "Vector2"
+          },
+          "_type": "Rect2"
+        }
+      }
+    },
+    {
+      "take": 1,
+      "tool": "runtime_input",
+      "args": {
+        "op": "click",
+        "says": "Play"
+      },
+      "answer": {
+        "type": "clicked",
+        "path": "/root/Main/Menu/Play",
+        "position": {
+          "x": 640,
+          "y": 286,
+          "_type": "Vector2"
+        },
+        "button": 1,
+        "double": false,
+        "hovered": "/root/Main/Menu/Play",
+        "landed": true,
+        "actions": [],
+        "control_afterwards": "in_tree",
+        "scrolled_into_view": false,
+        "found": {
+          "says": "Play",
+          "index": 0,
+          "of": 1
+        },
+        "pressed_signal": true,
+        "pointer_on_hidden_desktop": true,
+        "pointer_note": "This game is on gdharness's own desktop, where Windows refuses to say where the pointer is, so get_mouse_position() on the root window, and get_global_mouse_position() and get_local_mouse_position() on what is drawn there, read a meaningless position rather than where this put it. What reads the event itself gets this position: the control under the pointer, its hover and tooltip, and the game's input handlers. Said once a run. pointer_on_hidden_desktop marks every answer it applies to."
+      }
+    },
+    {
+      "take": 1,
+      "tool": "runtime_input",
+      "args": {
+        "op": "sequence",
+        "projectPath": "<project>",
+        "file": "re…"
+      },
+      "answer": {
+        "type": "sequence",
+        "passed": false,
+        "steps": [
+          {
+            "step": 1,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 2,
+            "did": "frames 67",
+            "ok": true,
+            "changed": {
+              "%Hud:lit": [0, 1]
+            }
+          },
+          {
+            "step": 3,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 4,
+            "did": "frames 6",
+            "ok": true
+          },
+          {
+            "step": 5,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 6,
+            "did": "frames 71",
+            "ok": true,
+            "changed": {
+              "%Hud:lit": [1, 2]
+            }
+          },
+          {
+            "step": 7,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 8,
+            "did": "frames 6",
+            "ok": true
+          },
+          {
+            "step": 9,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 10,
+            "did": "frames 37",
+            "ok": true
+          },
+          {
+            "step": 11,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 12,
+            "did": "frames 6",
+            "ok": true
+          },
+          {
+            "step": 13,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 14,
+            "did": "frames 64",
+            "ok": true,
+            "changed": {
+              "%Hud:lit": [2, 3]
+            }
+          },
+          {
+            "step": 15,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 16,
+            "did": "frames 6",
+            "ok": true
+          },
+          {
+            "step": 17,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 18,
+            "did": "frames 70",
+            "ok": true,
+            "changed": {
+              "%Hud:lit": [3, 4]
+            }
+          },
+          {
+            "step": 19,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 20,
+            "did": "frames 6",
+            "ok": true
+          },
+          {
+            "step": 21,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 22,
+            "did": "frames 101",
+            "ok": true,
+            "changed": {
+              "%Hud:lit": [4, 5]
+            }
+          },
+          {
+            "step": 23,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 24,
+            "did": "frames 30",
+            "ok": true
+          },
+          {
+            "step": 25,
+            "did": "expect %Gate:open == true",
+            "ok": false,
+            "seen": false
+          }
+        ],
+        "not_run": 4
+      }
+    },
+    {
+      "take": 1,
+      "tool": "runtime_inspect",
+      "args": {
+        "op": "rect",
+        "nodePath": "%Gate"
+      },
+      "answer": {
+        "type": "point",
+        "path": "%Gate",
+        "visible": true,
+        "canvas": {
+          "x": 210,
+          "y": 116,
+          "_type": "Vector2"
+        },
+        "window": {
+          "x": 840,
+          "y": 464,
+          "_type": "Vector2"
+        }
+      }
+    },
+    {
+      "take": 1,
+      "tool": "debug_breakpoint",
+      "args": {
+        "op": "set",
+        "projectPath": "<project>",
+        "scriptPath": "gate.gd",
+        "line": 40
+      },
+      "answer": {
+        "set": true,
+        "held": [
+          {
+            "scriptPath": "re…",
+            "lines": [40]
+          }
+        ],
+        "runningGame": "Told to the running game (pid 48220), which this server started, and taken by it: anything it runs from now on stops there.",
+        "note": "No editor is connected, so the breakpoints under held are kept here: every game this server starts is handed them as it starts, an editor that connects is sent them before its first play, and they are kept in the project for the server after a reconnect."
+      }
+    },
+    {
+      "take": 1,
+      "tool": "runtime_input",
+      "args": {
+        "op": "sequence",
+        "steps": [
+          {
+            "input": "key",
+            "keycode": "Left",
+            "pressed": true
+          },
+          {
+            "frames": 30
+          },
+          {
+            "input": "key",
+            "keycode": "Left",
+            "pressed": false
+          },
+          {
+            "input": "key",
+            "keycode": "Right",
+            "pressed": true
+          },
+          {
+            "frames": 45
+          },
+          {
+            "input": "key",
+            "keycode": "Right",
+            "pressed": false
+          }
+        ]
+      },
+      "answer": {
+        "type": "sequence",
+        "passed": true,
+        "steps": [
+          {
+            "step": 1,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 2,
+            "did": "frames 30",
+            "ok": true
+          },
+          {
+            "step": 3,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 4,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 5,
+            "did": "frames 45",
+            "ok": true
+          },
+          {
+            "step": 6,
+            "did": "input key",
+            "ok": true
+          }
+        ],
+        "not_run": 0
+      }
+    },
+    {
+      "take": 1,
+      "tool": "debug_state",
+      "args": {
+        "op": "evaluate",
+        "expression": "lit > needed"
+      },
+      "answer": {
+        "held": {
+          "thread": 1,
+          "reason": "Breakpoint"
+        },
+        "frame": 0,
+        "expression": "lit > needed",
+        "value": "false",
+        "type": "bool"
+      }
+    },
+    {
+      "take": 1,
+      "tool": "debug_state",
+      "args": {
+        "op": "evaluate",
+        "expression": "lit"
+      },
+      "answer": {
+        "held": {
+          "thread": 1,
+          "reason": "Breakpoint"
+        },
+        "frame": 0,
+        "expression": "lit",
+        "value": "5",
+        "type": "int"
+      }
+    },
+    {
+      "take": 1,
+      "tool": "debug_state",
+      "args": {
+        "op": "evaluate",
+        "expression": "needed"
+      },
+      "answer": {
+        "held": {
+          "thread": 1,
+          "reason": "Breakpoint"
+        },
+        "frame": 0,
+        "expression": "needed",
+        "value": "5",
+        "type": "int"
+      }
+    },
+    {
+      "take": 1,
+      "tool": "debug_control",
+      "args": {
+        "op": "continue"
+      },
+      "answer": {
+        "continued": true
+      }
+    },
+    {
+      "take": 1,
+      "tool": "debug_breakpoint",
+      "args": {
+        "op": "remove",
+        "projectPath": "<project>",
+        "scriptPath": "gate.gd",
+        "line": 40
+      },
+      "answer": {
+        "removed": true,
+        "held": [],
+        "runningGame": "Told to the running game (pid 48220), which this server started, and taken by it: it no longer stops on that line.",
+        "note": "No editor is connected and no breakpoint is held here, so the next game this server starts and the next editor to connect are given none."
+      }
+    },
+    {
+      "take": 1,
+      "tool": "editor_output",
+      "args": {
+        "limit": 500
+      },
+      "answer": {
+        "running": true,
+        "exitCode": null,
+        "through": "gdharness",
+        "pid": 48220,
+        "errors": 0,
+        "warnings": 0,
+        "clean": true,
+        "heldAt": null,
+        "project": "<project>",
+        "transcript": "…",
+        "startedAt": "2026-12-30T07:27:10.937Z",
+        "elapsedMs": 33231,
+        "omitted": 0,
+        "entries": [
+          {
+            "index": 0,
+            "severity": "info",
+            "source": "transcript",
+            "text": "Godot Engine v4.8.stable.official.6b1d9928d - http…"
+          },
+          {
+            "index": 1,
+            "severity": "info",
+            "source": "transcript",
+            "text": "OpenGL API 3.3.0 NVIDIA 621.47 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce RTX 4090"
+          },
+          {
+            "index": 2,
+            "severity": "info",
+            "source": "transcript",
+            "text": "Movie Maker mode enabled, recording movie in 320×144 @ 60 FPS..."
+          },
+          {
+            "index": 3,
+            "severity": "info",
+            "source": "transcript",
+            "text": "[gdharness] runtime listening on 127.0.0.1:50123, announced at …"
+          },
+          {
+            "index": 4,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 660 play"
+          },
+          {
+            "index": 5,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 663 down Right"
+          },
+          {
+            "index": 6,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 693 lit 1"
+          },
+          {
+            "index": 7,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 731 down Space"
+          },
+          {
+            "index": 8,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 738 up Space"
+          },
+          {
+            "index": 9,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 782 lit 2"
+          },
+          {
+            "index": 10,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 810 down Space"
+          },
+          {
+            "index": 11,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 817 up Space"
+          },
+          {
+            "index": 12,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 855 down Space"
+          },
+          {
+            "index": 13,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 862 up Space"
+          },
+          {
+            "index": 14,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 902 lit 3"
+          },
+          {
+            "index": 15,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 927 down Space"
+          },
+          {
+            "index": 16,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 934 up Space"
+          },
+          {
+            "index": 17,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 984 lit 4"
+          },
+          {
+            "index": 18,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 1005 down Space"
+          },
+          {
+            "index": 19,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 1012 up Space"
+          },
+          {
+            "index": 20,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 1065 lit 5"
+          },
+          {
+            "index": 21,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 1098 arrive"
+          },
+          {
+            "index": 22,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 1114 up Right"
+          },
+          {
+            "index": 23,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 1170 down Left"
+          },
+          {
+            "index": 24,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 1201 up Left"
+          },
+          {
+            "index": 25,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 1202 down Right"
+          },
+          {
+            "index": 26,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 1229 arrive"
+          },
+          {
+            "index": 27,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 1248 up Right"
+          }
+        ]
+      }
+    },
+    {
+      "take": 1,
+      "tool": "editor_run",
+      "args": {
+        "op": "stop"
+      },
+      "answer": {
+        "stopped": true,
+        "through": "gdharness",
+        "endedThrough": "close",
+        "endedPid": 48220,
+        "exitedBeforeStop": false,
+        "exitCode": 0,
+        "errors": 0,
+        "warnings": 0,
+        "clean": true,
+        "note": "The game was asked to close, as a player's close asks it, and exited, so its own handling of a close ran. Anything that game started for itself, with OS.create_process or otherwise, is a separate process this stop did not signal. andChildren ends what it started that is a game of this project: announced as one, or this project's engine run with --path on it.",
+        "entries": []
+      }
+    },
+    {
+      "take": 2,
+      "tool": "editor_run",
+      "args": {
+        "op": "start",
+        "projectPath": "<project>",
+        "headless": false,
+        "engineArgs": ["--write-movie", "<work>\\take2\\f.png", "--fixed-fps", "60"],
+        "runtimeWaitMs": 60000
+      },
+      "answer": {
+        "started": true,
+        "through": "gdharness",
+        "pid": 69120,
+        "scene": "re…",
+        "arguments": [
+          "--path",
+          "<project>",
+          "--audio-driver",
+          "Dummy",
+          "--screen",
+          "0",
+          "--disable-vsync",
+          "--max-fps",
+          "60",
+          "--write-movie",
+          "<work>\\take2\\f.png",
+          "--fixed-fps",
+          "60"
+        ],
+        "transcript": "…",
+        "refreshedClasses": [],
+        "runtime": {
+          "listening": true,
+          "pid": 69120,
+          "port": 56244,
+          "userDir": "…"
+        },
+        "message": "Use editor_output for what it prints and editor_run stop to end it."
+      }
+    },
+    {
+      "take": 2,
+      "tool": "runtime_inspect",
+      "args": {
+        "op": "rect",
+        "nodePath": "%Play"
+      },
+      "answer": {
+        "type": "rect",
+        "path": "%Play",
+        "visible": true,
+        "in_view": true,
+        "canvas": {
+          "position": {
+            "x": 123,
+            "y": 64,
+            "_type": "Vector2"
+          },
+          "size": {
+            "x": 74,
+            "y": 15,
+            "_type": "Vector2"
+          },
+          "_type": "Rect2"
+        },
+        "window": {
+          "position": {
+            "x": 492,
+            "y": 256,
+            "_type": "Vector2"
+          },
+          "size": {
+            "x": 296,
+            "y": 60,
+            "_type": "Vector2"
+          },
+          "_type": "Rect2"
+        }
+      }
+    },
+    {
+      "take": 2,
+      "tool": "runtime_input",
+      "args": {
+        "op": "click",
+        "says": "Play"
+      },
+      "answer": {
+        "type": "clicked",
+        "path": "/root/Main/Menu/Play",
+        "position": {
+          "x": 640,
+          "y": 286,
+          "_type": "Vector2"
+        },
+        "button": 1,
+        "double": false,
+        "hovered": "/root/Main/Menu/Play",
+        "landed": true,
+        "actions": [],
+        "control_afterwards": "in_tree",
+        "scrolled_into_view": false,
+        "found": {
+          "says": "Play",
+          "index": 0,
+          "of": 1
+        },
+        "pressed_signal": true,
+        "pointer_on_hidden_desktop": true,
+        "pointer_note": "This game is on gdharness's own desktop, where Windows refuses to say where the pointer is, so get_mouse_position() on the root window, and get_global_mouse_position() and get_local_mouse_position() on what is drawn there, read a meaningless position rather than where this put it. What reads the event itself gets this position: the control under the pointer, its hover and tooltip, and the game's input handlers. Said once a run. pointer_on_hidden_desktop marks every answer it applies to."
+      }
+    },
+    {
+      "take": 2,
+      "tool": "runtime_input",
+      "args": {
+        "op": "sequence",
+        "projectPath": "<project>",
+        "file": "re…"
+      },
+      "answer": {
+        "type": "sequence",
+        "passed": true,
+        "steps": [
+          {
+            "step": 1,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 2,
+            "did": "frames 67",
+            "ok": true,
+            "changed": {
+              "%Hud:lit": [0, 1]
+            }
+          },
+          {
+            "step": 3,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 4,
+            "did": "frames 6",
+            "ok": true
+          },
+          {
+            "step": 5,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 6,
+            "did": "frames 71",
+            "ok": true,
+            "changed": {
+              "%Hud:lit": [1, 2]
+            }
+          },
+          {
+            "step": 7,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 8,
+            "did": "frames 6",
+            "ok": true
+          },
+          {
+            "step": 9,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 10,
+            "did": "frames 37",
+            "ok": true
+          },
+          {
+            "step": 11,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 12,
+            "did": "frames 6",
+            "ok": true
+          },
+          {
+            "step": 13,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 14,
+            "did": "frames 64",
+            "ok": true,
+            "changed": {
+              "%Hud:lit": [2, 3]
+            }
+          },
+          {
+            "step": 15,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 16,
+            "did": "frames 6",
+            "ok": true
+          },
+          {
+            "step": 17,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 18,
+            "did": "frames 70",
+            "ok": true,
+            "changed": {
+              "%Hud:lit": [3, 4]
+            }
+          },
+          {
+            "step": 19,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 20,
+            "did": "frames 6",
+            "ok": true
+          },
+          {
+            "step": 21,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 22,
+            "did": "frames 101",
+            "ok": true,
+            "changed": {
+              "%Hud:lit": [4, 5]
+            }
+          },
+          {
+            "step": 23,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 24,
+            "did": "frames 30",
+            "ok": true
+          },
+          {
+            "step": 25,
+            "did": "expect %Gate:open == true",
+            "ok": true,
+            "seen": true
+          },
+          {
+            "step": 26,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 27,
+            "did": "frames 48",
+            "ok": true
+          },
+          {
+            "step": 28,
+            "did": "input key",
+            "ok": true
+          },
+          {
+            "step": 29,
+            "did": "frames 40",
+            "ok": true
+          }
+        ],
+        "not_run": 0
+      }
+    },
+    {
+      "take": 2,
+      "tool": "editor_output",
+      "args": {
+        "limit": 500
+      },
+      "answer": {
+        "running": true,
+        "exitCode": null,
+        "through": "gdharness",
+        "pid": 69120,
+        "errors": 0,
+        "warnings": 0,
+        "clean": true,
+        "heldAt": null,
+        "project": "<project>",
+        "transcript": "…",
+        "startedAt": "2026-12-30T07:27:44.775Z",
+        "elapsedMs": 25535,
+        "omitted": 0,
+        "entries": [
+          {
+            "index": 0,
+            "severity": "info",
+            "source": "transcript",
+            "text": "Godot Engine v4.8.stable.official.6b1d9928d - http…"
+          },
+          {
+            "index": 1,
+            "severity": "info",
+            "source": "transcript",
+            "text": "OpenGL API 3.3.0 NVIDIA 621.47 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce RTX 4090"
+          },
+          {
+            "index": 2,
+            "severity": "info",
+            "source": "transcript",
+            "text": "Movie Maker mode enabled, recording movie in 320×144 @ 60 FPS..."
+          },
+          {
+            "index": 3,
+            "severity": "info",
+            "source": "transcript",
+            "text": "[gdharness] runtime listening on 127.0.0.1:56244, announced at …"
+          },
+          {
+            "index": 4,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 120 play"
+          },
+          {
+            "index": 5,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 123 down Right"
+          },
+          {
+            "index": 6,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 153 lit 1"
+          },
+          {
+            "index": 7,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 191 down Space"
+          },
+          {
+            "index": 8,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 198 up Space"
+          },
+          {
+            "index": 9,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 242 lit 2"
+          },
+          {
+            "index": 10,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 270 down Space"
+          },
+          {
+            "index": 11,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 277 up Space"
+          },
+          {
+            "index": 12,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 315 down Space"
+          },
+          {
+            "index": 13,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 322 up Space"
+          },
+          {
+            "index": 14,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 362 lit 3"
+          },
+          {
+            "index": 15,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 387 down Space"
+          },
+          {
+            "index": 16,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 394 up Space"
+          },
+          {
+            "index": 17,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 444 lit 4"
+          },
+          {
+            "index": 18,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 465 down Space"
+          },
+          {
+            "index": 19,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 472 up Space"
+          },
+          {
+            "index": 20,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 525 lit 5"
+          },
+          {
+            "index": 21,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 558 arrive"
+          },
+          {
+            "index": 22,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 558 open"
+          },
+          {
+            "index": 23,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 574 up Right"
+          },
+          {
+            "index": 24,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 605 down Right"
+          },
+          {
+            "index": 25,
+            "severity": "info",
+            "source": "transcript",
+            "text": "@ 654 up Right"
+          }
+        ]
+      }
+    },
+    {
+      "take": 2,
+      "tool": "editor_run",
+      "args": {
+        "op": "stop"
+      },
+      "answer": {
+        "stopped": true,
+        "through": "gdharness",
+        "endedThrough": "close",
+        "endedPid": 69120,
+        "exitedBeforeStop": false,
+        "exitCode": 0,
+        "errors": 0,
+        "warnings": 0,
+        "clean": true,
+        "note": "The game was asked to close, as a player's close asks it, and exited, so its own handling of a close ran. Anything that game started for itself, with OS.create_process or otherwise, is a separate process this stop did not signal. andChildren ends what it started that is a game of this project: announced as one, or this project's engine run with --path on it.",
+        "entries": []
+      }
+    }
+  ]
+}

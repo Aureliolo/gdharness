@@ -4,7 +4,9 @@
   // a URL, is allowed by the rule itself, and code and tables wrap where they can.
   "config": {
     "default": true,
-    "MD013": { "line_length": 100, "code_blocks": false, "tables": false }
+    "MD013": { "line_length": 100, "code_blocks": false, "tables": false },
+    // A table cell has no other way to break a line or to set a second, smaller one.
+    "MD033": { "allowed_elements": ["br", "sub"] }
   },
   "globs": ["**/*.md"],
   // node_modules matched only at the top level, so a git worktree under .claude/worktrees brought

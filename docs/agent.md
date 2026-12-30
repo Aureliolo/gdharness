@@ -24,12 +24,12 @@ there. If it finds none, set `GODOT_PATH` to the program's full path and run it 
 
 ```bash
 cd /absolute/path/to/project
-npx -y gdharness@{{version}} setup --claude-code   # or the flag of the harness you run in
+npx -y gdharness@{{version}} setup --<harness>   # the flag of the harness you run in
 ```
 
-Name the harness you run in: `--claude-code`, `--cursor`, `--codex`, or one that
-`gdharness harnesses` lists. Here and below, `gdharness` on its own stands for
-`npx -y gdharness@{{version}}`. Without a flag, a project with no harness files gets no config.
+You run it with no terminal to ask at, so name the harness you run in: `--claude-code`, `--codex`,
+`--cursor`, or one that `gdharness harnesses` lists. Here and below, `gdharness` on its own stands
+for `npx -y gdharness@{{version}}`. Without a flag, a project with no harness files gets no config.
 
 It installs the addons, enables the editor plugins and registers the runtime autoload. It also
 rebuilds the class list, writes the skill and registers the server with that harness. It prints what

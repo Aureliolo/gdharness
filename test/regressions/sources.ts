@@ -43,7 +43,7 @@ export function testDocsHeadingsHaveTheIdsMarkdownlintComputes(): void {
   const directory = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-slug-'));
   try {
     writeTree(directory, {
-      '.markdownlint-cli2.jsonc': '{"config": {"default": false, "MD051": true}}',
+      '.markdownlint-cli2.jsonc': '{"config": {"default": false, "MD033": false, "MD051": true}}',
       'ok.md': `${markdown}\n${ids.map((id) => `- [to](#${id})`).join('\n')}\n`,
       'wrong.md': `${markdown}\n- [to](#no-such-heading)\n`,
     });

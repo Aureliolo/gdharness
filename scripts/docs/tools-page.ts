@@ -1,6 +1,6 @@
 import { requiredSetsSaid, TOOL_SPECS } from '../../src/tool-definitions.js';
 import { argumentShape, SHARED_PARAGRAPHS } from '../../src/tool-reference.js';
-import { codeText, escaped } from './markup.js';
+import { codeText, escaped, figure } from './markup.js';
 
 const EXAMPLE_CALL = `project_settings {
   "projectPath": "/home/you/game",
@@ -25,7 +25,7 @@ export function renderTools(): string {
     'related things takes an <code>op</code>. An unknown op or argument is refused with the valid set ',
     'listed. Generated from the server.</p>\n',
     '<h2 id="a-call-and-its-answer">A call and its answer</h2>\n',
-    `<figure class="code"><pre><code>${codeText(EXAMPLE_CALL)}</code></pre></figure>\n`,
+    `${exampleFigure()}\n`,
     '<p><code>new_value</code> is read from the engine after the write. Engine stderr comes back ',
     'under <code>engine_messages</code>. Every call takes <code>projectPath</code>, except the ',
     '<code>runtime_*</code> and <code>debug_*</code> tools, where it picks between running games.</p>\n',
@@ -48,17 +48,23 @@ export function renderTools(): string {
     }
     parts.push(renderOperations(tool), renderArguments(tool));
     const answer = tool.answer.split('\n\n').filter((paragraph) => paragraph !== '');
-    if (answer.length > 0) {
-      parts.push('<h4>Answer</h4>\n', ...answer.map((paragraph) => `<p>${escaped(paragraph)}</p>\n`));
-    }
-    for (const { text, detail } of SHARED_PARAGRAPHS) {
-      if (`${tool.description}${tool.answer}`.includes(text)) {
-        parts.push(`<p>${escaped(detail)}</p>\n`);
-      }
+    const shared = SHARED_PARAGRAPHS.filter(({ text }) => `${tool.description}${tool.answer}`.includes(text));
+    const paragraphs = [...answer, ...shared.map(({ detail }) => detail)];
+    if (paragraphs.length > 0) {
+      parts.push(
+        '<details class="answer"><summary>What it answers</summary>\n',
+        ...paragraphs.map((paragraph) => `<p>${escaped(paragraph)}</p>\n`),
+        '</details>\n',
+      );
     }
     parts.push('</section>\n');
   }
   return parts.join('');
+}
+
+function exampleFigure(): string {
+  codeText(EXAMPLE_CALL);
+  return figure(EXAMPLE_CALL.trimEnd(), 'json');
 }
 
 type ToolSpec = (typeof TOOL_SPECS)[number];
@@ -79,7 +85,7 @@ function renderOperations(tool: ToolSpec): string {
     const isDefault = tool.defaultOperation === op ? ' <span class="tag">default</span>' : '';
     return (
       `<tr><td><code>${escaped(op)}</code>${isDefault}</td><td>${escaped(spec.summary)}</td>` +
-      `<td>${needs.join(' ') || '&mdash;'}</td></tr>\n`
+      `<td>${needs.join(' ') || '<span class="none">nothing</span>'}</td></tr>\n`
     );
   });
   return [

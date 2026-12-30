@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { HARNESSES, type Harness } from '../../src/harnesses.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { TOOL_SPECS } from '../../src/tool-definitions.js';
@@ -11,6 +12,13 @@ import {
 
 export const TOOL_COUNT = String(TOOL_SPECS.length);
 
+function serverCount(): string {
+  const header = readFileSync('docs/compare.md', 'utf8')
+    .split(/\r?\n/)
+    .find((line) => line.startsWith('| Feature'));
+  return String((header?.split('|').length ?? 3) - 3);
+}
+
 function readsSharedSkills(harness: Harness): boolean {
   return harness.skills === undefined || harness.skills.shared;
 }
@@ -23,6 +31,7 @@ export function filled(text: string, markup = true): string {
   return text
     .replaceAll('{{version}}', SERVER_VERSION)
     .replaceAll('{{tools}}', TOOL_COUNT)
+    .replaceAll('{{servers}}', serverCount())
     .replaceAll('{{harness-count}}', String(HARNESSES.length))
     .replaceAll('{{home-count}}', String(counted((harness) => harness.scope === 'home')))
     .replaceAll('{{shared-skill-count}}', String(counted(readsSharedSkills)))

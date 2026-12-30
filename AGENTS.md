@@ -12,7 +12,7 @@ tests and debugging. The repository is public.
 | `bun run ci`                                              | Build, typecheck, `format:check`, `lint` and `test:ci`, in that order.                                                                     |
 | `bun run lint`                                            | Biome, types, dead code and markdownlint.                                                                                                  |
 | `bun run format:check`                                    | Biome and Prettier.                                                                                                                        |
-| `bun run lint:gd`, `bun run format:gd:check`              | The pinned gdstyle with `gdstyle.toml`, on every script under `src/godot` and `test/support/gd`.                                           |
+| `bun run lint:gd`, `bun run format:gd:check`              | The pinned gdstyle with `gdstyle.toml`, on every script under `src/godot`, `test/support/gd` and `demo/game`.                              |
 | `bun run lint:gd:complexity`                              | lizard. It fails any GDScript function above complexity 15. Biome holds the TypeScript to the same ceiling.                                |
 | `uv run yamllint --strict .`                              | The `yaml` job.                                                                                                                            |
 | `bun run format`, `bun run lint:fix`, `bun run format:gd` | Write the fixes.                                                                                                                           |
