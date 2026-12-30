@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createConnection, type Socket } from 'node:net';
+import { join } from 'node:path';
 import { framesOf, shownValue } from '../../src/debug-values.js';
 import { GameDebugger } from '../../src/game-debugger.js';
 import {
@@ -9,6 +10,7 @@ import {
   framedCommand,
   type SentValue,
 } from '../../src/godot-variant.js';
+import { shippedAddonsDirectory } from '../../src/setup.js';
 import { get, text } from '../support/json.js';
 import { delay } from '../support/regression/waiting.js';
 
@@ -99,7 +101,15 @@ export function testAKeptGamesStackAndValuesRead(): void {
 }
 
 export async function testAPauseAnswersWithTheGamesOwnScript(): Promise<void> {
-  const addon = 'res://addons/gdharness_runtime/runtime_autoload.gd';
+  await pausesPast('res://addons/gdharness_runtime/runtime_autoload.gd');
+}
+
+export async function testAPauseInTheServersOwnRuntimeAnswersWithTheGamesScript(): Promise<void> {
+  const shipped = join(shippedAddonsDirectory(), 'gdharness_runtime', 'runtime_autoload.gd');
+  await pausesPast(shipped.replaceAll('\\', '/'));
+}
+
+async function pausesPast(addon: string): Promise<void> {
   const moved: string[] = [];
   let stops: SentValue[][] = [];
   let now: SentValue[] = [0];
@@ -259,11 +269,7 @@ export async function testAPauseAnswersWithTheGamesOwnScript(): Promise<void> {
       "The step went on through gdharness's runtime addon, whose _process runs first in every frame, for 10s without the game running a line of its own script, and is held in the addon. debug_control continue lets the game go, and a breakpoint in its script stops it there.",
       JSON.stringify(spent),
     );
-    assert.match(
-      top(spent),
-      /^res:\/\/addons\/gdharness_runtime\/runtime_autoload\.gd:/,
-      JSON.stringify(spent),
-    );
+    assert.ok(top(spent).startsWith(`${addon}:`), JSON.stringify(spent));
   } finally {
     game.destroy();
     peer.close();
