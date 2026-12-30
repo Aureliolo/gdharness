@@ -55,6 +55,8 @@ export async function testARecordingReplaysOnTheSameFramesInAFreshRun(): Promise
       await call('editor_run', { projectPath: project, op: 'start', headless: true });
       await call('runtime_invoke', { op: 'freeze' });
       assert.match(await said('runtime_input', { op: 'replay', file }), /runtime_invoke resume first/);
+      const counted = { op: 'sequence', steps: [{ frames: 1 }] };
+      assert.match(await said('runtime_input', counted), /runtime_invoke resume first/);
       await call('runtime_invoke', { op: 'resume' });
       const replayed = await call('runtime_input', { op: 'replay', file });
       assert.equal(get(replayed, 'events'), get(saved, 'events'), JSON.stringify(replayed));
