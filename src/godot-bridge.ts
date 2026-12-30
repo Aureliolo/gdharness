@@ -25,7 +25,7 @@ import {
   withoutTrailingSeparator,
 } from './bridge-messages.js';
 import type { BridgeStatus, GodotConnectionInfo, TurnedAway } from './bridge-status.js';
-import { callProgress } from './call-signal.js';
+import { callProgress, clientCall } from './call-signal.js';
 import { BUSY_RETRY_MS, type BusyWait, busyWaitMs, EditorBusy, noteBusy } from './editor-busy.js';
 import { errorCode, errorMessage, Refusal, toError } from './errors.js';
 import { idleClosed } from './idle-close.js';
@@ -547,6 +547,7 @@ export class GodotBridge extends EventEmitter {
       id: requestId,
       tool: toolName,
       args,
+      asked: clientCall(),
     };
 
     const startedAt = Date.now();

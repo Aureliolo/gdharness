@@ -1,4 +1,5 @@
 import type { RawData } from 'ws';
+import type { ClientCall } from './call-signal.js';
 import { isRecord } from './records.js';
 
 export const SECOND_CONNECTION_CLOSE_CODE = 4000;
@@ -69,6 +70,7 @@ export interface ToolInvokeMessage {
   id: string;
   tool: string;
   args: Record<string, unknown>;
+  asked?: ClientCall | undefined;
 }
 
 export interface ToolResultMessage {

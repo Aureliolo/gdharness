@@ -63,7 +63,8 @@ export async function testEditorSettingsMessagesAndThePanel({
   );
   const report = String(get(panel, 'report'));
   assert.match(report, /^gdharness editor report\nServer: \d+\.\d+\.\d+\n/);
-  assert.match(report, /- failed set_editor_setting: The editor has no setting text_editor\/nothing/);
-  assert.match(report, /- ok show_message/);
+  assert.match(report, /- failed project_settings set: The editor has no setting text_editor\/nothing/);
+  assert.match(report, /- ok editor_launch message/);
+  assert.equal(report.match(/- ok editor_launch main_screen/g)?.length, 3, report);
   assert.ok(!report.includes(project.replaceAll('\\', '/')), 'no project folder');
 }

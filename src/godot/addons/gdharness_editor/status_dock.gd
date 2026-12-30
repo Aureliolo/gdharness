@@ -53,10 +53,16 @@ func show_server(connected: bool, addon_version: String, server_version: String)
 	_status.text = "%s. Addon %s." % [server, _named(addon_version)]
 
 
-func record(tool_name: String, error: String) -> void:
+func record(tool_name: String, error: String, asked: Dictionary) -> void:
 	if error.is_empty() and POLLS.has(tool_name):
 		return
-	_calls.push_front({ "tool": tool_name, "error": error })
+	var call_id: String = str(asked.get("call", ""))
+	for at: int in _calls.size():
+		if not call_id.is_empty() and _calls[at]["call"] == call_id:
+			_calls.remove_at(at)
+			break
+	var shown: String = str(asked.get("name", tool_name))
+	_calls.push_front({ "tool": shown, "call": call_id, "error": error })
 	if _calls.size() > KEPT:
 		_calls.pop_back()
 	_show_calls()

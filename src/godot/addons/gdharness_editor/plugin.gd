@@ -257,9 +257,9 @@ func _on_disconnected() -> void:
 		_dock.show_server(false, _client.version_at_load, "")
 
 
-func _record(tool_name: String, error: String) -> void:
+func _record(tool_name: String, error: String, asked: Dictionary) -> void:
 	if _dock:
-		_dock.record(tool_name, error)
+		_dock.record(tool_name, error, asked)
 
 
 # A save during a scan crashed class registration, since a task runs editor frames from inside
@@ -288,24 +288,26 @@ func busy_with() -> Array[String]:
 	return ["scanning its files", str(filesystem.get_scanning_progress())]
 
 
-func _on_tool_requested(request_id: String, tool_name: String, args: Dictionary) -> void:
+func _on_tool_requested(
+	request_id: String, tool_name: String, args: Dictionary, asked: Dictionary
+) -> void:
 	if _tool_executor == null or _client == null:
 		return
 
 	if _closing:
-		_record(tool_name, "not run: the editor is quitting")
+		_record(tool_name, "not run: the editor is quitting", asked)
 		_client.send_closing(request_id, tool_name)
 		return
 
 	if turned_away(tool_name):
 		var busy: Array[String] = busy_with()
-		_record(tool_name, "not run: the editor is %s" % busy[0])
+		_record(tool_name, "not run: the editor is %s" % busy[0], asked)
 		_client.send_busy(request_id, tool_name, busy[0], busy[1])
 		return
 
 	var result: Dictionary = await _tool_executor.execute_tool(tool_name, args)
 	var success: bool = result.get("ok", false)
-	_record(tool_name, "" if success else str(result.get("error", "Unknown error")))
+	_record(tool_name, "" if success else str(result.get("error", "Unknown error")), asked)
 
 	if success:
 		var payload: Dictionary = result.duplicate(true)

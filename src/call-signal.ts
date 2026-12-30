@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
 
 export type CallProgress = (progress: number, message: string) => void;
 
@@ -38,6 +39,22 @@ interface Call {
 }
 
 const current = new AsyncLocalStorage<Call>();
+
+export interface ClientCall {
+  readonly name: string;
+  readonly call: string;
+}
+
+const client = new AsyncLocalStorage<ClientCall>();
+
+export async function asClientCall<T>(tool: string, op: string, answer: () => Promise<T>): Promise<T> {
+  const name = op === '' ? tool : `${tool} ${op}`;
+  return await client.run({ name, call: randomUUID() }, answer);
+}
+
+export function clientCall(): ClientCall | undefined {
+  return client.getStore();
+}
 
 export function stillGoingSaid(tool: string, op: string | null, elapsedMs: number): string {
   const seconds = Math.floor(elapsedMs / 1000);

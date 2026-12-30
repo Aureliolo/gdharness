@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ProtocolError } from '@modelcontextprotocol/server';
 import { answerJson, type ToolResponse } from '../answer-json.js';
-import { type CallNotes, callNotesSaid, type SlotWaits } from '../call-signal.js';
+import { asClientCall, type CallNotes, callNotesSaid, type SlotWaits } from '../call-signal.js';
 import { errorMessage, Refusal } from '../errors.js';
 import type { GodotLocator } from '../godot-path.js';
 import { DefectsSeen, defectReport, feedbackNotice } from '../issues.js';
@@ -138,7 +138,7 @@ export async function answeredWithNotes(
   args: OperationParams,
 ): Promise<ToolResponse> {
   try {
-    return await dispatch(server, tool, op, args);
+    return await asClientCall(tool, op, async () => await dispatch(server, tool, op, args));
   } catch (error) {
     if (error instanceof ProtocolError) {
       throw error;
