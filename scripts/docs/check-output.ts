@@ -43,7 +43,9 @@ function controlCharactersIn(text: string): number[] {
 
 export function checkOutput(): void {
   const names = readdirSync(OUT);
-  const published = new Set(names);
+  const published = new Set(
+    readdirSync(OUT, { recursive: true, encoding: 'utf8' }).map((name) => name.replaceAll('\\', '/')),
+  );
   const anchors = new Map<string, Set<string>>();
   for (const name of names.filter((file) => file.endsWith('.html'))) {
     anchors.set(name, anchorsIn(readFileSync(join(OUT, name), 'utf8')));
@@ -94,7 +96,7 @@ function linkProblem(
     return null;
   }
   const [target = '', fragment = ''] = link.split('#');
-  const file = target === '' ? name : target;
+  const file = target === '' ? name : target === './' ? 'index.html' : target;
   if (!published.has(file)) {
     return `${name} links to ${link}, and ${file} is not published`;
   }

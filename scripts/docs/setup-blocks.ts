@@ -9,9 +9,12 @@ export function renderHarnesses(): string {
   const table = (scope: Harness['scope']): string[] => [
     '| Harness | Flag | Config |',
     '| --- | --- | --- |',
-    ...HARNESSES.filter((harness) => harness.scope === scope).map(
-      (harness) => `| ${harness.name} | \`--${harness.id}\` | \`${displayPath(harness, 'linux')}\` |`,
-    ),
+    ...pickable()
+      .filter((harness) => harness.scope === scope)
+      .map(
+        (harness) =>
+          `| ${harness.name} | \`--${harness.id}\` | ${writtenPaths(harness, (path) => `\`${path}\``)} |`,
+      ),
   ];
   const project = HARNESSES.filter((harness) => harness.scope === 'project').length;
   return [
@@ -71,6 +74,21 @@ export function renderFlowText(): string {
   ].join('\n');
 }
 
+const SYSTEMS = [
+  { platform: 'win32', name: 'Windows' },
+  { platform: 'darwin', name: 'macOS' },
+  { platform: 'linux', name: 'Linux' },
+] as const;
+
+function writtenPaths(harness: Harness, wrap: (path: string) => string): string {
+  const paths = SYSTEMS.map(({ platform, name }) => ({ name, path: displayPath(harness, platform) }));
+  if (new Set(paths.map(({ path }) => path)).size === 1) {
+    return wrap(displayPath(harness, 'linux'));
+  }
+  const said = paths.map(({ name, path }) => `${wrap(path)} on ${name}`);
+  return `${said.slice(0, -1).join(', ')} and ${said.at(-1) ?? ''}`;
+}
+
 function bothRunners(rest: string): string {
   return [runLine('npx', SERVER_VERSION, rest), runLine('bunx', SERVER_VERSION, rest)].join('\n');
 }
@@ -93,72 +111,71 @@ function pickable(): readonly Harness[] {
   return [...HARNESSES].toSorted((left, right) => left.name.localeCompare(right.name, 'en'));
 }
 
+export function commandFigure(rest: string): string {
+  const command = runLine('npx', SERVER_VERSION, rest);
+  return `<figure class="code cmd one"><pre tabindex="0"><code>${codeText(command)}</code></pre></figure>`;
+}
+
+function panel(id: string, rest: string, said: string): string {
+  return `<div class="panel panel-${id}">${commandFigure(rest)}<p>${said} With Bun, use <code>bunx</code> in place of <code>npx -y</code>.</p></div>`;
+}
+
 export function renderPicker(): string {
   const chosen = pickable();
 
-  const inputs = chosen.map(
-    (harness, index) =>
-      `<input type="radio" name="harness" id="pick-${harness.id}"${index === 0 ? ' checked' : ''} />`,
-  );
-  const chips = chosen.map((harness) => `<label for="pick-${harness.id}">${escaped(harness.name)}</label>`);
+  const options = chosen.map((harness) => `<option value="${harness.id}">${escaped(harness.name)}</option>`);
   const panels = chosen.map((harness) => {
-    const command = bothRunners(`setup --${harness.id}`);
+    const paths = writtenPaths(harness, (path) => `<code>${escaped(path)}</code>`);
     const where =
       harness.scope === 'project'
-        ? `Writes <code>${escaped(displayPath(harness, 'linux'))}</code> inside the project.`
-        : `${escaped(harness.name)} has no project-level config, so this writes <code>${escaped(displayPath(harness, 'linux'))}</code> and affects every project you open with it.`;
+        ? `Writes ${paths} inside the project.`
+        : `${escaped(harness.name)} has no project-level config, so this writes ${paths} and affects every project you open with it.`;
     const how =
       harness.snippet === undefined
         ? ''
         : ' Its file is documented but the key it holds servers under is not, so this prints the block rather than guessing.';
     const left = harness.manual === undefined ? '' : ` ${escaped(harness.manual)}`;
-    return [
-      `<div class="panel panel-${harness.id}">`,
-      `<pre><code>${codeText(command)}</code></pre>`,
-      `<p>${where}${how} The skill goes to ${skillFolders(harness)}.${left}</p>`,
-      '</div>',
-    ].join('');
+    return panel(
+      harness.id,
+      `setup --${harness.id}`,
+      `${where}${how} The skill goes to ${skillFolders(harness)}.${left}`,
+    );
   });
 
-  inputs.push('<input type="radio" name="harness" id="pick-other" />');
-  chips.push('<label for="pick-other">Something else</label>');
+  options.unshift('<option value="" selected>Choose yours</option>');
+  options.push('<option value="other">Something else</option>');
   panels.push(
-    [
-      '<div class="panel panel-other">',
-      `<pre><code>${codeText(bothRunners('setup'))}</code></pre>`,
-      '<p>Any MCP client that can spawn a local stdio server will do. With no harness named it asks about the ones it finds, and the entry it writes is the same everywhere. <a href="what-install-writes.html">What an install writes</a> has every file and key, and says which ones it cannot write for you.</p>',
-      '</div>',
-    ].join(''),
+    panel(
+      'other',
+      'setup',
+      'Any MCP client that can spawn a local stdio server will do. With no harness named it asks about the ones it finds, and the entry it writes is the same everywhere. <a href="what-install-writes.html">What an install writes</a> has every file and key, and says which ones it cannot write for you.',
+    ),
   );
 
-  const rules = [...chosen.map((harness) => harness.id), 'other'].flatMap((id) => [
-    `#pick-${id}:checked ~ .panels .panel-${id}{display:block}`,
-    `#pick-${id}:checked ~ .chips label[for="pick-${id}"]{color:var(--signal-ink);background:var(--signal);border-color:var(--signal)}`,
-    `#pick-${id}:focus-visible ~ .chips label[for="pick-${id}"]{outline:2px solid var(--signal);outline-offset:2px}`,
-  ]);
+  const rules = [...chosen.map((harness) => harness.id), 'other']
+    .map((id) => `.picker:has(option[value="${id}"]:checked) .panel-${id}`)
+    .join(',');
 
   return [
     '<div class="picker">',
-    `<style>${rules.join('')}</style>`,
-    ...inputs,
-    `<div class="chips">${chips.join('')}</div>`,
-    `<div class="panels">${panels.join('')}</div>`,
+    `<style>${rules}{display:block}</style>`,
+    `<p class="for"><label for="harness">Harness</label><select id="harness">${options.join('')}</select><span>${chosen.length} harnesses</span></p>`,
+    ...panels,
     '</div>',
   ].join('\n');
 }
 
 export function renderPickerText(): string {
   const rows = pickable().map(
-    (harness) => `| ${harness.name} | \`--${harness.id}\` | \`${displayPath(harness, 'linux')}\` |`,
+    (harness) =>
+      `| ${harness.name} | \`--${harness.id}\` | ${writtenPaths(harness, (path) => `\`${path}\``)} |`,
   );
   return [
-    'Every harness takes the same command with its own flag, under either runner:',
+    'Or name your harness. Every one takes the same command with its own flag, under either runner:',
     '',
     '```bash',
     bothRunners('setup --<harness>'),
     '```',
-    '',
-    'Leave the flag off and it asks about the ones it finds.',
     '',
     '| Harness | Flag | Writes |',
     '| --- | --- | --- |',

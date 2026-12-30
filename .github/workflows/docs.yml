@@ -32,6 +32,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The sitemap dates each page from its history.
+          fetch-depth: 0
 
       - name: Install Bun
         uses: ./.github/actions/install-bun # zizmor: ignore[self-repository]
@@ -75,3 +77,30 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # A job of its own, after the deploy, so a failed ping fails nothing that publishes.
+  indexnow:
+    name: indexnow
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    continue-on-error: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The changed pages are read from the commits of the push.
+          fetch-depth: 0
+
+      - name: Install Bun
+        uses: ./.github/actions/install-bun # zizmor: ignore[self-repository]
+
+      - name: Install dependencies
+        run: bun scripts/install-packages.ts
+
+      - name: Tell IndexNow which pages changed
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: bun scripts/indexnow.ts
