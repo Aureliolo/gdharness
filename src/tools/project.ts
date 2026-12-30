@@ -513,7 +513,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
     name: 'project_export',
     title: 'Export',
     description:
-      "Exports builds, runs Android ones and manages presets. Secrets are never answered. set_preset writes one to .godot/export_credentials.cfg, and remove_preset takes the preset's out of it. Removing the runnable preset makes the next of its platform runnable.",
+      'Exports builds, runs an Android one on a phone and manages export presets. A secret option is never answered.',
     answer:
       "add_preset writes the keys the editor's Project > Export writes for a new preset. It writes every option a new preset of its platform shows, at its default. It makes it the platform's runnable preset when the platform has none. set_preset answers under changed what each value held before and holds now, and under unchanged what already held the value given. saved is false when nothing changed, and nothing is written when any of it is refused. Option names are the exporter's own, as the Export dialog's Options tab shows them, such as binary_format/embed_pck. An enum takes the name the dialog shows or its number. Some options show only while another is on, such as codesign/identity behind codesign/enable. Such an option is taken when the preset has that one on or the same call turns it on. A secret option, such as a signing password, is written to .godot/export_credentials.cfg, where the editor keeps secrets out of the committed file. A file an option names that is not there is written and listed under missing_files, or for a secret under secretsNamingNoFile. " +
       "exportFilter's dependencies are what the engine counts as them. A file named only in a string, such as a scene path in an exported property, is left out of the export. So is a script reached only by its class_name, though project_dependencies lists both. " +
@@ -525,7 +525,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       preset: {
         type: 'string',
         ops: ['list', 'run', 'deploy', 'device_log', 'add_preset', 'set_preset', 'remove_preset'],
-        description: 'add_preset: the new one. list: also answers its options.',
+        description: 'Preset name. add_preset: the new one. list: also answers its options.',
       },
       platform: {
         type: 'string',
@@ -537,29 +537,29 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         type: 'string',
         ops: ['run', 'deploy', 'add_preset', 'set_preset'],
         description:
-          "In the project. run: written, with folders. deploy: the .apk, else preset's. add_preset, set_preset: the path the preset stores.",
+          'In the project. run: where to write, creating folders. deploy: the .apk, else the preset path. add_preset, set_preset: the path the preset stores.',
       },
       device: {
         type: 'string',
         ops: ['deploy', 'device_log'],
-        description: 'adb serial, needed with several.',
+        description: 'Serial from adb devices, needed when several are connected.',
       },
       debug: { type: 'boolean', ops: ['run'], description: 'Default false.' },
       slotWaitMs: {
         type: 'integer',
         minimum: 1,
         ops: ['run'],
-        description: 'Longest slot wait, not export time. Default 180000.',
+        description: 'Longest wait for a free engine slot, not a limit on the export. Default 180000.',
       },
       showWindow: {
         type: 'boolean',
         ops: ['run'],
-        description: "Linux and macOS: allow the baker's window.",
+        description: 'Linux and macOS: allow the editor window that baking shaders shows.',
       },
       pack: {
         type: 'boolean',
         ops: ['run'],
-        description: 'Only resources, .pck or .zip by outputPath, no templates. Not with debug.',
+        description: 'Resources only, a .pck or .zip by outputPath, with no templates. Not with debug.',
       },
       exportFilter: {
         type: 'string',
@@ -577,7 +577,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       includeFilter: {
         type: 'string',
         ops: ['set_preset'],
-        description: 'Non-resources to add, comma-separated, such as "*.json, data/*".',
+        description: 'Non-resource files to add, comma-separated, such as "*.json, data/*".',
       },
       excludeFilter: {
         type: 'string',
@@ -593,7 +593,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         type: 'object',
         ops: ['set_preset'],
         description:
-          'Platform options, as {"binary_format/embed_pck": true}. An enum takes the name the dialog shows, or its number.',
+          'Platform options, such as {"binary_format/embed_pck": true}. An enum takes the name the dialog shows, or its number.',
       },
     },
     requires: ['projectPath'],
@@ -606,10 +606,10 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       },
       deploy: {
         effect: 'destructive',
-        summary: 'install and start it',
+        summary: 'install and start on an Android device',
         requires: ['preset'],
       },
-      device_log: { effect: 'read', summary: 'its log', requires: ['preset'] },
+      device_log: { effect: 'read', summary: "the Android app's log", requires: ['preset'] },
       add_preset: {
         effect: 'additive',
         summary: 'add to export_presets.cfg',

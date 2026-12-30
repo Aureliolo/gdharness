@@ -188,7 +188,6 @@ const SAID_BEFORE_THE_CALL: readonly (readonly [string, string | undefined, RegE
   ],
   ['project_settings', 'enabled', /whether the effect is on, a kept one too\./],
   ['project_export', 'exportFilter', /leave out a file named only in a string or by class_name\./],
-  ['project_export', undefined, /Removing the runnable preset makes the next of its platform runnable\./],
   [
     'project_import',
     undefined,
@@ -289,11 +288,6 @@ const SAID_BEFORE_THE_CALL: readonly (readonly [string, string | undefined, RegE
   ['scene_node', undefined, /saving an animation library kept in its own \.tres\./],
   ['scene_node', 'unset', /An editor's next save writes an unset shader parameter back\./],
   [
-    'project_export',
-    undefined,
-    /set_preset writes one to \.godot\/export_credentials\.cfg, and remove_preset takes the preset's out of it\./,
-  ],
-  [
     'project_settings',
     'newBusName',
     /A script naming it in a string is left as it is and listed under namedInScripts\./,
@@ -346,5 +340,9 @@ export async function testTheHazardsAndWorkingFormsAreInTheToolList(): Promise<v
     for (const [tool, argument, form] of SAID_BEFORE_THE_CALL) {
       assert.match(said(tool, argument), form, `${tool}${argument === undefined ? '' : `.${argument}`}`);
     }
+    const exported = text(toolSpec('project_export')?.answer);
+    assert.match(exported, /is written to \.godot\/export_credentials\.cfg/);
+    assert.match(exported, /the next preset of the platform that becomes runnable/);
+    assert.match(exported, /takes a secret the preset held with it/);
   });
 }
