@@ -252,7 +252,7 @@ function waitingCall(limitMs: number | null, slotless: boolean): string {
     'const seconds = () => ((Date.now() - began) / 1000).toFixed(1);',
     'try {',
     '  await call.withCallSignal(undefined, async () => {',
-    limitMs === null ? '' : `    call.limitSlotWaits(${String(limitMs)});`,
+    limitMs === null ? '' : `    call.limitSlotWaits(${String(limitMs)}, 'timeoutMs');`,
     `    await slots.inASlot(async () => { console.log('ran ' + seconds()); }, project, ${String(slotless)});`,
     '  }, undefined, undefined, { ms: 0, said: undefined });',
     '} catch (error) {',
@@ -346,7 +346,7 @@ export async function testARefusalAfterAnEngineRanDoesNotSayNothingRan(): Promis
           `const call = await import(${callModule});`,
           'try {',
           '  await call.withCallSignal(undefined, async () => {',
-          '    call.limitSlotWaits(2000);',
+          "    call.limitSlotWaits(2000, 'timeoutMs');",
           '    await slots.inASlot(async () => undefined, project, true);',
           '    await slots.inASlot(async () => undefined, project);',
           '  }, undefined, undefined, { ms: 0, said: undefined });',
@@ -364,8 +364,13 @@ export async function testARefusalAfterAnEngineRanDoesNotSayNothingRan(): Promis
   });
 }
 
-export async function testACallWithoutALimitOfItsOwnIsRefusedAtTheDefault(): Promise<void> {
-  await withServersOnAFullMachine(
+function withAnExportBehindAHeldSlot(
+  body: (
+    machine: { readonly directory: string; readonly log: string; readonly free: () => void },
+    asked: (given: Record<string, unknown>) => Promise<unknown>,
+  ) => Promise<void>,
+): Promise<void> {
+  return withServersOnAFullMachine(
     1,
     0,
     async (machine) => {
@@ -376,27 +381,66 @@ export async function testACallWithoutALimitOfItsOwnIsRefusedAtTheDefault(): Pro
         join(project, 'export_presets.cfg'),
         '[preset.0]\nname="Kept"\nplatform="Windows Desktop"\n\n[preset.0.options]\n',
       );
-      const answered = await Promise.race([
-        machine.call(server, 'project_export', {
-          projectPath: project,
-          op: 'run',
-          preset: 'Kept',
-          outputPath: 'out/kept.exe',
-        }),
-        lateAfter(30_000),
-      ]);
-      const said = JSON.stringify(answered);
-      assert.notEqual(answered, 'late', 'the export is refused at the limit');
-      assert.equal(
-        answered,
-        `Export could not be run: Nothing ran: this call waited 3 s to start an engine, as long as a call waits, and the one engine slot on this machine (${machine.directory}) stayed in use. Call again when the machine is less busy. A new call starts at the end of the line.`,
-        said,
+      await body(
+        {
+          directory: machine.directory,
+          log: machine.log,
+          free: () => {
+            machine.holder.releaseAll();
+          },
+        },
+        async (given) =>
+          await machine.call(server, 'project_export', {
+            projectPath: project,
+            op: 'run',
+            preset: 'Kept',
+            outputPath: 'out/kept.exe',
+            ...given,
+          }),
       );
-      assert.doesNotMatch(said, /timeoutMs/);
-      assert.deepEqual(engineSpans(machine.log), [], 'no engine ran');
     },
     { GDHARNESS_CALL_SLOT_WAIT_MS: '3000' },
   );
+}
+
+function exportRefusedSaid(seconds: number, directory: string): string {
+  return `Export could not be run: Nothing ran: this call waited ${String(seconds)} s to start an engine, as long as its slotWaitMs, and the one engine slot on this machine (${directory}) stayed in use. Call again when the machine is less busy, or give a longer slotWaitMs to wait longer. A new call starts at the end of the line.`;
+}
+
+export async function testACallWithoutALimitOfItsOwnIsRefusedAtTheDefault(): Promise<void> {
+  await withAnExportBehindAHeldSlot(async (machine, asked) => {
+    const answered = await Promise.race([asked({}), lateAfter(30_000)]);
+    assert.notEqual(answered, 'late', 'the export is refused at the limit');
+    assert.equal(answered, exportRefusedSaid(3, machine.directory), JSON.stringify(answered));
+    assert.deepEqual(engineSpans(machine.log), [], 'no engine ran');
+  });
+}
+
+export async function testAnExportRefusedPastItsSlotWaitMsSaysToGiveALongerOne(): Promise<void> {
+  await withAnExportBehindAHeldSlot(async (machine, asked) => {
+    const answered = await Promise.race([asked({ slotWaitMs: 4000 }), lateAfter(30_000)]);
+    assert.notEqual(answered, 'late', 'the export is refused at its own limit');
+    assert.equal(answered, exportRefusedSaid(4, machine.directory), JSON.stringify(answered));
+    assert.deepEqual(engineSpans(machine.log), [], 'no engine ran');
+  });
+}
+
+export async function testAnExportWaitsForItsSlotAsLongAsItsSlotWaitMs(): Promise<void> {
+  await withAnExportBehindAHeldSlot(async (machine, asked) => {
+    let answered: unknown = 'waiting';
+    const call = asked({ slotWaitMs: 60_000 }).then((said) => {
+      answered = said;
+    });
+    await delay(5000);
+    assert.equal(answered, 'waiting', 'still waiting past the default limit');
+    assert.deepEqual(engineSpans(machine.log), [], 'no engine ran while the slot was held');
+    machine.free();
+    await call;
+    assert.ok(
+      engineSpans(machine.log).some((span) => span.kind === 'run'),
+      `the export's engine started once the slot was given back: ${JSON.stringify(answered)}`,
+    );
+  });
 }
 
 export async function testTheDefaultLimitDoesNotCutAStartShort(): Promise<void> {
