@@ -58,13 +58,14 @@ Usage:
   gdharness ci [project] [--overwrite]
                                      Write .github/workflows/gdharness.yml at the repository's
                                      root: it installs this Godot and this gdharness, checks the
-                                     scripts, and runs the gdUnit4 suites where there are some.
+                                     scripts, and runs the gdUnit4 and GUT suites where there are some.
                                      A file already there is kept unless --overwrite.
   gdharness test [project] [suite ...] [--engines N] [--slots DIR] [--slot-count N]
                  [--silence S] [--deadline S] [--memory-budget GB] [--tests DIR] [--changed-only]
                  [--reach-also PATH] [--whole-tree] [--import] [--godot PATH] [--godot-version V]
                  [--order reversed|named|SEED] [--print-output] [--verbose] [--engine-arg ARG ...]
                  [--cores N] [--keep-slower-than S] [--result FILE] [--times FILE] [--runner]
+                 [--gut]
                                      Run the project's gdUnit4 suites over several engines and
                                      judge every line they print: exit 1 on a failing case, an
                                      engine error no case declared, a case that never finished
@@ -86,6 +87,11 @@ Usage:
                                      suite's time and every problem as JSON. --times
                                      deals by and records into FILE instead of the project's own
                                      times. --runner prints the shipped runner's path.
+                                     A project with GUT and no gdUnit4 runs its GUT suites
+                                     instead, and --gut picks them where both are installed.
+                                     GUT suites run in one engine with no kept passes, ended
+                                     past --deadline seconds (600), and take only --godot,
+                                     --deadline, --tests and --engine-arg.
                                      https://aureliolo.github.io/gdharness/test-options.html has the
                                      rest.
   gdharness playtest [project] [file ...] [--godot PATH] [--deadline S]

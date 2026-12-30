@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { errorCode, Refusal } from '../errors.js';
 import { GodotLocator } from '../godot-path.js';
-import { ProjectScripts, TEST_DIRECTORIES } from '../project-scripts.js';
+import { ProjectScripts, TEST_DIRECTORIES, type TestRunner } from '../project-scripts.js';
 import { ownLine } from '../server-version.js';
-import { gdUnit4Unusable, testRunnerOf } from '../setup.js';
+import { gdUnit4Unusable, testRunnerOf, testRunnerUnusable } from '../setup.js';
 import { getLocalVersion } from '../version.js';
 import { args, projectArgument } from './arguments.js';
 import { engine } from './engine.js';
@@ -35,22 +35,42 @@ function releaseTag(godotVersion: string): string {
   return `${stable}-stable`;
 }
 
-function testsNote(projectPath: string): string | null {
-  if (testRunnerOf(projectPath, undefined) === 'gut') {
-    return 'The workflow does not run GUT suites: gdharness test runs gdUnit4 only. It checks the scripts, and a step of your own runs the GUT suites.';
-  }
-  const unusable = gdUnit4Unusable(projectPath);
-  if (unusable !== null) {
-    return `${unusable.reason}. With gdUnit4 6.0 or later under addons/gdUnit4 and suites under ${TEST_DIRECTORIES.join('/ or ')}/, --overwrite adds a test step.`;
-  }
+function hasSuites(projectPath: string, runner: TestRunner): boolean {
   const roots = TEST_DIRECTORIES.filter((root) => existsSync(join(projectPath, root)));
-  const found = new ProjectScripts(projectPath).suitesUnder(roots.map((root) => `res://${root}`));
-  return found.length > 0
-    ? null
-    : `No gdUnit4 suite under ${TEST_DIRECTORIES.join('/ or ')}/. Once there is one, --overwrite adds a test step.`;
+  const scripts = new ProjectScripts(projectPath, runner);
+  return scripts.suitesUnder(roots.map((root) => `res://${root}`)).length > 0;
 }
 
-function workflow(project: string, tag: string, withTests: boolean): string {
+interface TestStep {
+  readonly name: string;
+  readonly runs: string;
+  readonly command: string;
+}
+
+function testSteps(projectPath: string): TestStep[] {
+  const steps: TestStep[] = [];
+  if (gdUnit4Unusable(projectPath) === null && hasSuites(projectPath, 'gdunit4')) {
+    steps.push({ name: 'Run the tests', runs: 'gdUnit4', command: 'gdharness test "$PROJECT"' });
+  }
+  if (testRunnerUnusable(projectPath, 'gut') === null && hasSuites(projectPath, 'gut')) {
+    const beside = testRunnerOf(projectPath, undefined) === 'gut' ? '' : ' --gut';
+    steps.push({ name: 'Run the GUT tests', runs: 'GUT', command: `gdharness test "$PROJECT"${beside}` });
+  }
+  return steps;
+}
+
+function noTestsNote(projectPath: string): string {
+  const roots = `${TEST_DIRECTORIES.join('/ or ')}/`;
+  if (testRunnerOf(projectPath, undefined) === 'gut') {
+    return `No GUT suite under ${roots}. Once there is one, --overwrite adds a test step.`;
+  }
+  const unusable = gdUnit4Unusable(projectPath);
+  return unusable === null
+    ? `No gdUnit4 suite under ${roots}. Once there is one, --overwrite adds a test step.`
+    : `${unusable.reason}. With gdUnit4 6.0 or later under addons/gdUnit4, or GUT under addons/gut, and suites under ${roots}, --overwrite adds a test step.`;
+}
+
+function workflow(project: string, tag: string, tests: readonly TestStep[]): string {
   const asset = `Godot_v${tag}_linux.x86_64`;
   const quoted = `'${project.replaceAll("'", "''")}'`;
   return `# Written by gdharness ci. It installs the Godot and gdharness versions named here.
@@ -99,25 +119,18 @@ jobs:
 
       - name: Check the scripts
         run: gdharness check "$PROJECT"
-${
-  withTests
-    ? `
-      - name: Run the tests
-        run: gdharness test "$PROJECT"
-`
-    : ''
-}`;
+${tests.map((step) => `\n      - name: ${step.name}\n        run: ${step.command}\n`).join('')}`;
 }
 
 export function writeWorkflow(projectPath: string, godotVersion: string, overwrite: boolean): string[] {
   const root = repositoryRoot(resolve(projectPath));
   const target = join(root, ...WORKFLOW.split('/'));
   const tag = releaseTag(godotVersion);
-  const note = testsNote(projectPath);
+  const tests = testSteps(projectPath);
   const project = relative(root, resolve(projectPath)).replaceAll('\\', '/') || '.';
   mkdirSync(dirname(target), { recursive: true });
   try {
-    writeFileSync(target, workflow(project, tag, note === null), { flag: overwrite ? 'w' : 'wx' });
+    writeFileSync(target, workflow(project, tag, tests), { flag: overwrite ? 'w' : 'wx' });
   } catch (error) {
     if (errorCode(error) !== 'EEXIST') {
       throw error;
@@ -125,8 +138,8 @@ export function writeWorkflow(projectPath: string, godotVersion: string, overwri
     throw new Refusal(`${target} is there already and was left as it is. --overwrite replaces it.`);
   }
   return [
-    `wrote ${target}: Godot ${tag}, gdharness ${getLocalVersion()}, a script check${note === null ? ' and the gdUnit4 suites' : ''}`,
-    ...(note === null ? [] : [note]),
+    `wrote ${target}: Godot ${tag}, gdharness ${getLocalVersion()}, a script check${tests.length === 0 ? '' : ` and the ${tests.map((step) => step.runs).join(' and ')} suites`}`,
+    ...(tests.length === 0 ? [noTestsNote(projectPath)] : []),
     'Commit it, with every addon the scripts and tests use.',
   ];
 }

@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { testRunnerOf } from '../../src/setup.js';
+import { spawnSyncHidden } from '../../src/spawn.js';
 import { asArray, get } from '../support/json.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
@@ -95,6 +96,21 @@ export async function testProjectTestRunsGutSuitesAndJudgesThem(): Promise<void>
       },
       { GODOT_PATH: godotPath },
     );
+
+    const command = (...given: string[]) =>
+      spawnSyncHidden(process.execPath, [join(process.cwd(), 'build', 'cli.js'), 'test', project, ...given], {
+        encoding: 'utf8',
+        timeout: ENGINE_CALL_TIMEOUT_MS * 3,
+        env: { ...process.env, GODOT_PATH: godotPath },
+      });
+    const failing = command();
+    assert.equal(failing.status, 1, `${failing.stdout}${failing.stderr}`);
+    assert.match(failing.stdout, /FAILED res:\/\/test\/unit\/test_sums\.gd:7 test_is_wrong/);
+    const passing = command('test/unit/test_sums.gd:test_adds');
+    assert.equal(passing.status, 0, `${passing.stdout}${passing.stderr}`);
+    const split = command('--engines', '2');
+    assert.equal(split.status, 2, `${split.stdout}${split.stderr}`);
+    assert.match(split.stderr, /--engines applies to gdUnit4 suites only/);
   } finally {
     sweep(project);
   }

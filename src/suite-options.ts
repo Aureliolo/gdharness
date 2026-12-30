@@ -70,7 +70,14 @@ function engineFlagsNamed(given: readonly string[] | undefined): readonly string
   return flags;
 }
 
-const SWITCHES = new Set(['--changed-only', '--whole-tree', '--import', '--print-output', '--verbose']);
+const SWITCHES = new Set([
+  '--changed-only',
+  '--whole-tree',
+  '--import',
+  '--print-output',
+  '--verbose',
+  '--gut',
+]);
 
 interface SortedArguments {
   readonly valued: ReadonlyMap<string, readonly string[]>;

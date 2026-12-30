@@ -17,6 +17,7 @@ import { editorOpenOptionsOf, holdTheEditors, openTheEditor } from './editor-ope
 import { sayWaitsTo } from './engine-slots.js';
 import { letWindowsReportCrashes } from './error-mode.js';
 import { EngineUsageError, Refusal } from './errors.js';
+import { runGutCommand } from './gut-command.js';
 import { runOperation } from './headless.js';
 import { defectReport } from './issues.js';
 import { lspOptionsOf, runLspBridge } from './lsp-bridge.js';
@@ -24,7 +25,7 @@ import { runMergeDriver } from './merge-driver.js';
 import { nearest } from './nearest.js';
 import { playTestOptionsOf, runPlayTests } from './playtest-run.js';
 import { ownLine } from './server-version.js';
-import { shippedListedRunner } from './setup.js';
+import { shippedListedRunner, testRunnerOf } from './setup.js';
 import { runSpreadCommand, spreadOptionsOf } from './spread-run.js';
 import { testOptionsOf } from './suite-options.js';
 import { wholeTreeSaid } from './suite-passes.js';
@@ -62,7 +63,8 @@ export async function test(): Promise<void> {
     return;
   }
   const options = testOptionsOf(rest, process.cwd());
-  if (options.wholeTree) {
+  const gut = rest.includes('--gut') || testRunnerOf(options.projectPath, undefined) === 'gut';
+  if (options.wholeTree && !gut) {
     for (const line of wholeTreeSaid(options)) {
       console.log(line);
     }
@@ -71,7 +73,9 @@ export async function test(): Promise<void> {
   const startedAt = Date.now();
   try {
     const godotPath = (await engine(options.projectPath, options.godotPath ?? undefined)).godotPath;
-    process.exitCode = await runTestCommand(options, godotPath);
+    process.exitCode = gut
+      ? await runGutCommand(options, rest, godotPath)
+      : await runTestCommand(options, godotPath);
   } catch (error) {
     writeRefusedResult(options, startedAt, error);
     throw error;

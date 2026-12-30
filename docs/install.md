@@ -412,9 +412,8 @@ npx -y gdharness@{{version}} ci
 
 It writes `.github/workflows/gdharness.yml` at the root of the repository. On each pull request, and
 on each push to `main` or `master`, the workflow installs the Godot release you ran this with and
-this gdharness, imports the project and compiles every script. Where the project has gdUnit4 and
-suites under `tests/` or `test/`, it runs them too. It does not run GUT suites: add a step of
-your own for those. It reads the repository only and needs no
+this gdharness, imports the project and compiles every script. Where the project has gdUnit4 or GUT
+and suites under `tests/` or `test/`, it runs them too. It reads the repository only and needs no
 secret. Commit the addons your scripts and tests use. A file already there is kept unless you add
 `--overwrite`, which also picks up newer versions and new suites.
 
