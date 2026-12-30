@@ -228,7 +228,7 @@ export function testTheTestHelpListsTheEngineArgOption(): void {
   const helped = spawnSyncHidden(process.execPath, ['build/cli.js', 'help'], { encoding: 'utf8' });
   assert.equal(helped.status, 0, helped.stderr);
   const lines = helped.stdout.split('\n').filter((line) => line.includes('--engine-arg'));
-  assert.equal(lines.length, 2, `the usage line and its description: ${helped.stdout}`);
+  assert.equal(lines.length, 3, `the usage line, its description and what GUT takes: ${helped.stdout}`);
 }
 
 export function testTheKeepSlowerThanOptionTakesPositiveSeconds(): void {
