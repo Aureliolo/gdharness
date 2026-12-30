@@ -135,20 +135,20 @@ const layout = (anchors: number): Preset => ({ type: 'Control', properties: { an
 
 const NODE_PRESETS: Readonly<Record<string, Preset>> = {
   ...particlePair('fire', {
-    amount: 64,
+    amount: 80,
     lifetime: 1,
     colours: [
-      [0, '#ffc840b0'],
-      [0.4, '#ff5a0ca0'],
+      [0, '#ffa82870'],
+      [0.35, '#ff5a0c90'],
       [1, '#90100000'],
     ],
     additive: true,
-    speed: [0.5, 1.3],
-    size: [0.45, 0.8],
+    speed: [0.6, 2],
+    size: [0.3, 0.65],
     direction: 1,
-    spread: 12,
-    rise: 1,
-    sphere: 0.22,
+    spread: 8,
+    rise: 1.2,
+    sphere: 0.3,
   }),
   ...particlePair('smoke', {
     amount: 40,
@@ -263,8 +263,8 @@ const RESOURCE_PRESETS: Readonly<Record<string, Preset>> = {
   glow: material({
     albedo_color: '#2a1400',
     emission_enabled: true,
-    emission: '#ff8a1f',
-    emission_energy_multiplier: 1.4,
+    emission: '#ff6a10',
+    emission_energy_multiplier: 3,
   }),
   flash: shader(`uniform vec4 flash_color : source_color = vec4(1.0);
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
