@@ -110,8 +110,11 @@ A fault is fixed when a user hit it: a game's report, a CI failure or a run that
 a check or probe found that no user hit is named in the check report and is not filed. It neither
 fails the check nor holds a release. Run no probe passes that look for faults no user met.
 
-A request for something new is built only when the caller is blocked without it and cannot do the
-job with what exists or in its own code. Otherwise answer with the way that works and build nothing.
+A useful feature that another Godot MCP server has and gdharness lacks is built, even when no caller
+is blocked without it. Any other request for something new is built only when the caller is blocked
+without it and cannot do the job with what exists or in its own code. Otherwise answer with the way
+that works and build nothing. Only Godot 4.7 and newer are supported, and nothing is built for an
+older engine.
 
 ### Versions
 
