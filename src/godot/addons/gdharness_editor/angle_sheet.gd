@@ -102,11 +102,30 @@ static func _camera(viewport: SubViewport, subject: Node) -> Camera3D:
 		surroundings.ambient_light_color = Color.WHITE
 		surroundings.ambient_light_energy = 0.4
 		camera.environment = surroundings
+	else:
+		camera.environment = _without_sky(subject)
 	if subject.find_children("*", "Light3D", true, false).is_empty() and not subject is Light3D:
 		var lamp: DirectionalLight3D = DirectionalLight3D.new()
 		lamp.rotation_degrees = Vector3(-30.0, 30.0, 0.0)
 		camera.add_child(lamp)
 	return camera
+
+
+# An orthographic camera smears a sky across the cell, so it is swapped for the flat backdrop
+# while it goes on lighting and reflecting.
+static func _without_sky(subject: Node) -> Environment:
+	var found: Array[Node] = subject.find_children("*", "WorldEnvironment", true, false)
+	var world: WorldEnvironment = found[0] as WorldEnvironment
+	if world.environment == null or world.environment.background_mode != Environment.BG_SKY:
+		return null
+	var flat: Environment = world.environment.duplicate() as Environment
+	flat.background_mode = Environment.BG_COLOR
+	flat.background_color = BACKDROP
+	if flat.ambient_light_source == Environment.AMBIENT_SOURCE_BG:
+		flat.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	if flat.reflected_light_source == Environment.REFLECTION_SOURCE_BG:
+		flat.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	return flat
 
 
 static func _label(viewport: SubViewport) -> Label:
@@ -128,10 +147,19 @@ static func _aim(camera: Camera3D, box: AABB, direction: Vector3, aspect: float)
 	var up: Vector3 = Vector3.UP
 	if is_zero_approx(from.x) and is_zero_approx(from.z):
 		up = Vector3(0.0, 0.0, -from.y)
-	camera.size = radius * 2.0 * MARGIN / minf(aspect, 1.0)
 	camera.near = radius * 0.01
 	camera.far = radius * 8.0
 	camera.look_at_from_position(box.get_center() + from * radius * 4.0, box.get_center(), up)
+	camera.size = _span(box, camera.global_basis, aspect) * MARGIN
+
+
+# The height of view that holds the box as this camera sees it.
+static func _span(box: AABB, seen: Basis, aspect: float) -> float:
+	var half: Vector2 = Vector2.ZERO
+	for corner: int in 8:
+		var out: Vector3 = box.get_endpoint(corner) - box.get_center()
+		half = half.max(Vector2(absf(out.dot(seen.x)), absf(out.dot(seen.y))))
+	return maxf(maxf(half.y, half.x / aspect) * 2.0, 0.02)
 
 
 static func _refused(error: String) -> Dictionary:
