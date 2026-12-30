@@ -17,7 +17,7 @@ import { bakingRenderer, exportAnswer, exportPresetRefusal, writtenBeside } from
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { shippedRuntimeDigest } from '../../src/setup.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
-import { asArray, asNumber, get } from '../support/json.js';
+import { asArray, asNumber, get, text } from '../support/json.js';
 import { parseTextContent, textOf } from '../support/json-rpc.js';
 import { MetProcesses } from '../support/met.js';
 import { PACK_PRESET, withBlankTemplates } from '../support/regression/export-templates.js';
@@ -193,6 +193,11 @@ export async function testAnExportedDebugBuildIsReadThroughItsRuntime(): Promise
     engine(['--import']);
     engine(['--export-debug', 'Pack', join(root, 'builds', 'game.pck')]);
     cpSync(godotPath, build);
+    if (process.platform === 'darwin') {
+      // macOS kills a binary copied out of its app bundle: its signature covers the bundle's Info.plist.
+      const signed = spawnSyncHidden('codesign', ['--force', '--sign', '-', build], { encoding: 'utf8' });
+      assert.equal(signed.status, 0, `${signed.stdout}${signed.stderr}`);
+    }
 
     server = new ServerProcess({
       cwd: elsewhere,
@@ -219,7 +224,17 @@ export async function testAnExportedDebugBuildIsReadThroughItsRuntime(): Promise
     });
     const shown = JSON.stringify(started);
     await games.meet(asNumber(get(started, 'pid'), shown));
-    assert.equal(get(started, 'runtime', 'listening'), true, shown);
+    if (get(started, 'runtime', 'listening') !== true) {
+      const ran = await call('editor_output', {});
+      const transcript = text(get(started, 'transcript'));
+      assert.fail(
+        [
+          shown,
+          `It ended with exit code ${JSON.stringify(get(ran, 'exitCode'))} and signal ${JSON.stringify(get(ran, 'exitSignal'))}.`,
+          `It printed: ${existsSync(transcript) ? readFileSync(transcript, 'utf8') : 'nothing'}`,
+        ].join('\n'),
+      );
+    }
     assert.equal(get(started, 'runtime', 'addonIsStale'), undefined, shown);
     const pid = asNumber(get(started, 'runtime', 'pid'), shown);
     await games.meet(pid);
