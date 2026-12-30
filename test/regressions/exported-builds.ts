@@ -475,7 +475,7 @@ export async function testAnExportedBuildIsStartedAndStopped(): Promise<void> {
     "const { renameSync, writeFileSync } = require('node:fs');\n" +
       'const [, , saves, out] = process.argv;\n' +
       'const holding = Object.entries(process.env).filter(([, value]) => value.includes(saves)).map(([name]) => name);\n' +
-      "writeFileSync(out + '.part', JSON.stringify({ argv: process.argv.slice(2), holding }));\n" +
+      "writeFileSync(out + '.part', JSON.stringify({ argv: process.argv.slice(2), holding, from: process.env.GDHARNESS_RUN_PROJECT }));\n" +
       "renameSync(out + '.part', out);\n" +
       'setInterval(() => {}, 1000);\n',
   );
@@ -569,6 +569,7 @@ export async function testAnExportedBuildIsStartedAndStopped(): Promise<void> {
     );
     const read: unknown = JSON.parse(readFileSync(said, 'utf8'));
     assert.deepEqual(get(read, 'argv'), [saves, said], JSON.stringify(read));
+    assert.equal(get(read, 'from'), project, "it is handed its project's folder");
     assert.ok(
       asArray(get(read, 'holding')).length > 0,
       `its saves are moved to savesIn: ${JSON.stringify(read)}`,

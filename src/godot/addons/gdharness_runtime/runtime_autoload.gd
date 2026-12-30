@@ -97,6 +97,7 @@ const SPREAD_ARGUMENTS: String = "--gdh-share"
 const SCENE_EXTENSIONS: PackedStringArray = ["tscn", "scn", "escn", "res", "tres"]
 const EDITOR_PID_VARIABLE: String = "GDHARNESS_EDITOR_PID"
 const EXIT_NOTES_VARIABLE: String = "GDHARNESS_EXIT_NOTES"
+const RUN_PROJECT_VARIABLE: String = "GDHARNESS_RUN_PROJECT"
 const ERROR_REPORT_NAME: String = "runtime-%d.log"
 const VERSION_MARKER: String = "res://addons/gdharness_runtime/.gdharness-version"
 const DIGEST_MARKER: String = "res://addons/gdharness_runtime/.gdharness-digest"
@@ -640,6 +641,11 @@ func _unstage(staged: String) -> void:
 
 
 func _identity(bind_address: String) -> Dictionary:
+	# An exported game's res:// has no folder, and FileAccess falls through to the working folder.
+	var folder: String = ProjectSettings.globalize_path("res://")
+	var exported: bool = folder.is_empty()
+	if exported:
+		folder = OS.get_environment(RUN_PROJECT_VARIABLE)
 	var identity: Dictionary = {
 		"protocol": PROTOCOL,
 		"pid": OS.get_process_id(),
@@ -648,7 +654,7 @@ func _identity(bind_address: String) -> Dictionary:
 		"project":
 		{
 			"name": str(ProjectSettings.get_setting("application/config/name", "")),
-			"path": ProjectSettings.globalize_path("res://").rstrip("/"),
+			"path": folder.rstrip("/"),
 		},
 		"godot": Engine.get_version_info().get("string", ""),
 		"user_dir": OS.get_user_data_dir(),
@@ -658,6 +664,8 @@ func _identity(bind_address: String) -> Dictionary:
 	var played_by: String = OS.get_environment(EDITOR_PID_VARIABLE)
 	if played_by.is_valid_int():
 		identity["editor_pid"] = played_by.to_int()
+	if exported:
+		identity["exported"] = true
 	return identity
 
 

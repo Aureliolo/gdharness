@@ -526,7 +526,8 @@ taken out of the exported settings. The `gdharness/` folder and the runtime, edi
 `/root/GdharnessRuntime` is not there. Game code that ships reaches it only by path, as with
 `get_node_or_null`, and cannot use the test helpers' classes, such as `GdhWait`.
 
-A debug export keeps all of it and leaves `project.godot` as it was. The loader's own top-level
+A debug export keeps all of it, with the runtime addon's version markers, and leaves
+`project.godot` as it was. The loader's own top-level
 folder, `gdharness/`, goes into a debug export. A check that refuses unexpected top-level folders in
 a debug pack has to allow that one.
 

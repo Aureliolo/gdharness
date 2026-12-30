@@ -31,6 +31,9 @@ export function testARunsEnvironmentIsBuiltInOrder(): void {
   assert.equal(plain['TERM'], 'dumb', 'a run asking for nothing is handed what this server has');
   assert.equal(plain['APPDATA'], theirs.APPDATA, 'with its saves where they were');
   assert.equal(plain['GDHARNESS_RUNTIME_DIR'], runtime, 'and the runtime directory named');
+  assert.equal(plain['GDHARNESS_RUN_PROJECT'], undefined, 'no folder is handed to a run of the project');
+  const built = environmentFor({ exportedFrom: 'D:/game', runtimeDirectory: runtime }, theirs);
+  assert.equal(built['GDHARNESS_RUN_PROJECT'], 'D:/game', "an exported build has its project's folder");
 
   const moved = environmentFor({ savesIn: 'D:/saves', runtimeDirectory: runtime }, theirs);
   assert.equal(moved['APPDATA'], 'D:/saves', 'a run given a directory for user:// has it on Windows');

@@ -35,6 +35,13 @@ function severalFrom(project: string, games: readonly RuntimeEndpoint[]): string
 }
 
 export function whichHalfIsBehind(unspoken: readonly UnspokenRuntime[]): string {
+  const exports = unspoken.filter(
+    (game) => game.protocol < RUNTIME_PROTOCOL && (game.exported === true || game.project.path === ''),
+  );
+  const exportAgain =
+    exports.length === 0
+      ? ''
+      : `. ${exports.map((game) => `pid ${game.pid}`).join(', ')} ${exports.length === 1 ? 'is an exported build, which holds the addon it was' : 'are exported builds, which hold the addon they were'} exported with: once the project's addon is reinstalled, export again with project_export run and debug: true, and start the new build`;
   const pids = (games: readonly UnspokenRuntime[]): string =>
     games.map((game) => `pid ${game.pid}`).join(', ');
   const ahead = unspoken.filter((game) => game.protocol > RUNTIME_PROTOCOL);
@@ -42,13 +49,13 @@ export function whichHalfIsBehind(unspoken: readonly UnspokenRuntime[]): string 
   if (ahead.length > 0 && behind.length > 0) {
     return (
       `they are on both sides of it: reconnect this server for ${pids(ahead)}, and reinstall the ` +
-      `addon and restart ${pids(behind)}`
+      `addon and restart ${pids(behind)}${exportAgain}`
     );
   }
   if (ahead.length > 0) {
     return 'this server is the older half: reconnect it so it spawns the installed version';
   }
-  return `the addon is the older half: reinstall it and restart ${behind.length === 1 ? 'the game' : 'those games'}`;
+  return `the addon is the older half: reinstall it and restart ${behind.length === 1 ? 'the game' : 'those games'}${exportAgain}`;
 }
 
 function tooNew(unspoken: readonly UnspokenRuntime[]): string {

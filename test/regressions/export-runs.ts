@@ -9,14 +9,19 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { ToolResponse } from '../../src/answer-json.js';
 import type { EngineRun } from '../../src/engine-run.js';
 import { GameLog } from '../../src/game-log.js';
 import { bakingRenderer, exportAnswer, exportPresetRefusal, writtenBeside } from '../../src/server/export.js';
+import { SERVER_VERSION } from '../../src/server-version.js';
+import { shippedRuntimeDigest } from '../../src/setup.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
-import { get } from '../support/json.js';
+import { asArray, asNumber, get } from '../support/json.js';
 import { parseTextContent, textOf } from '../support/json-rpc.js';
+import { MetProcesses } from '../support/met.js';
+import { PACK_PRESET, withBlankTemplates } from '../support/regression/export-templates.js';
+import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { writeTree } from '../support/regression/scene-trees.js';
 import { reservePort, ServerProcess } from '../support/server.js';
@@ -35,31 +40,7 @@ export function testAReleaseExportLeavesGdharnessOut(): void {
   try {
     const project = join(root, 'game');
     const data = join(root, 'data');
-    const version = spawnSyncHidden(godotPath, ['--version'], { encoding: 'utf8' }).stdout.trim();
-    const templates = join(
-      data,
-      process.platform === 'win32'
-        ? join('Godot', 'export_templates')
-        : process.platform === 'darwin'
-          ? join('Library', 'Application Support', 'Godot', 'export_templates')
-          : join('godot', 'export_templates'),
-      version.slice(0, version.indexOf('.stable') + '.stable'.length),
-    );
-    mkdirSync(templates, { recursive: true });
-    for (const name of [
-      'linux_debug.x86_64',
-      'linux_release.x86_64',
-      'linux_debug.arm64',
-      'linux_release.arm64',
-    ]) {
-      writeFileSync(join(templates, name), '');
-    }
-    const env = {
-      ...process.env,
-      APPDATA: data,
-      XDG_DATA_HOME: data,
-      ...(process.platform === 'darwin' ? { HOME: data } : {}),
-    };
+    const env = withBlankTemplates(godotPath, data);
     writeTree(project, {
       'project.godot':
         'config_version=5\n\n[application]\nconfig/name="ReleaseExport"\nrun/main_scene="res://tests/main.tscn"\n\n' +
@@ -80,6 +61,7 @@ export function testAReleaseExportLeavesGdharnessOut(): void {
         '\t\t"editor": ResourceLoader.exists("res://addons/gdharness_editor/plugin.gd"),',
         '\t\t"tests": ResourceLoader.exists("res://addons/gdharness_tests/wait.gd"),',
         '\t\t"own": ResourceLoader.exists("res://first.gd"),',
+        '\t\t"marker": FileAccess.file_exists("res://addons/gdharness_runtime/.gdharness-version"),',
         '\t\t"autoloads": [',
         '\t\t\tProjectSettings.has_setting("autoload/First"),',
         '\t\t\tProjectSettings.has_setting("autoload/GdharnessRuntime"),',
@@ -93,9 +75,8 @@ export function testAReleaseExportLeavesGdharnessOut(): void {
       'tests/main.tscn':
         '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://tests/main.gd" id="1"]\n\n' +
         '[node name="Main" type="Node"]\nscript = ExtResource("1")\n',
-      'export_presets.cfg':
-        '[preset.0]\n\nname="Pack"\nplatform="Linux"\nrunnable=true\nexport_filter="all_resources"\n' +
-        'include_filter=""\nexclude_filter=""\nexport_path=""\n\n[preset.0.options]\n\nbinary_format/architecture="x86_64"\n',
+      'export_presets.cfg': PACK_PRESET,
+      'addons/gdharness_runtime/.gdharness-version': '0.0.0\n',
     });
     for (const addon of ['gdharness_editor', 'gdharness_runtime', 'gdharness_tests']) {
       cpSync(join('src', 'godot', 'addons', addon), join(project, 'addons', addon), { recursive: true });
@@ -132,6 +113,7 @@ export function testAReleaseExportLeavesGdharnessOut(): void {
         editor: false,
         tests: false,
         own: true,
+        marker: false,
         autoloads: [true, false, true],
       },
       "a release pack without gdharness's entry, loader or addons, and with the game's own",
@@ -147,6 +129,7 @@ export function testAReleaseExportLeavesGdharnessOut(): void {
         editor: true,
         tests: true,
         own: true,
+        marker: true,
         autoloads: [true, true, true],
       },
       'a debug pack with all of them',
@@ -157,6 +140,105 @@ export function testAReleaseExportLeavesGdharnessOut(): void {
       'and project.godot as it was',
     );
   } finally {
+    sweep(root);
+  }
+}
+
+export async function testAnExportedDebugBuildIsReadThroughItsRuntime(): Promise<void> {
+  const godotPath = resolveGodotPath();
+  if (!godotPath) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names no existing file.');
+    }
+    console.log('exported runtime regression skipped (Godot not found)');
+    return;
+  }
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-driven-export-'));
+  const games = new MetProcesses();
+  let server: ServerProcess | undefined;
+  try {
+    const project = join(root, 'game');
+    writeTree(project, {
+      'project.godot':
+        'config_version=5\n\n[application]\nconfig/name="DrivenExport"\nrun/main_scene="res://main.tscn"\n\n' +
+        '[autoload]\n\nGdharnessRuntime="*res://gdharness/loader.gd"\n\n' +
+        '[editor_plugins]\n\nenabled=PackedStringArray("res://addons/gdharness_editor/plugin.cfg")\n',
+      'main.tscn': '[gd_scene format=3]\n\n[node name="Main" type="Node"]\n',
+      'export_presets.cfg': PACK_PRESET,
+    });
+    for (const addon of ['gdharness_editor', 'gdharness_runtime']) {
+      cpSync(join('src', 'godot', 'addons', addon), join(project, 'addons', addon), { recursive: true });
+    }
+    cpSync(join('src', 'godot', 'loader', 'loader.gd'), join(project, 'gdharness', 'loader.gd'));
+    writeTree(project, {
+      'addons/gdharness_runtime/.gdharness-version': `${SERVER_VERSION}\n`,
+      'addons/gdharness_runtime/.gdharness-digest': `${shippedRuntimeDigest()}\n`,
+    });
+    // The server's working folder, which an exported game's FileAccess falls through to.
+    const elsewhere = join(root, 'elsewhere');
+    writeTree(elsewhere, { 'addons/gdharness_runtime/.gdharness-version': '99.99.99\n' });
+
+    // A pack run with the engine as the executable, since the engine legs have no export templates.
+    const env = withBlankTemplates(godotPath, join(root, 'data'));
+    const build = join(root, 'builds', process.platform === 'win32' ? 'game.exe' : 'game.x86_64');
+    mkdirSync(dirname(build));
+    const engine = (args: readonly string[]): void => {
+      const ran = spawnSyncHidden(godotPath, ['--headless', '--path', project, ...args], {
+        encoding: 'utf8',
+        env,
+        timeout: 180_000,
+      });
+      assert.equal(ran.status, 0, `${ran.stdout}${ran.stderr}`);
+    };
+    engine(['--import']);
+    engine(['--export-debug', 'Pack', join(root, 'builds', 'game.pck')]);
+    cpSync(godotPath, build);
+
+    server = new ServerProcess({
+      cwd: elsewhere,
+      env: {
+        GODOT_PATH: godotPath,
+        GDHARNESS_PROJECT: project,
+        GDHARNESS_BRIDGE_PORT: String(await reservePort()),
+        GDHARNESS_LSP_PORT: String(await reservePort()),
+      },
+    });
+    await server.initialize('regression-test');
+    const talking = server;
+    const call = async (name: string, args: Record<string, unknown>): Promise<unknown> =>
+      parseTextContent(
+        await talking.request('tools/call', { name, arguments: args }, ENGINE_CALL_TIMEOUT_MS),
+      );
+
+    const started = await call('editor_run', {
+      projectPath: project,
+      op: 'start',
+      executable: build,
+      headless: true,
+      runtimeWaitMs: 60_000,
+    });
+    const shown = JSON.stringify(started);
+    await games.meet(asNumber(get(started, 'pid'), shown));
+    assert.equal(get(started, 'runtime', 'listening'), true, shown);
+    assert.equal(get(started, 'runtime', 'addonIsStale'), undefined, shown);
+    const pid = asNumber(get(started, 'runtime', 'pid'), shown);
+    await games.meet(pid);
+    for (const chosen of [{ projectPath: project }, { pid }]) {
+      const tree = JSON.stringify(await call('runtime_inspect', { op: 'tree', depth: 1, ...chosen }));
+      assert.match(tree, /"GdharnessRuntime".*"Main"/s, `${JSON.stringify(chosen)}: ${tree}`);
+    }
+    const status = await call('editor_status', {});
+    assert.deepEqual(
+      asArray(get(status, 'game', 'runtimes')).map((game) => get(game, 'addonVersion')),
+      [SERVER_VERSION],
+      JSON.stringify(status),
+    );
+    const stopped = await call('editor_run', { projectPath: project, op: 'stop' });
+    assert.equal(get(stopped, 'stopped'), true, JSON.stringify(stopped));
+    assert.equal(await games.gone(pid, 15_000), true, `stop ended it: ${JSON.stringify(stopped)}`);
+  } finally {
+    await games.end();
+    await server?.stop();
     sweep(root);
   }
 }

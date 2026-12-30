@@ -90,7 +90,17 @@ export function testAGameTooNewToTalkToIsStillAGame(): void {
     ]);
     const older = text(get(bothOlder, 'problem'));
     assert.match(older, /2 games are running, in a protocol this server does not speak/, older);
-    assert.match(older, /reinstall it and restart those games/, older);
+    assert.match(
+      older,
+      /reinstall it and restart those games$|reinstall it and restart those games\./,
+      older,
+    );
+
+    const olderExport = chooseRuntime([], undefined, [{ ...game(46, RUNTIME_PROTOCOL - 1), exported: true }]);
+    assert.match(
+      text(get(olderExport, 'problem')),
+      /reinstall it and restart the game\. pid 46 is an exported build, which holds the addon it was exported with: once the project's addon is reinstalled, export again with project_export run and debug: true, and start the new build\./,
+    );
 
     const strayPid = chooseRuntime([], undefined, [game(45, RUNTIME_PROTOCOL + 1)], 999);
     const stray = text(get(strayPid, 'problem'));
@@ -288,6 +298,20 @@ export function testAGameOnAnotherRuntimeAddonSaysSo(): void {
     /The project holds this server's runtime addon, so the game picks it up when it next starts\./,
   );
   assert.doesNotMatch(restartable, /\bupgrade\b/, `a current project is not sent to upgrade: ${restartable}`);
+  const behind = { version: '1.1.20', digest: 'an older digest' };
+  const stale = (onDisk: string): string =>
+    runtimeMismatch(4242, behind, SERVER_VERSION, shipped, onDisk, where, true) ?? '';
+  assert.match(
+    stale(shipped),
+    /This is an exported build, which holds the addon it was exported with, and the project now holds this server's: export it again with project_export run and debug: true, then start the new build\.$/,
+  );
+  assert.ok(
+    stale('an older digest').includes(
+      `run  ${runLine(currentRunner(), SERVER_VERSION, `upgrade "${where}"`)}  in a shell, which installs the ${SERVER_VERSION} addons, then export it again with project_export run`,
+    ),
+    stale('an older digest'),
+  );
+
   const unknownProject = note({ version: '1.1.20', digest: 'an older digest' }, undefined) ?? '';
   assert.ok(
     unknownProject.includes(
