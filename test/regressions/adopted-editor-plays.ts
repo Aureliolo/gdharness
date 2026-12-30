@@ -7,7 +7,7 @@ import { writeEditorRunNote, writeRunRecord } from '../../src/run-record.js';
 import { greeting } from '../support/greeting.js';
 import { get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
-import { delay } from '../support/regression/waiting.js';
+import { untilGreeted } from '../support/regression/greeted.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
@@ -97,13 +97,7 @@ async function pickUpAPlayedRun(
     });
     socket.send(JSON.stringify(greeting(project, { dap_port: adapter })));
 
-    let knows = false;
-    for (let waited = 0; waited < 10_000 && !knows; waited += 100) {
-      await delay(100);
-      const status = await server.request('tools/call', { name: 'editor_status', arguments: {} });
-      knows = text(get(parseTextContent(status), 'editor', 'projectPath')) === project;
-    }
-    assert.ok(knows, 'the fixture editor should have reached the server, or this proves nothing');
+    await untilGreeted(server, project);
 
     const output = await server.request('tools/call', { name: 'editor_output', arguments: {} });
     const said = textOf(output) ?? JSON.stringify(output);

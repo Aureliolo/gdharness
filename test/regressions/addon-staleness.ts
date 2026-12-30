@@ -9,10 +9,10 @@ import { addonMismatch, SERVER_VERSION, sameCodeNote, staleAddon } from '../../s
 import { installAddons, installedEditorDigest, shippedEditorDigest } from '../../src/setup.js';
 import { greeting } from '../support/greeting.js';
 import { get, text } from '../support/json.js';
-import { isRecord, parseTextContent } from '../support/json-rpc.js';
+import { isRecord } from '../support/json-rpc.js';
 import { connectFake, FakeSocket } from '../support/regression/fake-editor.js';
+import { untilGreeted } from '../support/regression/greeted.js';
 import { runnerPrefix } from '../support/regression/played-games.js';
-import { delay } from '../support/regression/waiting.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
@@ -156,16 +156,7 @@ export async function testAnEditorOnTheShippedCodeIsNotCalledStale(): Promise<vo
       socket.send(
         JSON.stringify(greeting(project, { addon_version: '0.0.1-behind', addon_digest: addonDigest })),
       );
-      for (let waited = 0; waited < 10_000; waited += 100) {
-        const status = parseTextContent(
-          await server.request('tools/call', { name: 'editor_status', arguments: {} }),
-        );
-        if (text(get(status, 'editor', 'projectPath')) === project) {
-          return status;
-        }
-        await delay(100);
-      }
-      throw new Error('the fake editor was never greeted');
+      return await untilGreeted(server, project);
     } finally {
       editor?.close();
       await server.stop();
