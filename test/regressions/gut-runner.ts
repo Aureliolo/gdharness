@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, realpathSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { testRunnerOf } from '../../src/setup.js';
@@ -53,6 +53,15 @@ export async function testProjectTestRunsGutSuitesAndJudgesThem(): Promise<void>
         '',
         '\tfunc test_within() -> void:',
         '\t\tassert_true(true)',
+        '',
+      ].join('\n'),
+      'hang/test_hang.gd': [
+        'extends GutTest',
+        '',
+        'func test_never_ends() -> void:',
+        '\tFileAccess.open("res://engine.pid", FileAccess.WRITE).store_string(str(OS.get_process_id()))',
+        '\twhile true:',
+        '\t\tpass',
         '',
       ].join('\n'),
       'broken/test_broken.gd': 'extends GutTest\n\nfunc test_never() -> void:\n\tnot_there()\n',
@@ -111,6 +120,14 @@ export async function testProjectTestRunsGutSuitesAndJudgesThem(): Promise<void>
     const split = command('--engines', '2');
     assert.equal(split.status, 2, `${split.stdout}${split.stderr}`);
     assert.match(split.stderr, /--engines applies to gdUnit4 suites only/);
+    const hung = command('hang/test_hang.gd', '--deadline', '20');
+    assert.equal(hung.status, 1, `${hung.stdout}${hung.stderr}`);
+    assert.match(
+      hung.stdout,
+      /GUT: hung: killed after 20000 ms.*while running res:\/\/hang\/test_hang\.gd:test_never_ends/,
+    );
+    const engine = Number(readFileSync(join(project, 'engine.pid'), 'utf8'));
+    assert.throws(() => process.kill(engine, 0), 'the hung engine is gone');
   } finally {
     sweep(project);
   }

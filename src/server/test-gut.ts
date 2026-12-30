@@ -110,6 +110,16 @@ interface Judged {
   readonly notRun: readonly string[];
   readonly endedBy: string | null;
   readonly hung: boolean;
+  readonly running: string | null;
+}
+
+// What gut_listed.gd noted last: the script, with the test it was in.
+function runningIn(userData: string): string | null {
+  try {
+    return readFileSync(join(userData, 'gut-running.txt'), 'utf8') || null;
+  } catch {
+    return null;
+  }
 }
 
 function judged(run: TestRan): Judged {
@@ -141,6 +151,7 @@ function judged(run: TestRan): Judged {
     notRun: report === null ? [] : casesNotRun(run, report),
     endedBy,
     hung: cut?.hung ?? false,
+    running: report === null && notCompiled === null ? runningIn(run.userData) : null,
   };
 }
 
@@ -154,6 +165,7 @@ function verdictOf(run: TestRan, read: Judged): { passed: boolean; verdict: stri
   const found = [
     endedBy ?? undefined,
     endedBy === null && report === null ? `no report (${howItExited(run.run)})` : undefined,
+    read.running === null ? undefined : `while running ${read.running}`,
     counted((report?.failures ?? 0) + (report?.errors ?? 0), 'case failed', 'cases failed'),
     counted(run.tally.uncaught.count, 'script error', 'script errors'),
     counted(report?.skipped ?? 0, 'case pending, so it never ran', 'cases pending, so they never ran'),
