@@ -338,7 +338,8 @@ async function twoGamesThroughTheRelay(protocol: 'udp' | 'tcp', engine: string):
           assert.deepEqual([toHost('dropped'), heard], [0, 100], told);
           assert.ok(toHost('resent') > 0, told);
         }
-        await run({ op: 'stop', pid: host });
+        const stopped = await run({ op: 'stop', pid: host });
+        assert.equal(get(stopped, 'endedPid'), host, JSON.stringify(stopped));
       },
       { GODOT_PATH: engine, GDHARNESS_RUNTIME_DIR: join(root, 'runtime') },
     );
