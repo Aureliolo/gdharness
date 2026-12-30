@@ -34,10 +34,12 @@
   its own.
 - No **major** is planned.
 
-Until gdharness has users outside the owner's own projects, nothing is kept working for an older release.
+What shipped keeps working: tools, ops, arguments, answer fields, commands and flags. When a better
+name arrives, the old one stays and its answer names the new one. Only a minor takes the old one
+out. A file an older release wrote in a project is still read, or `upgrade` rewrites it.
+
 The server and the addons of one release work with each other only. An editor or a game on another
-release's addon is refused with the command that brings it into step. A rename or a removal ships in
-a minor.
+release's addon is refused with the command that brings it into step.
 
 ## What every language in here is held to
 

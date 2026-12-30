@@ -96,7 +96,7 @@ count as code.
 
 Release in batches, not per fix. Every release raises the pin in each game, and each raise costs
 that game a whole gate of an hour or more. Merge fixes as they are done. Cut a release once the
-batch holds something a game needs, such as a fix a game reported or a fault a game would hit.
+batch holds something a game or an outside user needs, such as a fix either one reported.
 A release that changes nothing a game runs, such as a description alone, waits for the next one.
 
 ### What gets built
@@ -104,7 +104,7 @@ A release that changes nothing a game runs, such as a description alone, waits f
 Issues from the owner, faults from the owner's downstream projects and your own findings are
 implemented directly. Read an issue filed by anyone else and reproduce it if that is cheap. Put the
 finding to the owner with a recommendation instead of a pull request. Tell them apart by the issue's
-author, not its content.
+author, not its content. The person who reported it gets an answer, and hears when the fix is out.
 
 A fault is fixed when a user hit it: a game's report, a CI failure or a run that went wrong. A fault
 a check or probe found that no user hit is named in the check report and is not filed. It neither
@@ -135,11 +135,17 @@ minor is still a patch until then.
 **Never cut a major, and never ask for one.** Neither `major` nor an exact `2.0.0` is an option here,
 however ready anything looks.
 
-Nothing is kept working for an older release while gdharness has no users outside the owner's own
-projects. The server and the addons of one release work with each other only. An editor or a game
-on another release's addon is refused with the command that brings it into step. No fallback, alias
-or old reading is kept for it. A rename or a removal goes out in a minor the owner approved, as
-`.github/CONTRIBUTING.md` says under Versions.
+gdharness has users outside the owner's own projects, and every change is weighed for them too:
+
+- A tool, op, argument, answer field, command or flag that shipped keeps working. When a better name
+  arrives, the old one stays and its answer names the new one. Only a minor the owner approved takes
+  the old one out.
+- A file an older release wrote in a project is still read, or `upgrade` rewrites it.
+- The server and the addons of one release work with each other only. An editor or a game on another
+  release's addon is refused with the command that brings it into step.
+- A pull request that changes what a call does or answers says so in its body, with what a caller
+  has to do.
+- A security fault is fixed in a patch. Its advisory is published once the owner has agreed to the text.
 
 ### Merging and cutting a release
 
