@@ -163,7 +163,12 @@ export async function testAnExportedDebugBuildIsReadThroughItsRuntime(): Promise
         'config_version=5\n\n[application]\nconfig/name="DrivenExport"\nrun/main_scene="res://main.tscn"\n\n' +
         '[autoload]\n\nGdharnessRuntime="*res://gdharness/loader.gd"\n\n' +
         '[editor_plugins]\n\nenabled=PackedStringArray("res://addons/gdharness_editor/plugin.cfg")\n',
-      'main.tscn': '[gd_scene format=3]\n\n[node name="Main" type="Node"]\n',
+      'main.tscn':
+        '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://main.gd" id="1"]\n\n' +
+        '[node name="Main" type="Node"]\nscript = ExtResource("1")\n',
+      // A relative path is written into the game's working folder.
+      'main.gd':
+        'extends Node\n\n\nfunc _ready() -> void:\n\tFileAccess.open("working-folder.probe", FileAccess.WRITE).close()\n',
       'export_presets.cfg': PACK_PRESET,
     });
     for (const addon of ['gdharness_editor', 'gdharness_runtime']) {
@@ -174,14 +179,16 @@ export async function testAnExportedDebugBuildIsReadThroughItsRuntime(): Promise
       'addons/gdharness_runtime/.gdharness-version': `${SERVER_VERSION}\n`,
       'addons/gdharness_runtime/.gdharness-digest': `${shippedRuntimeDigest()}\n`,
     });
-    // The server's working folder, which an exported game's FileAccess falls through to.
+    // An exported game's FileAccess falls through to its working folder, here or the server's.
     const elsewhere = join(root, 'elsewhere');
-    writeTree(elsewhere, { 'addons/gdharness_runtime/.gdharness-version': '99.99.99\n' });
+    for (const folder of [elsewhere, join(root, 'builds')]) {
+      writeTree(folder, { 'addons/gdharness_runtime/.gdharness-version': '99.99.99\n' });
+    }
 
     // A pack run with the engine as the executable, since the engine legs have no export templates.
     const env = withBlankTemplates(godotPath, join(root, 'data'));
     const build = join(root, 'builds', process.platform === 'win32' ? 'game.exe' : 'game.x86_64');
-    mkdirSync(dirname(build));
+    mkdirSync(dirname(build), { recursive: true });
     const engine = (args: readonly string[]): void => {
       const ran = spawnSyncHidden(godotPath, ['--headless', '--path', project, ...args], {
         encoding: 'utf8',
@@ -242,6 +249,10 @@ export async function testAnExportedDebugBuildIsReadThroughItsRuntime(): Promise
       const tree = JSON.stringify(await call('runtime_inspect', { op: 'tree', depth: 1, ...chosen }));
       assert.match(tree, /"GdharnessRuntime".*"Main"/s, `${JSON.stringify(chosen)}: ${tree}`);
     }
+    assert.ok(
+      existsSync(join(root, 'builds', 'working-folder.probe')),
+      'the game runs in the folder of its build',
+    );
     const status = await call('editor_status', {});
     assert.deepEqual(
       asArray(get(status, 'game', 'runtimes')).map((game) => get(game, 'addonVersion')),

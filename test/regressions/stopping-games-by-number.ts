@@ -9,13 +9,14 @@ import { RUNTIME_PROTOCOL } from '../../src/runtime-announcements.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { shippedRuntimeDigest } from '../../src/setup.js';
 import type { ChildProcess } from '../../src/spawn.js';
-import { spawnHidden } from '../../src/spawn.js';
+import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { greeting } from '../support/greeting.js';
 import { asNumber, asObject, get, text } from '../support/json.js';
 import { parseTextContent, textOf } from '../support/json-rpc.js';
 import { MetProcesses } from '../support/met.js';
-import { killTheTree } from '../support/regression/other-project-editor.js';
+import { jsonOf, killTheTree } from '../support/regression/other-project-editor.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
+import { standInEngine } from '../support/regression/playing-editor.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { delay, isAlive } from '../support/regression/waiting.js';
 import { reservePort, ServerProcess } from '../support/server.js';
@@ -389,5 +390,86 @@ export async function testAStopByNumberNamingAnotherProjectSaysWhoseGameItIs(): 
     }
     await delay(500);
     rmSync(root, { recursive: true, force: true });
+  }
+}
+
+export async function testAStopByNumberEndsItsRunWhenItsAnnouncementNamesAnothers(): Promise<void> {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-own-number-'));
+  const runtimeDir = join(root, 'runtime');
+  mkdirSync(runtimeDir);
+  const projectOf = (name: string): string => {
+    const dir = join(root, name);
+    mkdirSync(dir);
+    writeFileSync(
+      join(dir, 'project.godot'),
+      `; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="${name}"\n`,
+    );
+    return dir;
+  };
+  const first = projectOf('first');
+  const second = projectOf('second');
+  const source = join(root, 'build.ts');
+  const build = join(root, process.platform === 'win32' ? 'build.exe' : 'build');
+  writeFileSync(source, 'setTimeout(() => {}, 120_000);\n');
+  const built = spawnSyncHidden(process.execPath, ['build', '--compile', source, '--outfile', build], {
+    encoding: 'utf8',
+  });
+  assert.equal(built.status, 0, `the stand-in build is compiled: ${built.stderr}`);
+  const server = new ServerProcess({
+    env: { GODOT_PATH: standInEngine(), GDHARNESS_PROJECT: first, GDHARNESS_RUNTIME_DIR: runtimeDir },
+  });
+  const met = new MetProcesses();
+  try {
+    await server.initialize('regression-test');
+    const run = async (args: Record<string, unknown>): Promise<string> =>
+      textOf(await server.request('tools/call', { name: 'editor_run', arguments: args })) ?? '';
+    const start = async (projectPath: string): Promise<number> => {
+      const said = await run({
+        op: 'start',
+        projectPath,
+        executable: build,
+        headless: true,
+        runtimeWaitMs: 0,
+      });
+      const pid = asNumber(get(jsonOf(said, 'editor_run start'), 'pid'));
+      await met.meet(pid);
+      return pid;
+    };
+    const asked = await start(first);
+    const other = await start(second);
+    writeFileSync(
+      join(runtimeDir, `runtime-${asked}.json`),
+      JSON.stringify({
+        protocol: RUNTIME_PROTOCOL,
+        pid: asked,
+        port: 51_998,
+        address: '127.0.0.1',
+        project: { name: 'second', path: second },
+        addon_version: SERVER_VERSION,
+        addon_digest: shippedRuntimeDigest(),
+      }),
+      'utf8',
+    );
+
+    assert.equal(
+      await run({ op: 'stop', pid: asked, projectPath: second, graceful: false }),
+      `The run this server holds is of ${first}, not ${second}, so nothing was stopped. A run of ${second} is held by the server that started it, in that project's own session.`,
+    );
+    assert.ok(isAlive(asked) && isAlive(other), 'a refused stop ends neither run');
+    const stopped = jsonOf(
+      await run({ op: 'stop', pid: asked, projectPath: first, graceful: false }),
+      'editor_run stop',
+    );
+    assert.deepEqual(
+      [get(stopped, 'stopped'), get(stopped, 'endedPid')],
+      [true, asked],
+      JSON.stringify(stopped),
+    );
+    assert.equal(await met.gone(asked, 10_000), true, `pid ${asked} should be gone`);
+    assert.ok(isAlive(other), 'and the other run goes on');
+  } finally {
+    await met.end();
+    await server.stop();
+    sweep(root);
   }
 }
