@@ -128,9 +128,7 @@ func _check_a_client_that_stopped_reading(node: Runtime) -> void:
 	if not _pump(node, talker, func() -> bool: return node._clients.size() == 2):
 		_fail("the runtime never accepted the second client, with the first one not reading")
 		return
-	var asked: PackedByteArray = (
-		(JSON.stringify({ "id": 1, "command": "ping", "params": {} }) + "\n").to_utf8_buffer()
-	)
+	var asked: PackedByteArray = _asking(node, 1)
 	Checked.done(talker.put_data(asked), "asking over the socket")
 
 	var answered: Callable = func() -> bool:
@@ -160,6 +158,15 @@ func _check_a_client_that_stopped_reading(node: Runtime) -> void:
 		return second_lines.size() >= 3
 	if not _pump(node, talker, answered_again):
 		_fail("the runtime stopped answering after a client left mid-reply: %s" % str(second_lines))
+
+
+func _request(node: Runtime, id: int, command: String = "ping") -> String:
+	var request: Dictionary = { "id": id, "command": command, "params": {}, "key": node._key }
+	return JSON.stringify(request) + "\n"
+
+
+func _asking(node: Runtime, id: int) -> PackedByteArray:
+	return _request(node, id).to_utf8_buffer()
 
 
 func _check_a_script_run_serves_nobody(directory: String) -> void:
@@ -273,9 +280,10 @@ func _greeted_client(node: Runtime) -> StreamPeerTCP:
 		_fail("the runtime never accepted the client")
 		return null
 
+	Checked.done(client.put_data(_asking(node, 6)), "asking with the key")
 	var greeted: Callable = func() -> bool:
 		_drain(client)
-		return lines.size() >= 1
+		return lines.size() >= 2
 	if not _pump(node, client, greeted):
 		_fail("no welcome arrived")
 		return null
@@ -285,22 +293,19 @@ func _greeted_client(node: Runtime) -> StreamPeerTCP:
 	var commands: Array = welcome.get("commands", [])
 	if not commands.has("ping") or not commands.has("get_tree"):
 		_fail("the welcome should list the commands: %s" % lines[0])
+	lines.remove_at(1)
 	return client
 
 
 func _check_requests_however_they_are_written(node: Runtime, client: StreamPeerTCP) -> bool:
 	var batch: String = (
-		JSON.stringify({ "id": 7, "command": "ping", "params": {} })
-		+ "\n"
-		+ JSON.stringify({ "id": 8, "command": "nonesuch", "params": {} })
-		+ "\n"
+		_request(node, 7)
+		+ _request(node, 8, "nonesuch")
 		+ JSON.stringify({ "command": "ping", "params": {} })
 		+ "\n"
 	)
 	Checked.done(client.put_data(batch.to_utf8_buffer()), "sending the batch")
-	var split: PackedByteArray = (
-		(JSON.stringify({ "id": 9, "command": "ping", "params": {} }) + "\n").to_utf8_buffer()
-	)
+	var split: PackedByteArray = _asking(node, 9)
 	Checked.done(client.put_data(split.slice(0, 10)), "sending the first half")
 	var three_answered: Callable = func() -> bool:
 		_drain(client)

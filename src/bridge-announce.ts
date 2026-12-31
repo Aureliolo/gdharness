@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { errorMessage } from './errors.js';
@@ -19,6 +20,9 @@ export interface BridgeAnnouncement {
 }
 
 export const BRIDGE_ANNOUNCE_PROTOCOL = 1;
+
+export const BRIDGE_KEY = randomBytes(32).toString('hex');
+export const BRIDGE_KEY_HEADER = 'x-gdharness-key';
 
 export function readAnnouncement(path: string): BridgeAnnouncement | null {
   try {
@@ -81,7 +85,8 @@ export async function announceBridge(
   const path = announcementPath(projectPath);
   try {
     mkdirSync(dirname(path), { recursive: true });
-    const announcement: BridgeAnnouncement = {
+    const announcement: BridgeAnnouncement & { key: string } = {
+      key: BRIDGE_KEY,
       protocol: BRIDGE_ANNOUNCE_PROTOCOL,
       host: bridge.host,
       port: bridge.port,
@@ -89,7 +94,7 @@ export async function announceBridge(
       version: bridge.version,
       startedAt: new Date().toISOString(),
     };
-    if (!(await writeWholeAsync(path, `${JSON.stringify(announcement, null, 2)}\n`))) {
+    if (!(await writeWholeAsync(path, `${JSON.stringify(announcement, null, 2)}\n`, 0o600))) {
       console.error(`[SERVER] Could not announce the editor bridge at ${path}.`);
       return null;
     }

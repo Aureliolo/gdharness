@@ -107,6 +107,11 @@ any older `servers.log.1`.
 | Runtime             | TCP loopback, server connects to the game     | assigned by the OS | `GDHARNESS_RUNTIME_DIR` for the announce file | Game running, autoload registered, debug build |
 | Headless operations | Process, one per call                         | none               | `GODOT_PATH` for the binary                   | Nothing                                        |
 
+The runtime and the editor bridge require a key on local connections, which a client reads from
+the game's announce file or from `.godot/gdharness-bridge.json` and sends back. The bridge also
+takes no connection with an `Origin` header, its only check on a server with no project to announce
+in. Outside Windows only your user can read the two files, and on Windows their folders decide.
+
 ### Godot's three editor ports are per machine
 
 Godot keeps the language server, debug adapter and debugger ports in its editor settings. Those are

@@ -19,6 +19,7 @@ const MAX_RECONNECT_DELAY: float = 30.0
 const ELSEWHERE_CLOSE_CODE: int = 4001
 const ONE_SHOT_CLOSE_CODE: int = 4002
 const TAKEN_CLOSE_CODE: int = 4000
+const KEYLESS_CLOSE_CODE: int = 4003
 const LSP_SETTING: String = "network/language_server/remote_port"
 const DAP_SETTING: String = "network/debug_adapter/remote_port"
 const DEBUGGER_SETTING: String = "network/debug/remote_port"
@@ -225,23 +226,27 @@ func _give_up_on_this_address() -> void:
 # OS.is_process_running answers only for a child of the caller on Unix, so a leftover is tried
 # instead.
 func announced_url() -> String:
-	if not FileAccess.file_exists(ANNOUNCEMENT):
-		return ""
-	var file: FileAccess = FileAccess.open(ANNOUNCEMENT, FileAccess.READ)
-	if file == null:
-		return ""
-	var said: Variant = GdhRead.json_or_null(file.get_as_text())
-	file.close()
-	if not said is Dictionary:
-		return ""
-
-	var announcement: Dictionary = said
-	if GdhRead.as_int(announcement.get("protocol", 0)) != ANNOUNCE_PROTOCOL:
-		return ""
+	var announcement: Dictionary = _announcement()
 	var port: int = GdhRead.as_int(announcement.get("port", 0))
 	if port < 1 or port > 65535:
 		return ""
 	return server_address(str(announcement.get("host", "127.0.0.1")), port)
+
+
+func _announcement() -> Dictionary:
+	if not FileAccess.file_exists(ANNOUNCEMENT):
+		return {}
+	var file: FileAccess = FileAccess.open(ANNOUNCEMENT, FileAccess.READ)
+	if file == null:
+		return {}
+	var said: Variant = GdhRead.json_or_null(file.get_as_text())
+	file.close()
+	if not said is Dictionary:
+		return {}
+	var announcement: Dictionary = said
+	if GdhRead.as_int(announcement.get("protocol", 0)) != ANNOUNCE_PROTOCOL:
+		return {}
+	return announcement
 
 
 static func server_address(host: String, port: int) -> String:
@@ -306,6 +311,10 @@ func _dial() -> void:
 	_connecting_for = 0.0
 	socket.outbound_buffer_size = ANSWER_BYTES
 	socket.inbound_buffer_size = REQUEST_BYTES
+	var key: String = str(_announcement().get("key", ""))
+	socket.handshake_headers = (
+		PackedStringArray() if key == "" else PackedStringArray(["x-gdharness-key: " + key])
+	)
 	var err: Error = socket.connect_to_url(server_url)
 	if err != OK:
 		push_error("[gdharness] Failed to connect to %s: %s" % [server_url, error_string(err)])
@@ -435,7 +444,7 @@ func _read_marker(path: String) -> String:
 func _handle_disconnect() -> void:
 	_is_connected = false
 	_said_elsewhere()
-	if socket.get_close_code() in [ELSEWHERE_CLOSE_CODE, TAKEN_CLOSE_CODE]:
+	if socket.get_close_code() in [ELSEWHERE_CLOSE_CODE, TAKEN_CLOSE_CODE, KEYLESS_CLOSE_CODE]:
 		last_heard = _heard_before
 	if socket.get_close_code() == ONE_SHOT_CLOSE_CODE:
 		_should_reconnect = false
@@ -473,6 +482,11 @@ static func refusal_note(code: int, url: String, reason: String) -> String:
 			)
 			% url
 		)
+	if code == KEYLESS_CLOSE_CODE:
+		return "[gdharness] %s refused this editor: %s. It tries again, reading the file anew." % [
+			url,
+			reason,
+		]
 	return ""
 
 

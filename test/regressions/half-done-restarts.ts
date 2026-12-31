@@ -14,6 +14,7 @@ import { WebSocket } from 'ws';
 import { alive } from '../../src/alive.js';
 import { noteRestartBegun, restartNotePath, restartOwed } from '../../src/restart-note.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
+import { bridgeKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
@@ -148,7 +149,7 @@ export async function testARestartLeftHalfDoneIsSaid(): Promise<void> {
       quitAt: '2026-09-20T19:39:30.000Z',
       byPid: 4242,
     });
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {

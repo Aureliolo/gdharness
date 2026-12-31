@@ -24,6 +24,7 @@ import {
 import { installAddons } from '../../src/setup.js';
 import type { ChildProcess } from '../../src/spawn.js';
 import { spawnHidden } from '../../src/spawn.js';
+import { bridgeKeyHeaders } from '../support/bridge-key.js';
 import { untilNothingRunsUnder } from '../support/engines.js';
 import { greeting } from '../support/greeting.js';
 import { asNumber, get, text } from '../support/json.js';
@@ -287,7 +288,7 @@ async function callWaitsForTheEditorThatArrives(run: AwaitedEditorRun): Promise<
   const asked = sceneCreate();
   await delay(1_500);
   const invoked: string[] = [];
-  const arriving = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+  const arriving = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project));
   run.socket = arriving;
   await new Promise<void>((settle, reject) => {
     arriving.once('open', () => {
