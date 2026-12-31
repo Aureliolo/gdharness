@@ -41,7 +41,7 @@ export function normalizeLSPError(error: unknown, port: number): string {
       error.message.includes('Failed to connect to Godot LSP') ||
       error.message.includes('socket closed')
     ) {
-      return `Godot LSP is unavailable on port ${port}. Start the Godot editor and enable Language Server in Editor Settings, or set GDHARNESS_LSP_PORT to the port it serves.`;
+      return `Godot LSP is unavailable on port ${port}. editor_launch opens the project's editor, which runs the language server. Ask the user to enable Language Server in Editor Settings, or to set GDHARNESS_LSP_PORT to the port it serves.`;
     }
     if (error instanceof LSPTimeout && error.method === 'initialize') {
       return `The language server on port ${port} took the connection and did not answer initialize within ${String(error.seconds)}s. Godot reads every script in the project before it answers the first initialize after its editor starts, and goes on reading after this call stops waiting, so call again once the editor has settled.`;

@@ -71,7 +71,9 @@ export async function testEveryToolTellsAClientWhatItCanChange(): Promise<void> 
     }
 
     assert.equal(classOf('editor_status'), 'read', 'a status read changes nothing');
-    assert.equal(classOf('runtime_inspect'), 'read', 'nor does inspecting the game');
+    for (const tool of ['runtime_inspect', 'runtime_wait']) {
+      assert.equal(classOf(tool), 'destructive', `${tool} can call a method of the game's own`);
+    }
     assert.equal(classOf('scene_animation'), 'destructive', 'scene_animation can remove an animation');
     assert.equal(classOf('runtime_input'), 'additive', 'input is what a player could send');
     assert.equal(classOf('scene_node'), 'destructive', 'scene_node can delete a node');
@@ -89,7 +91,7 @@ export async function testEveryToolTellsAClientWhatItCanChange(): Promise<void> 
     }
     assert.deepEqual(
       counts,
-      { read: 14, additive: 4, destructive: 14 },
+      { read: 12, additive: 4, destructive: 16 },
       'each class holds what the table holds',
     );
 

@@ -25,6 +25,7 @@ interface ToolSpecBase {
   readonly requires: readonly string[];
   readonly defaultOperation?: string;
   readonly openWorld?: true;
+  readonly callsGameCode?: true;
 }
 
 export type ToolSpec = ToolSpecBase &
