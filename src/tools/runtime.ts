@@ -94,7 +94,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       includeHidden: {
         type: 'boolean',
         ops: ['text', 'find'],
-        description: 'Count hidden and off-viewport nodes. Default: text false, find true.',
+        description: 'Count hidden and off-viewport nodes. text: default false. find: default true.',
       },
       metrics: {
         type: 'array',
@@ -729,8 +729,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         type: 'integer',
         minimum: 1,
         ops: ['signal', 'recorded'],
-        description:
-          'From an earlier watch, used up by the answer. For signal, replaces nodePath and signal.',
+        description: 'An earlier watch, used up by the answer. With signal, replaces nodePath and signal.',
       },
       property: {
         type: 'string',
