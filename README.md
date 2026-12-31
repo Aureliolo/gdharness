@@ -182,85 +182,91 @@ Godot before 4.7 is not tested. CI runs 4.7 and 4.8.
 
 - `project_info`: A project's name, main scene, Godot version and file counts.
 - `project_settings`: project.godot, the input map, autoloads, plugins, audio buses and new
-  projects. Ops: get, create project, set, unset, add autoload, remove autoload, set main scene, add
-  input action, remove input action, enable plugin, disable plugin, add audio bus, remove audio bus,
-  set audio bus effect, set audio bus volume, rename audio bus, set audio bus send.
+  projects. Ops: `get`, `create_project`, `set`, `unset`, `add_autoload`, `remove_autoload`,
+  `set_main_scene`, `add_input_action`, `remove_input_action`, `enable_plugin`, `disable_plugin`,
+  `add_audio_bus`, `remove_audio_bus`, `set_audio_bus_effect`, `set_audio_bus_volume`,
+  `rename_audio_bus`, `set_audio_bus_send`.
 - `project_search`: Searches and lists project files.
-- `project_dependencies`: What depends on what, unused files and a map of the scripts. Ops: list,
-  unused, map.
+- `project_dependencies`: What depends on what, unused files and a map of the scripts. Ops: `list`,
+  `unused`, `map`.
 - `project_import`: Asset import settings, UID repair, the class list and free CC0 textures, skies
-  and models. Ops: status, options, set options, reimport, uid, refresh uids, refresh classes,
-  search assets, fetch asset.
+  and models. Ops: `status`, `options`, `set_options`, `reimport`, `uid`, `refresh_uids`,
+  `refresh_classes`, `search_assets`, `fetch_asset`.
 - `project_export`: Exports builds, web included, keeps export presets, deploys to Android and reads
-  its logs. Ops: list, run, deploy, device log, add preset, set preset, remove preset.
+  its logs. Ops: `list`, `run`, `deploy`, `device_log`, `add_preset`, `set_preset`, `remove_preset`.
 - `project_test`: Runs gdUnit4 and GUT test suites.
 
 ### Scene tools
 
-- `scene_create`: Creates and saves scene files. Ops: create, save, save as.
+- `scene_create`: Creates and saves scene files. Ops: `create`, `save`, `save_as`.
 - `scene_tree`: Reads a scene file's node hierarchy.
 - `scene_node`: Nodes, properties, groups, scene instancing, lights, cameras, environment,
   TileMapLayer tilemaps, GridMap, CSG, navigation regions and baking, physics bodies, collision
-  shapes and layers, MultiMesh and particle presets. Ops: add, get, set, measure, duplicate,
-  reparent, delete, change type, save branch, batch, set tilemap cells, set gridmap cells, add
-  collision, bake csg, set multimesh, bake navigation, run.
-- `scene_signal`: Connects and lists signals. Ops: connect, disconnect, list.
+  shapes and layers, MultiMesh and particle presets. Ops: `add`, `get`, `set`, `measure`,
+  `duplicate`, `reparent`, `delete`, `change_type`, `save_branch`, `batch`, `set_tilemap_cells`,
+  `set_gridmap_cells`, `add_collision`, `bake_csg`, `set_multimesh`, `bake_navigation`, `run`.
+- `scene_signal`: Connects and lists signals. Ops: `connect`, `disconnect`, `list`.
 - `scene_animation`: AnimationPlayer animations and AnimationTree state machines and blend trees.
-  Ops: read, read states, create, add track, remove track, set, rename, remove, add state, add blend
-  node, add blend point, connect blend, remove state, connect states, disconnect states.
+  Ops: `read`, `read_states`, `create`, `add_track`, `remove_track`, `set`, `rename`, `remove`,
+  `add_state`, `add_blend_node`, `add_blend_point`, `connect_blend`, `remove_state`,
+  `connect_states`, `disconnect_states`.
 
 ### Script tools
 
-- `script_edit`: Creates and changes GDScript and C#, renames across the project. Ops: create,
-  modify, rename, fix warnings.
+- `script_edit`: Creates and changes GDScript and C#, renames across the project. Ops: `create`,
+  `modify`, `rename`, `fix_warnings`.
 - `script_info`: Structure, completion, hover, definitions and references in GDScript and C#. Ops:
-  structure, symbols, completion, hover, definition, references.
+  `structure`, `symbols`, `completion`, `hover`, `definition`, `references`.
 - `script_diagnostics`: Errors and warnings in GDScript and shaders, and C# build errors, without
   running the game.
 
 ### Resource tools
 
 - `resource_edit`: Resources, shaders, materials, TileSets, themes for UI, file moves, reference
-  repair and undo history for changed files. Ops: repair, read, create, modify, create shader,
-  create tileset, create mesh library, set theme color, set theme font size, remove theme item,
-  move, copy, delete, replace, history, restore, write text.
+  repair and undo history for changed files. Ops: `repair`, `read`, `create`, `modify`,
+  `create_shader`, `create_tileset`, `create_mesh_library`, `set_theme_color`,
+  `set_theme_font_size`, `remove_theme_item`, `move`, `copy`, `delete`, `replace`, `history`,
+  `restore`, `write_text`.
 
 ### Editor tools
 
 - `editor_launch`: The live editor: opens, restarts and closes it, selects nodes, opens scenes. Ops:
-  open, restart, close, rebind, selection, select, scenes, open scene, close scene, script, open
-  script, message, main screen.
+  `open`, `restart`, `close`, `rebind`, `selection`, `select`, `scenes`, `open_scene`,
+  `close_scene`, `script`, `open_script`, `message`, `main_screen`.
 - `editor_run`: Runs and playtests the game, checks that it boots and profiles its GDScript. Ops:
-  start, stop, check, save damage, wait, explore, profile.
-- `editor_output`: Errors, warnings and logs from the game and the editor. Ops: run, editor.
+  `start`, `stop`, `check`, `save_damage`, `wait`, `explore`, `profile`.
+- `editor_output`: Errors, warnings and logs from the game and the editor. Ops: `run`, `editor`.
 - `editor_status`: Whether the editor addon is connected and which games are running.
 - `editor_rescan`: Makes the editor pick up files written outside it.
 - `editor_capture`: Screenshots of the editor's 2D or 3D view.
-- `editor_classes`: The Godot class reference and manual. Ops: query, info, inheritance, page.
+- `editor_classes`: The Godot class reference and manual. Ops: `query`, `info`, `inheritance`,
+  `page`.
 
 ### Runtime tools
 
 - `runtime_inspect`: The live node tree of the running game, its text, properties and performance.
-  Ops: tree, text, find, rect, property, metrics, accessibility.
+  Ops: `tree`, `text`, `find`, `rect`, `property`, `metrics`, `accessibility`.
 - `runtime_invoke`: Sets properties, calls methods and runs GDScript in the running game, freezes
-  and steps it. Ops: set, call, freeze, step, resume, run, commands, command, result.
-- `runtime_capture`: Screenshots and clips of the running game. Ops: screenshot, viewport, clip,
-  collect.
+  and steps it. Ops: `set`, `call`, `freeze`, `step`, `resume`, `run`, `commands`, `command`,
+  `result`.
+- `runtime_capture`: Screenshots and clips of the running game. Ops: `screenshot`, `viewport`,
+  `clip`, `collect`.
 - `runtime_input`: Simulates input: clicks, keys, mouse, touch, gamepad, recordings and play tests.
-  Ops: click, choose, action, key, text, mouse click, mouse motion, mouse drag, touch, touch drag,
-  joypad button, joypad motion, record, save recording, replay, sequence.
-- `runtime_wait`: Waits for frames, time, signals, values or words on screen. Ops: frames, seconds,
-  signal, watch, recorded, until.
+  Ops: `click`, `choose`, `action`, `key`, `text`, `mouse_click`, `mouse_motion`, `mouse_drag`,
+  `touch`, `touch_drag`, `joypad_button`, `joypad_motion`, `record`, `save_recording`, `replay`,
+  `sequence`.
+- `runtime_wait`: Waits for frames, time, signals, values or words on screen. Ops: `frames`,
+  `seconds`, `signal`, `watch`, `recorded`, `until`.
 
 ### Debug tools
 
-- `debug_breakpoint`: Debugger breakpoints. Ops: set, remove, list.
-- `debug_control`: Pauses, steps and resumes the debugged game. Ops: pause, continue, step over,
-  step into, step out.
-- `debug_state`: Stack, variables and expressions where the game stopped. Ops: stack, variables,
-  evaluate, output, messages.
-- `debug_objects`: Memory leak checks: object snapshots that show what stays alive. Ops: snapshot,
-  diff.
+- `debug_breakpoint`: Debugger breakpoints. Ops: `set`, `remove`, `list`.
+- `debug_control`: Pauses, steps and resumes the debugged game. Ops: `pause`, `continue`,
+  `step_over`, `step_into`, `step_out`.
+- `debug_state`: Stack, variables and expressions where the game stopped. Ops: `stack`, `variables`,
+  `evaluate`, `output`, `messages`.
+- `debug_objects`: Memory leak checks: object snapshots that show what stays alive. Ops: `snapshot`,
+  `diff`.
 
 <!-- tools:end -->
 

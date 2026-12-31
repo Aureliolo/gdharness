@@ -75,7 +75,7 @@ function readmeTools(): string {
     }
     const names = Object.keys(tool.operations ?? {});
     ops += names.length;
-    const listed = names.map((name) => name.replaceAll('_', ' ')).join(', ');
+    const listed = names.map((name) => `\`${name}\``).join(', ');
     lines.push(wrapped(`\`${tool.name}\`: ${says}.${listed === '' ? '' : ` Ops: ${listed}.`}`));
   }
   return [
