@@ -112,7 +112,8 @@ Then tell me what is left for me to do.
   the project in git, as with any coding agent, and keep your agent's config, such as `.mcp.json`,
   out of it, since it holds this PC's paths.
 - **You can hold it back.** Tools that only read are marked read-only. Allow those, and have your
-  agent ask before the rest.
+  agent ask before the rest. **Pause agent** in the editor's gdharness dock refuses every call that
+  writes or runs something in that project until you turn it off.
 - **It listens on your own machine only,** unless you set another address, and the part inside the
   game stays off in a release build.
 - **It sends no telemetry** and needs no account or key. It asks npm whether a newer release exists.

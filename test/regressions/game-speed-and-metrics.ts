@@ -5,8 +5,40 @@ import { asNumber, get } from '../support/json.js';
 import { parseTextContent } from '../support/json-rpc.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { withAPlayingEditor } from '../support/regression/playing-editor.js';
+import { PROBE_SCENE_HEAD, withAHeadlessProbeGame } from '../support/regression/probe-game.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { delay } from '../support/regression/waiting.js';
+
+export async function testAWaitAndAnExpectCompareAPerformanceFigure(): Promise<void> {
+  await withAHeadlessProbeGame(
+    'figures',
+    PROBE_SCENE_HEAD,
+    { 'main.gd': 'extends Control\n' },
+    async (call, said) => {
+      const until = { op: 'until', nodePath: 'Performance', property: 'object_node_count' };
+      const met = await call('runtime_wait', { ...until, value: 1, compare: '>=' });
+      assert.equal(get(met, 'met'), true, JSON.stringify(met));
+      assert.ok(asNumber(get(met, 'value'), JSON.stringify(met)) >= 1, JSON.stringify(met));
+      const unmet = await call('runtime_wait', { ...until, value: 1_000_000, compare: '>', timeoutMs: 100 });
+      assert.equal(get(unmet, 'met'), false, JSON.stringify(unmet));
+
+      const unknown = await said('runtime_wait', { ...until, property: 'draw_calls', value: 1 });
+      assert.match(unknown, /Unknown metrics: draw_calls\. Available: .*render_total_draw_calls/);
+
+      const expect = { nodePath: 'Performance', property: 'object_orphan_node_count', compare: '<=' };
+      const held = await call('runtime_input', {
+        op: 'sequence',
+        steps: [{ expect: { ...expect, value: 1000 } }],
+      });
+      assert.equal(get(held, 'passed'), true, JSON.stringify(held));
+      const past = await call('runtime_input', {
+        op: 'sequence',
+        steps: [{ expect: { ...expect, value: -1 }, timeoutMs: 100 }],
+      });
+      assert.equal(get(past, 'passed'), false, JSON.stringify(past));
+    },
+  );
+}
 
 export async function testAWordsWaitLeavesTheGameItsSpeed(): Promise<void> {
   const engine = resolveGodotPath();

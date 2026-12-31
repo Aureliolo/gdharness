@@ -42,7 +42,7 @@ func wait_until(params: Dictionary) -> Dictionary:
 		return _out_of_range("timeout_ms", timeout_ms, 1, CEILING_MSEC)
 	if node_path.is_empty():
 		return { "type": "error", "message": "Node path required" }
-	var standing: Dictionary = GdhValues.node_at(_host.get_tree().root, node_path)
+	var standing: Dictionary = _standing(node_path, says)
 	if standing.has("message"):
 		return standing
 	var both: String = _says_and_property(says, property, params)
@@ -56,7 +56,7 @@ func wait_until(params: Dictionary) -> Dictionary:
 		return { "type": "error", "message": unasked }
 	var compare: String = str(params.get("compare", "=="))
 
-	var node: Node = standing["node"]
+	var node: Object = standing["node"]
 
 	var watched: Dictionary = _watched(node, node_path, property, request_errors)
 	if watched.has("message"):
@@ -91,6 +91,14 @@ func wait_until(params: Dictionary) -> Dictionary:
 			return watched
 		current = watched["value"]
 	return _condition_answer(params, watched, wanted, Time.get_ticks_msec() - started, frames)
+
+
+func _standing(node_path: String, says: String) -> Dictionary:
+	var standing: Dictionary = GdhValues.node_at(_host.get_tree().root, node_path)
+	if not standing.has("message") or node_path != "Performance" or not says.is_empty():
+		return standing
+	var queries: Object = _host.call(&"_module", "runtime_queries.gd")
+	return { "node": GdhFigures.new(queries) }
 
 
 static func _named_value(by_name: Array, value: Variant) -> Variant:
@@ -203,7 +211,7 @@ static func _property_wait_unasked(property: String, params: Dictionary) -> Stri
 
 
 func _wait_in_order(
-	node: Node, params: Dictionary, current: Variant, timeout_ms: int
+	node: Object, params: Dictionary, current: Variant, timeout_ms: int
 ) -> Dictionary:
 	var request_errors: GdhCallErrors.GdhCollected = GdhCallErrors.bound()
 	var node_path: String = str(params.get("path", ""))
@@ -353,7 +361,7 @@ static func _enum_by_name(watched: Dictionary, sent: Variant, node_path: String)
 
 
 static func _watched(
-	node: Node, node_path: String, property: String, errors: GdhCallErrors.GdhCollected
+	node: Object, node_path: String, property: String, errors: GdhCallErrors.GdhCollected
 ) -> Dictionary:
 	var before: GdhCallErrors.GdhCollected = GdhCallErrors.bind(errors)
 	var looked: Dictionary = _look(node, node_path, property)
@@ -361,7 +369,10 @@ static func _watched(
 	return looked
 
 
-static func _look(node: Node, node_path: String, property: String) -> Dictionary:
+static func _look(node: Object, node_path: String, property: String) -> Dictionary:
+	if node is GdhFigures:
+		var figures: GdhFigures = node
+		return figures.read(property)
 	var reached: Dictionary = GdhPaths.walk_to(node, node_path, property)
 	if reached.has("message"):
 		return reached
@@ -455,6 +466,22 @@ func _wait_until_said(
 
 func _under(node_path: String) -> Node:
 	return _host.get_tree().root.get_node_or_null(node_path)
+
+
+class GdhFigures:
+	extends RefCounted
+	var _queries: Object
+
+	func _init(queries: Object) -> void:
+		_queries = queries
+
+
+	func read(metric: String) -> Dictionary:
+		var answer: Dictionary = _queries.call(&"get_metrics", { "metrics": [metric] })
+		if answer.has("message"):
+			return answer
+		var data: Dictionary = answer["data"]
+		return { "value": data[metric], "declared": TYPE_NIL, "declaration": {}, "holder": null }
 
 
 class GdhLook:

@@ -19,6 +19,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       'find with a glob that finds nothing says under note how many nodes it would find open at both ends. A bare word that names contain says how many do and what glob would have found them. A label with a line break is matched with the break in the words. A backslash followed by n counts as one.',
       "rect answers canvas, the node's own viewport, and window, where it is drawn in the game's window, through any embedded dialog or SubViewport. A 2D node answers where it stands. A sprite, collision shape, polygon or line also answers the rectangle it covers under covers. A 3D node answers the point to aim at, the middle of what it draws. It also answers the rectangle it covers, the camera that drew it, and behind_camera when it is not in front of one.",
       'rect of a Control answers visible and in_view. in_view is false when it is drawn wholly outside its viewport or a ScrollContainer holding it. drawn_over names what a pointer at its centre would reach instead, such as a dialog over the screen. What a ScrollContainer holds out of its sight is not in the tree until it is scrolled to.',
+      'rect without nodePath goes over every visible Control and answers faults, each with path and fault: outside_viewport (wholly outside), bigger_than_container (past a clipping ancestor, named under container), text_cut_off (a Label, a Button or a RichTextLabel that cannot scroll), overlapping (two clickable controls, the second under other). Content a ScrollContainer scrolls is not a fault, nor are buttons on a dialog over others. omitted counts faults past limit, and checked the controls looked at.',
       'metrics answers frame_time, the mean wall time of up to the last 120 frames (frames_timed). It includes the game, physics and the wait for the display. frame_time_max is the slowest. Both are in seconds, and null before a frame has passed. vsync says whether a frame waits for the display, and max_fps is the frame-rate cap, 0 for none.',
       "metrics counts frames and physics steps since the start under process_frames and physics_frames. physics_steps_per_second falls below physics_ticks_per_second when a frame needs more than max_physics_steps_per_frame or the editor's Game view slows it. fps, process_time_max and physics_time are the engine's monitors over the last second. memory_static is the engine's CPU-side allocation in bytes. render_video_mem_used, render_texture_mem_used and render_buffer_mem_used are the renderer's GPU memory in bytes.",
       'metrics with frames or seconds records that stretch and answers then: frames, seconds, frame_time_median, frame_time_p99 (one frame in a hundred is slower), frame_time_worst, memory_static at start and end, max_fps, vsync and the five slowest frames. Each has at (seconds into the recording), physics_steps and physics_time, nodes_added, nodes_removed, added (what was added most, by scene or class), objects_change and memory_change. Frames of a game frozen by runtime_invoke are left out. A recording ends after 120 seconds.',
@@ -84,9 +85,8 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         type: 'integer',
         minimum: 1,
         maximum: 5000,
-        ops: ['find', 'text', 'accessibility'],
-        description:
-          'find: nodes, default 100. text: lines, default 500. accessibility: elements, default all.',
+        ops: ['find', 'text', 'rect', 'accessibility'],
+        description: 'Default: find 100 nodes, text 500 lines, rect 50 faults, accessibility all.',
       },
       includeHidden: {
         type: 'boolean',
@@ -139,8 +139,8 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       },
       rect: {
         effect: 'read',
-        summary: "a node's rectangle or position in canvas and window pixels",
-        requires: ['nodePath'],
+        summary: "a node's place in pixels, or without nodePath the layout faults",
+        requires: [],
       },
       property: {
         effect: 'read',
@@ -675,9 +675,10 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
     name: 'runtime_wait',
     title: 'Wait in the running game',
     description:
-      'Waits on the running game. Arm a watch before the call that causes the change, since a change can be over before your next call. A call sent beside a wait can run during it, noted in ranAlongside. A game held by its debugger answers nothing until it resumes.',
+      'Waits on the running game. Arm a watch before the causing call, since a change can be over before your next one. A call sent beside a wait can run during it, noted in ranAlongside. A game held by its debugger answers nothing until resumed.',
     answer: [
       'until answers met, and value, the last reading of the property when the wait answered, whatever the wait asked for. A wait that was not met also answers waited_for, the value it compared against. elapsed_ms and frames say how long it waited.',
+      'until with nodePath "Performance" compares a figure runtime_inspect metrics answers, property being its name, such as fps, memory_static, object_orphan_node_count or render_total_draw_calls. A runtime_input sequence expect takes the same. A node at /root/Performance keeps the path.',
       'until with == or != answers outside_declared when the value waited for is not one the property declares. A number no value of an enum has, or one past an export range, is waited for all the same. A game may store one.',
       'until with says counts the frames the wait spanned and the looks it took. looking_ms and longest_hold_ms say how long the looks took. A wait that runs out while a hidden node holds the words says so under unseen_note. What is drawn over a node is not looked at, so words under a dialog or a panel count either way.',
       'signal with a watch answers at once, with fired_before_wait, when the signal fired after the watch was armed, and otherwise waits for it. times counts how often it fired, and args is what the first carried. fired_after_ms is the milliseconds from the arming to the first, and elapsed_ms how long the wait itself took. A watch that never fired says that one fired before the arming is not counted. The watch goes with the answer either way.',
@@ -706,7 +707,8 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       nodePath: {
         type: 'string',
         ops: ['signal', 'watch', 'until'],
-        description: 'Such as "/root/Main/Player" or "%Player". until with says defaults to /root.',
+        description:
+          'Such as "/root/Main/Player" or "%Player". says: default /root. "Performance": property names a metric.',
       },
       signal: {
         type: 'string',
@@ -718,7 +720,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         minimum: 1,
         ops: ['signal', 'recorded'],
         description:
-          'From an earlier watch, used up by the answer. signal takes it instead of nodePath and signal.',
+          'From an earlier watch, used up by the answer. With signal it replaces nodePath and signal.',
       },
       property: {
         type: 'string',
@@ -735,7 +737,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         type: 'string',
         enum: ['==', '!=', '>=', '<=', '>', '<'],
         ops: ['until'],
-        description: 'Default ==. Use >= or <= for a counter that steps.',
+        description: 'Default ==. Use >= or <= for counters that step.',
       },
       says: {
         type: 'string',
@@ -766,7 +768,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       },
       signal: {
         effect: 'read',
-        summary: 'wait for the signal and answer with what it carried, at once if the watch saw it fire',
+        summary: 'wait for the signal, answering what it carried, at once if the watch saw it fire',
         requires: [],
         requiresOneOf: [['nodePath', 'signal'], ['watch']],
         unmet: {

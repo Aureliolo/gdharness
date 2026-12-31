@@ -36,6 +36,33 @@ export async function testAReadOnlyServerRefusesWritesAndStillReads(): Promise<v
   );
 }
 
+export async function testAPausedProjectIsReadAndNotWritten(): Promise<void> {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-paused-'));
+  const marker = join(project, '.godot', 'gdharness', 'paused');
+  const create = { op: 'create', projectPath: project, scriptPath: 'new.gd' };
+  const refusal = /the user paused the agent in the editor/;
+  try {
+    writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
+    mkdirSync(join(project, '.godot', 'gdharness'), { recursive: true });
+    writeFileSync(marker, '');
+    await withStdioServer(async (call) => {
+      assert.match(await call('script_edit', create), refusal);
+      assert.doesNotMatch(await call('project_info', { projectPath: project }), refusal);
+    });
+    await withStdioServer(
+      async (call) => {
+        assert.match(await call('editor_run', { op: 'stop' }), refusal);
+        assert.match(await call('script_edit', create), refusal);
+        rmSync(marker);
+        assert.doesNotMatch(await call('script_edit', create), refusal);
+      },
+      { GDHARNESS_PROJECT: project },
+    );
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+}
+
 export async function testAProtectedFolderIsNotWrittenByAWriteOrAMove(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-protect-'));
   try {
