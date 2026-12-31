@@ -14,6 +14,7 @@ import { gdUnit4Unusable } from '../setup.js';
 import { hasSuitesScene, SUITES_SCENE, suitesSceneArgs } from '../suites-scene.js';
 import { caseInSuites, scriptsWithoutCases } from '../test-selection.js';
 import { type OperationParams, readBoolean, readNonEmptyString, readStringArray } from '../tool-args.js';
+import { runAfterCsharpBuild } from './csharp-before-run.js';
 import { bootLimits, checkBoot } from './game-check.js';
 import { startAfterTheCheck } from './game-launch.js';
 import { mainSceneOf, type RunBase, type RunEngine, type RunExported, type RunOptions } from './game-run.js';
@@ -235,6 +236,13 @@ async function runEnvironmentAndEngine(server: GodotServer, run: RunOptions): Pr
 }
 
 async function runAfterTheEngine(server: GodotServer, run: RunEngine): Promise<ToolResponse> {
+  const rest = async (): Promise<ToolResponse> => await runTheGame(server, run);
+  return run.exported === null
+    ? await runAfterCsharpBuild(server, run.project.value.path, rest)
+    : await rest();
+}
+
+async function runTheGame(server: GodotServer, run: RunEngine): Promise<ToolResponse> {
   const { args, op, project, sceneToRun, given, flags, asked, engine, exported } = run;
   const waited = await untilTheEditorsScanIsWritten(server, project.value.path);
   const refreshed = await refreshStaleClasses(server, project.value.path);

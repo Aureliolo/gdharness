@@ -1,6 +1,7 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { resourcePathOf } from './resource-paths.js';
+import { parseProjectGodot } from './resources.js';
 import { spawnHidden } from './spawn.js';
 
 export interface BuildDiagnostic {
@@ -13,7 +14,7 @@ export interface BuildDiagnostic {
 }
 
 export type Built =
-  { ok: true; diagnostics: BuildDiagnostic[] } | { ok: false; reason: string; next: string };
+  { ok: true; diagnostics: BuildDiagnostic[] } | { ok: false; reason: string; next: string; missing?: true };
 
 const BUILD_LIMIT_MS = 600_000;
 const REPORTED = /^\s*(.+?)(?:\((\d+),(\d+)\))?\s*: (error|warning) (\w+)\s*: (.*?)(?: \[[^\]]*proj\])?\s*$/;
@@ -21,6 +22,42 @@ const REPORTED = /^\s*(.+?)(?:\((\d+),(\d+)\))?\s*: (error|warning) (\w+)\s*: (.
 export function csprojOf(projectPath: string): string | null {
   const found = readdirSync(projectPath).filter((name) => name.toLowerCase().endsWith('.csproj'));
   return found.toSorted()[0] ?? null;
+}
+
+function assemblyName(projectPath: string, csproj: string): string {
+  const settings = parseProjectGodot(readFileSync(join(projectPath, 'project.godot'), 'utf8'));
+  const named = settings['dotnet']?.['project/assembly_name'];
+  return typeof named === 'string' && named !== '' ? named : csproj.slice(0, -'.csproj'.length);
+}
+
+const BUILD_INPUT = /\.(?:cs|csproj|props|targets)$/i;
+
+function newestInput(folder: string): number {
+  let newest = 0;
+  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    const path = join(folder, entry.name);
+    if (entry.isDirectory()) {
+      if (!entry.name.startsWith('.') && entry.name !== 'bin' && entry.name !== 'obj') {
+        newest = Math.max(newest, newestInput(path));
+      }
+    } else if (BUILD_INPUT.test(entry.name)) {
+      newest = Math.max(newest, statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0);
+    }
+  }
+  return newest;
+}
+
+export function staleAssembly(projectPath: string): 'unbuilt' | 'older' | null {
+  const csproj = csprojOf(projectPath);
+  if (csproj === null) {
+    return null;
+  }
+  const assembly = `.godot/mono/temp/bin/Debug/${assemblyName(projectPath, csproj)}.dll`;
+  const built = statSync(join(projectPath, assembly), { throwIfNoEntry: false })?.mtimeMs;
+  if (built === undefined) {
+    return 'unbuilt';
+  }
+  return newestInput(projectPath) > built ? 'older' : null;
 }
 
 function dotnetProgram(): string {
@@ -96,6 +133,18 @@ export async function buildCsharp(projectPath: string, signal: AbortSignal | und
       ok: false,
       reason: 'C# is checked by dotnet build, and no dotnet is on PATH or under DOTNET_ROOT.',
       next: 'Install the .NET SDK from https://dotnet.microsoft.com/download',
+      missing: true,
+    };
+  }
+  if (
+    build.status !== 0 &&
+    /No \.NET SDKs were found|compatible \.NET SDK was not found/i.test(build.printed)
+  ) {
+    return {
+      ok: false,
+      reason: 'C# is checked by dotnet build, and the dotnet found has no .NET SDK.',
+      next: 'Install the .NET SDK from https://dotnet.microsoft.com/download',
+      missing: true,
     };
   }
   const diagnostics = diagnosticsIn(projectPath, build.printed);

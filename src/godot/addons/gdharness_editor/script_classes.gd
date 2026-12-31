@@ -20,6 +20,16 @@ static func script_at(script_path: String) -> Variant:
 static func uncompiled(script: Script, script_path: String) -> String:
 	if not str(script.get_instance_base_type()).is_empty():
 		return ""
+	if script_path.to_lower().ends_with(".cs"):
+		return (
+			(
+				"%s has no built C# class the engine loaded, so it cannot be attached: the project "
+				+ "was never built, does not build, or has no class named as the file is. "
+				+ "script_diagnostics on it runs dotnet build. An editor open before the first "
+				+ "build loads it once restarted."
+			)
+			% script_path
+		)
 	if not GdhEditorFiles.editor_serves():
 		return (
 			(

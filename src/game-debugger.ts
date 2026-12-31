@@ -1,10 +1,11 @@
 import { createServer, type Server, type Socket } from 'node:net';
 import { DebugEvaluation } from './debug-evaluation.js';
-import type { DebugAnswer, DebugRequest } from './debug-requests.js';
+import { type DebugAnswer, type DebugRequest, PAUSE_MS } from './debug-requests.js';
 import { DebugSnapshots } from './debug-snapshot.js';
 import { DebugStepping } from './debug-stepping.js';
-import { DebuggerLink, type DebugObserver } from './debugger-link.js';
+import { DebuggerLink, type DebugObserver, named } from './debugger-link.js';
 import type { RaisedBy } from './game-log.js';
+import type { GodotValue } from './godot-variant.js';
 import { Turns } from './turns.js';
 
 export class GameDebugger {
@@ -27,6 +28,7 @@ export class GameDebugger {
     raised: (by: RaisedBy, text: string, file: string) => void,
     engineVersion: string | null,
     stopOnError: boolean,
+    threw: (data: readonly GodotValue[]) => string | null,
   ) {
     this.stopOnError = stopOnError;
     this.server = server;
@@ -34,7 +36,11 @@ export class GameDebugger {
     this.breakpoints = breakpoints;
     this.observers = observers;
     this.link = new DebuggerLink((data) => {
+      const said = threw(data);
       this.evaluation.takeError(data);
+      if (said !== null && stopOnError) {
+        this.holdAfter(said);
+      }
     });
     this.evaluation = new DebugEvaluation(this.link, raised, engineVersion, stopOnError);
     this.stepping = new DebugStepping(this.link, this.evaluation, breakpoints, engineVersion);
@@ -47,6 +53,7 @@ export class GameDebugger {
     raised: (by: RaisedBy, text: string, file: string) => void = () => undefined,
     engineVersion: string | null = null,
     stopOnError = false,
+    threw: (data: readonly GodotValue[]) => string | null = () => null,
   ): Promise<GameDebugger> {
     const server = createServer();
     await new Promise<void>((resolve, reject) => {
@@ -68,11 +75,28 @@ export class GameDebugger {
       raised,
       engineVersion,
       stopOnError,
+      threw,
     );
     server.on('connection', (socket) => {
       peer.accept(socket);
     });
     return peer;
+  }
+
+  // The engine does not break on a C# exception, so the game is asked to, and stops between frames.
+  private holdAfter(said: string): void {
+    void this.queue.run(async () => {
+      if (this.link.held !== null) {
+        return;
+      }
+      this.link.forget('debug_enter');
+      this.link.send('break', []);
+      if ((await this.link.next(named('debug_enter'), PAUSE_MS)) !== null) {
+        this.link.stoppedBy(said);
+        this.link.unreadable =
+          'The game is held after the frame that threw a C# exception, where no script runs, so it has no stack or values: editor_output has the backtrace, and debug_control continue lets the game go on.';
+      }
+    });
   }
 
   get engineArguments(): readonly string[] {

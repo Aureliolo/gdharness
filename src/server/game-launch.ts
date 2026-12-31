@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { ToolResponse } from '../answer-json.js';
 import { MAIN_SCENE, readBootNoteAsync, waitSizedTo } from '../boot-note.js';
+import { csprojOf } from '../csharp-build.js';
 import { HIDDEN_DESKTOP } from '../desktop.js';
 import type { GodotProcess } from '../godot-process.js';
 import { environmentFor, resolveHeadless, resolveSilent, runArguments } from '../launch.js';
@@ -231,6 +232,7 @@ function theEditorPlaysIt(server: GodotServer, run: RunPlayed): boolean {
     !needsItsOwnProcess(asked) &&
     !silentOnlyHere &&
     !run.stopOnError &&
+    csprojOf(run.project.value.path) === null &&
     otherGodot === undefined
   );
 }
