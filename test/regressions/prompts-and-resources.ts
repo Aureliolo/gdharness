@@ -398,6 +398,24 @@ export async function testTheResourcesReadOnlyTheProject(): Promise<void> {
   }
 }
 
+export async function testAMissingResourceFileIsAnInvalidParamNamingTheProject(): Promise<void> {
+  const project = mkdtempSync(join(realpathSync.native(tmpdir()), 'gdharness-missing-'));
+  writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
+  writeFileSync(join(project, 'main.gd'), 'extends Node\n');
+  await withStdioServer(
+    async (_call, request) => {
+      const missing = await request('resources/read', { uri: 'godot://script/absent.gd' });
+      assert.equal(missing.error?.code, -32602, JSON.stringify(missing.error));
+      assert.ok(missing.error?.message.includes(project), missing.error?.message);
+      const found = await request('resources/read', { uri: 'godot://script/main.gd' });
+      assert.equal(get(found.result, 'contents', 0, '_meta', 'gdharness/project'), project);
+    },
+    { GDHARNESS_PROJECT: project },
+  ).finally(() => {
+    sweep(project);
+  });
+}
+
 export async function testTheGuidesAndLiveResourcesAreRead(): Promise<void> {
   const files = skillFiles(SERVER_VERSION);
   const project = mkdtempSync(join(tmpdir(), 'gdharness-live-'));
