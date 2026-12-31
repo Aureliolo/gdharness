@@ -74,7 +74,7 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           set -euo pipefail
-          (cd dist && sha256sum --check "gdharness-${VERSION}.tgz.sha256")
+          (cd dist && sha256sum --check "gdharness-${VERSION}.tgz.sha256" "gdharness-addons-${VERSION}.zip.sha256")
 
       # The file that ships has to verify the way a user will run it, from the file alone, and
       # has to name release-build.yml at this tag as the builder; otherwise it only looks like
@@ -88,7 +88,8 @@ jobs:
           set -euo pipefail
           bundle="dist/gdharness-${VERSION}.intoto.jsonl"
           signer="${GITHUB_REPOSITORY}/.github/workflows/release-build.yml"
-          for subject in "gdharness-${VERSION}.tgz" "gdharness-${VERSION}.tgz.sha256" "gdharness-${VERSION}.spdx.json" "gdharness-${VERSION}.mcpb"; do
+          for subject in "gdharness-${VERSION}.tgz" "gdharness-${VERSION}.tgz.sha256" "gdharness-${VERSION}.spdx.json" "gdharness-${VERSION}.mcpb" \
+            "gdharness-addons-${VERSION}.zip" "gdharness-addons-${VERSION}.zip.sha256"; do
             gh attestation verify "dist/${subject}" --bundle "${bundle}" \
               --repo "${GITHUB_REPOSITORY}" --signer-workflow "${signer}" \
               --source-ref "${GITHUB_REF}" --deny-self-hosted-runners
@@ -111,6 +112,8 @@ jobs:
             "dist/gdharness-${VERSION}.spdx.json"
             "dist/gdharness-${VERSION}.intoto.jsonl"
             "dist/gdharness-${VERSION}.mcpb"
+            "dist/gdharness-addons-${VERSION}.zip"
+            "dist/gdharness-addons-${VERSION}.zip.sha256"
           )
 
           # A draft is a release `gh release create` began and did not finish: it makes the release
@@ -128,7 +131,7 @@ jobs:
           # A release the tag already carries is taken as done, so the whole run can be re-run
           # after a later job fails. A published release is never rewritten here, so the way to be
           # idempotent about it is to confirm it is already right rather than to write it again,
-          # and "already right" means these five files and no others.
+          # and "already right" means these seven files and no others.
           #
           # Half a release is a third answer rather than either of those, and it says which files
           # are there. A re-run without this would stop on `release already exists` and say
@@ -140,12 +143,12 @@ jobs:
             have="$(gh release view "${GITHUB_REF_NAME}" --json assets --jq '.assets[].name' | sort)"
             want="$(printf '%s\n' "${assets[@]##*/}" | sort)"
             if [ "${have}" = "${want}" ]; then
-              echo "${GITHUB_REF_NAME} is released with all five files."
+              echo "${GITHUB_REF_NAME} is released with all seven files."
               return 0
             fi
             echo "${GITHUB_REF_NAME} already has a release, and it carries:" >&2
             printf '%s\n' "${have}" >&2
-            echo "rather than the five files this job publishes. A published release is not" >&2
+            echo "rather than the seven files this job publishes. A published release is not" >&2
             echo "rewritten here, so this needs a person." >&2
             exit 1
           }

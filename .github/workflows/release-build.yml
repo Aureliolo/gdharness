@@ -143,13 +143,15 @@ jobs:
           archive="dist/gdharness-${version}.tgz"
           checksum="${archive}.sha256"
           bundle="dist/gdharness-${version}.mcpb"
+          addons="dist/gdharness-addons-${version}.zip"
 
-          if [[ ! -s "${archive}" || ! -s "${checksum}" || ! -s "${bundle}" ]]; then
-            echo "Release archive, checksum or bundle is missing or empty." >&2
+          if [[ ! -s "${archive}" || ! -s "${checksum}" || ! -s "${bundle}" ||
+            ! -s "${addons}" || ! -s "${addons}.sha256" ]]; then
+            echo "A release asset is missing or empty." >&2
             exit 1
           fi
 
-          expected_assets="$(printf '%s\n' "${bundle}" "${archive}" "${checksum}")"
+          expected_assets="$(printf '%s\n' "${addons}" "${addons}.sha256" "${bundle}" "${archive}" "${checksum}")"
           actual_assets="$(find dist -maxdepth 1 -type f -print | sort)"
           if [[ "${actual_assets}" != "${expected_assets}" ]]; then
             echo "dist contains stale or unexpected release assets." >&2
@@ -157,9 +159,10 @@ jobs:
             exit 1
           fi
 
-          (cd dist && sha256sum --check "$(basename "${checksum}")")
+          (cd dist && sha256sum --check "$(basename "${checksum}")" "$(basename "${addons}").sha256")
 
           {
+            echo "addons=${addons}"
             echo "archive=${archive}"
             echo "checksum=${checksum}"
             echo "bundle=${bundle}"
@@ -174,13 +177,15 @@ jobs:
             ${{ steps.assets.outputs.archive }}
             ${{ steps.assets.outputs.checksum }}
             ${{ steps.assets.outputs.bundle }}
+            ${{ steps.assets.outputs.addons }}
+            ${{ steps.assets.outputs.addons }}.sha256
           if-no-files-found: error
           retention-days: 1
 
       # Written here rather than where the release is created, because this job has the checkout
       # and the toolchain and that one deliberately has neither: it holds `contents: write` and
       # runs no code from the repository. Outside `dist`, which is checked above for holding
-      # exactly the archive, its checksum and the bundle.
+      # exactly the release assets.
       - name: Write the changelog
         shell: bash
         env:
@@ -235,7 +240,10 @@ jobs:
           archive="dist/gdharness-${VERSION}.tgz"
           checksum="${archive}.sha256"
 
-          expected_assets="$(printf '%s\n' "dist/gdharness-${VERSION}.mcpb" "${archive}" "${checksum}")"
+          addons="dist/gdharness-addons-${VERSION}.zip"
+
+          expected_assets="$(printf '%s\n' "${addons}" "${addons}.sha256" \
+            "dist/gdharness-${VERSION}.mcpb" "${archive}" "${checksum}")"
           actual_assets="$(find dist -maxdepth 1 -type f -print | sort)"
           if [[ "${actual_assets}" != "${expected_assets}" ]]; then
             echo "Downloaded artifact contains unexpected release assets." >&2
@@ -243,7 +251,7 @@ jobs:
             exit 1
           fi
 
-          (cd dist && sha256sum --check "$(basename "${checksum}")")
+          (cd dist && sha256sum --check "$(basename "${checksum}")" "$(basename "${addons}").sha256")
 
       - name: Lay out what syft reads
         shell: bash
@@ -335,6 +343,8 @@ jobs:
             dist/gdharness-${{ needs.build_test.outputs.version }}.tgz
             dist/gdharness-${{ needs.build_test.outputs.version }}.tgz.sha256
             dist/gdharness-${{ needs.build_test.outputs.version }}.mcpb
+            dist/gdharness-addons-${{ needs.build_test.outputs.version }}.zip
+            dist/gdharness-addons-${{ needs.build_test.outputs.version }}.zip.sha256
             dist/gdharness-${{ needs.build_test.outputs.version }}.spdx.json
           if-no-files-found: error
           retention-days: 1
@@ -364,6 +374,8 @@ jobs:
             dist/gdharness-${{ needs.build_test.outputs.version }}.tgz
             dist/gdharness-${{ needs.build_test.outputs.version }}.tgz.sha256
             dist/gdharness-${{ needs.build_test.outputs.version }}.mcpb
+            dist/gdharness-addons-${{ needs.build_test.outputs.version }}.zip
+            dist/gdharness-addons-${{ needs.build_test.outputs.version }}.zip.sha256
             dist/gdharness-${{ needs.build_test.outputs.version }}.spdx.json
 
       - name: Attest SBOM

@@ -70,7 +70,8 @@ The SBOM takes its packages from the lockfile, because a bundle names nothing on
 
 1. **publish** rechecks the checksum and verifies that file against every subject the way a user
    would, naming `release-build.yml` at the tag as the builder. It creates the GitHub Release with
-   all five files, the Claude Desktop bundle `gdharness-X.Y.Z.mcpb` among them.
+   all seven files, among them the Claude Desktop bundle `gdharness-X.Y.Z.mcpb` and
+   `gdharness-addons-X.Y.Z.zip`, the addons alone for the Godot Asset Library, with its SHA-256.
 2. **npm** publishes that same signed archive to npm, where every harness installs the server from.
    It needs no token, because npm's trusted publisher names this workflow and takes the job's OIDC
    token.
@@ -95,8 +96,9 @@ version with a matching `mcpName`. It reads the published entry back before it p
 
 - The archive, dependency-free. Installing it contacts no registry.
 - A SHA-256 checksum.
+- The addons as a zip with its own SHA-256, covered by the provenance attestation.
 - An SPDX SBOM of the archive.
-- A Sigstore build-provenance attestation over all three, and an SBOM attestation tying the SBOM
+- A Sigstore build-provenance attestation over the files above, and an SBOM attestation tying the SBOM
   to the archive. Both are keyless, with no signing key anywhere, CI included.
 
 The attestations are stored on the repository and attached to the release as
@@ -154,7 +156,7 @@ naming it, before it writes a branch.
 
 Re-running the release workflow on the tag is safe and the first thing to try. Each of the three
 steps that publish something asks what is already there before acting. The release job passes when
-the tag already carries exactly the five files. The npm job takes a version the registry already
+the tag already carries exactly the seven files. The npm job takes a version the registry already
 holds as done. The MCP registry job publishes nothing it already serves correctly.
 
 A re-run of a release whose jobs all went red therefore does only the parts that did not happen.
@@ -180,7 +182,7 @@ Running "Tag release" by hand also starts the release workflow again on a tag th
 - `The SBOM does not list X` can also mean a syft upgrade changed what its catalogers see. The fix
   is the same.
 - `vX.Y.Z already has a release, and it carries ...` means the tag has a release with something
-  other than the five files, after an upload failed part way. Look at what is attached before
+  other than the seven files, after an upload failed part way. Look at what is attached before
   deciding anything, since a published release is not rewritten here.
 
 ## Registry refusals
