@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { answerJson, type ToolResponse } from '../answer-json.js';
 import { callNotes } from '../call-signal.js';
 import { staleClassNames } from '../class-cache.js';
+import type { LogEntry } from '../game-log.js';
 import { engineExtras, type HeadlessOutcome, runOperation } from '../headless.js';
 import { statOf } from '../listed-reads.js';
 import type { GodotServer } from '../server.js';
@@ -132,8 +133,19 @@ async function rebuildAnUnreadableClassList(
   return failure;
 }
 
+// A scene that cannot make its C# scripts says so once per try, each from another stack of ours.
+export function saidOnce(messages: readonly LogEntry[]): readonly LogEntry[] {
+  const first = new Map<string, LogEntry & { times?: number }>();
+  for (const entry of messages) {
+    const key = JSON.stringify([entry.severity, entry.text, entry.detail[0]]);
+    const seen = first.get(key);
+    first.set(key, seen === undefined ? entry : { ...seen, times: (seen.times ?? 1) + 1 });
+  }
+  return [...first.values()];
+}
+
 export function headlessOutcomeAnswer(server: GodotServer, outcome: HeadlessOutcome): ToolResponse {
-  const extras = engineExtras(outcome);
+  const extras = engineExtras(outcome.ok ? outcome : { ...outcome, messages: saidOnce(outcome.messages) });
   if (!outcome.ok) {
     const response = server.createErrorResponse(outcome.message);
     if (Object.keys(extras).length > 0) {

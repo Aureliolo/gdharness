@@ -11,7 +11,7 @@ import { ignoredTexts, linksOut, type ProjectText, scanProject } from './project
 import { asRecord } from './records.js';
 import type { RenameOutcome, RenameRequest } from './rename-context.js';
 import { planScenes } from './rename-member.js';
-import { mentionIgnored, type Plan, PlanBuilder } from './rename-plan.js';
+import { type Mention, mentionIgnored, type Plan, PlanBuilder } from './rename-plan.js';
 import { asWritten, changedReport, leftAloneReport, stillWorded, summaryOf } from './rename-report.js';
 import { resourcePathOf } from './resource-paths.js';
 import { rewritesOf } from './rewrites.js';
@@ -37,6 +37,8 @@ const TYPE_KINDS: ReadonlySet<number> = new Set([
   SYMBOL_KIND.interface,
   SYMBOL_KIND.struct,
 ]);
+
+type RenameClient = Pick<CsharpLspClient, 'initialize' | 'getDocumentSymbols' | 'rename'>;
 
 interface Declared {
   readonly name: string;
@@ -190,7 +192,7 @@ interface Target {
 
 async function targetOf(
   request: RenameRequest,
-  client: CsharpLspClient,
+  client: RenameClient,
   declaring: ProjectText,
 ): Promise<{ ok: true; target: Target } | RenameOutcome> {
   const { projectPath, scriptPath, symbol, newName } = request;
@@ -259,7 +261,7 @@ function moveAsked(request: RenameRequest, target: Target): { ok: true; to: stri
 
 async function editsFromServer(
   request: RenameRequest,
-  client: CsharpLspClient,
+  client: RenameClient,
   target: Target,
 ): Promise<{ ok: true; edits: Map<string, LspEdit[]> } | RenameOutcome> {
   const { projectPath, scriptPath, symbol, newName } = request;
@@ -329,10 +331,30 @@ function withScenes(
   }
   builder.mentionTheRest(texts, scriptsOf(texts), () => undefined);
   const plan = builder.build();
+  const signal = isSignal ? signalPlan(texts, heirs, symbol, newName).edits : [];
+  const mentions = [...plan.mentions, ...(isSignal ? generatedUses(texts, symbol, newName) : [])];
   return {
-    edits: [...plan.edits, ...(isSignal ? signalPlan(texts, heirs, symbol, newName).edits : [])],
-    mentions: plan.mentions.map((one) => (one.file.endsWith('.cs') ? { ...one, kind: 'code' } : one)),
+    edits: [...plan.edits, ...signal],
+    mentions: mentions.map((one) => (one.file.endsWith('.cs') ? { ...one, kind: 'code' } : one)),
   };
+}
+
+// Godot's source generators write an event, a SignalName entry and an EmitSignal method for each
+// signal delegate, and the C# language server renames none of their uses.
+function generatedUses(texts: readonly ProjectText[], symbol: string, newName: string): Mention[] {
+  const stem = symbol.slice(0, -SIGNAL_SUFFIX.length);
+  const renamed = newName.slice(0, -SIGNAL_SUFFIX.length);
+  const scripts = texts.filter((file) => /\.(?:cs|gd)$/i.test(file.path));
+  return ['', 'EmitSignal'].flatMap((prefix) => {
+    const named = new PlanBuilder(`${prefix}${stem}`, `${prefix}${renamed}`);
+    named.mentionTheRest(
+      scripts,
+      scriptsOf(texts),
+      () =>
+        `Not renamed: Godot generates ${prefix}${stem} from ${symbol}, so where this means the signal it has to read ${prefix}${renamed}.`,
+    );
+    return named.build().mentions;
+  });
 }
 
 function withMove(
@@ -356,7 +378,7 @@ function withMove(
   );
 }
 
-export async function renameCsharp(request: RenameRequest, client: CsharpLspClient): Promise<RenameOutcome> {
+export async function renameCsharp(request: RenameRequest, client: RenameClient): Promise<RenameOutcome> {
   const { projectPath, scriptPath, symbol, newName } = request;
   if (!NAME.test(newName) || newName === symbol) {
     return refused(`${newName} is not a new C# name for ${symbol}.`);

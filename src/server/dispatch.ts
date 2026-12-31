@@ -28,6 +28,7 @@ import {
 import { handleAssets } from './assets.js';
 import { handleViaBridge, noEditorYet } from './bridge-calls.js';
 import { handleEditorCapture } from './capture.js';
+import { sceneCallAfterCsharpBuild } from './csharp-before-run.js';
 import { askCsharpInfo } from './csharp-language-server.js';
 import { handleCreateCsharp, handleCsharpInfo, handleModifyCsharp, isCsharp } from './csharp-scripts.js';
 import { dispatchDebugTool } from './debug-tools.js';
@@ -150,7 +151,21 @@ async function dispatchPasses(
   if (tool === 'project_export' && op === 'remove_preset') {
     return await handleRemoveExportPreset(server, args);
   }
+  if (tool.startsWith('scene_') && tool !== 'scene_tree') {
+    return await dispatchAfterCsharpBuild(server, tool, op, args);
+  }
   return await dispatchHeadless(server, tool, op, args);
+}
+
+async function dispatchAfterCsharpBuild(
+  server: GodotServer,
+  tool: string,
+  op: string,
+  args: OperationParams,
+): Promise<ToolResponse> {
+  const call = async (): Promise<ToolResponse> => await dispatchHeadless(server, tool, op, args);
+  const project = checkedProject(server, args);
+  return project.ok ? await sceneCallAfterCsharpBuild(project.value.path, call) : await call();
 }
 
 async function dispatchProjectSettings(
