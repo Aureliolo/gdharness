@@ -7,6 +7,7 @@ import { howTheEditorEnded } from '../../src/editor-end.js';
 import { editorExitPath, editorLogPath, readEditorLogNote } from '../../src/editor-log.js';
 import { exitCodeText } from '../../src/engine-run.js';
 import { diedAsItStarted, linesAsPrinted } from '../../src/start-race.js';
+import { bridgeKeyHeaders } from '../support/bridge-key.js';
 import { crashingEngine, ENGINE_BANNER_LINE } from '../support/crashing-engine.js';
 import { greeting } from '../support/greeting.js';
 import { asNumber, get } from '../support/json.js';
@@ -174,7 +175,7 @@ export async function testAnEditorThatConnectedAndWentIsNotSaidToHaveGoneBeforeC
     const waited = await aCallWaitingOnAStandInEditor(scratch, { GDH_HOLD: '1' }, false);
     try {
       await met.meet(waited.opened);
-      socket = new WebSocket(`ws://127.0.0.1:${waited.port}/godot`);
+      socket = new WebSocket(`ws://127.0.0.1:${waited.port}/godot`, bridgeKeyHeaders(waited.project));
       const dialled = socket;
       await new Promise<void>((settle, reject) => {
         dialled.once('open', () => {

@@ -8,6 +8,7 @@ import { VERSION_MARKER } from '../../src/project-scan.js';
 import { currentRunner, runLine } from '../../src/runner.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { shippedEditorDigest, shippedRuntimeDigest } from '../../src/setup.js';
+import { bridgeKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
@@ -169,7 +170,7 @@ async function anAddonLackingAnOp(
   let editor: WebSocket | null = null;
   try {
     await server.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {

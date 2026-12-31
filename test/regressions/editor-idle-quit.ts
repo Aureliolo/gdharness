@@ -16,6 +16,7 @@ import { runImport } from '../../src/headless.js';
 import { idleClosed, idleSettled, portsIn, usesTheEditorOf } from '../../src/idle-close.js';
 import { installAddons } from '../../src/setup.js';
 import { spawnHidden } from '../../src/spawn.js';
+import { bridgeKeyHeaders } from '../support/bridge-key.js';
 import { endEnginesUnder } from '../support/engines.js';
 import { greeting } from '../support/greeting.js';
 import { asNumber, get } from '../support/json.js';
@@ -78,7 +79,7 @@ async function aCallMetByAnEditorQuitting(dropsItsReply: boolean): Promise<void>
     pid: number,
     answer: (socket: WebSocket, message: Record<string, unknown>) => void,
   ): Promise<string[]> => {
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project));
     sockets.push(socket);
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {

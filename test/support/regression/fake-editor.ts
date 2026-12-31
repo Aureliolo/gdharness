@@ -5,6 +5,7 @@ import { HELPER_COMPILE_MS } from '../../../src/compiled-helper.js';
 import type { createBridge } from '../../../src/godot-bridge.js';
 import { ASK_TIMEOUT_MS } from '../../../src/process-children.js';
 import { SERVER_VERSION } from '../../../src/server-version.js';
+import { bridgeKeyHeaders } from '../bridge-key.js';
 import { greeting } from '../greeting.js';
 import { get } from '../json.js';
 import { isRecord, parseTextContent } from '../json-rpc.js';
@@ -49,7 +50,7 @@ export class FakeSocket extends EventEmitter {
 export function connectFake(bridge: ReturnType<typeof createBridge>, socket: FakeSocket): void {
   const handleConnection: unknown = Reflect.get(bridge, 'handleConnection');
   assert.ok(typeof handleConnection === 'function', 'the bridge takes a connection through handleConnection');
-  Reflect.apply(handleConnection, bridge, [socket]);
+  Reflect.apply(handleConnection, bridge, [socket, true]);
 }
 
 export async function greetAsAStandInEditor(
@@ -61,7 +62,7 @@ export async function greetAsAStandInEditor(
   },
   greeted: Readonly<Record<string, unknown>> = {},
 ): Promise<WebSocket> {
-  const editor = new WebSocket(`ws://127.0.0.1:${bridgePort}/godot`);
+  const editor = new WebSocket(`ws://127.0.0.1:${bridgePort}/godot`, bridgeKeyHeaders(project));
   await new Promise<void>((settle, reject) => {
     editor.once('open', () => {
       settle();
