@@ -1,6 +1,13 @@
+import { timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
-import { BRIDGE_KEY, BRIDGE_KEY_HEADER } from './bridge-announce.js';
+import {
+  BRIDGE_KEY,
+  BRIDGE_KEY_HEADER,
+  BRIDGE_NONCE_HEADER,
+  BRIDGE_PROOF_HEADER,
+  bridgeProof,
+} from './bridge-announce.js';
 
 const CLOSE_GRACE_MS = 1000;
 const EDITOR_ANSWER_BYTES = 64 * 1024 * 1024;
@@ -8,7 +15,7 @@ const EDITOR_ANSWER_BYTES = 64 * 1024 * 1024;
 type BridgeLog = (level: 'debug' | 'info' | 'warn' | 'error', message: string) => void;
 
 interface ListenerEvents {
-  readonly connection: (socket: WebSocket, keyed: boolean) => void;
+  readonly connection: (socket: WebSocket, keyed: boolean, proof: string | null) => void;
   readonly listening: (server: http.Server, sockets: WebSocketServer, port: number) => void;
   readonly log: BridgeLog;
 }
@@ -19,6 +26,26 @@ function requestPathname(url: string | undefined): string {
   } catch {
     return '/';
   }
+}
+
+function listed(request: http.IncomingMessage, header: string): string[] {
+  const sent = request.headers[header];
+  return typeof sent === 'string' ? sent.split(', ') : [];
+}
+
+// The answering proof is null unless the editor proved this server's key for the port it reached.
+function serverProofFor(request: http.IncomingMessage): string | null {
+  const nonce = request.headers[BRIDGE_NONCE_HEADER];
+  const port = request.socket.localPort;
+  if (typeof nonce !== 'string' || !/^[0-9a-f]{64}$/.test(nonce) || port === undefined) {
+    return null;
+  }
+  const wanted = Buffer.from(bridgeProof('editor', nonce, port));
+  const proven = listed(request, BRIDGE_PROOF_HEADER).some((proof) => {
+    const sent = Buffer.from(proof);
+    return sent.length === wanted.length && timingSafeEqual(sent, wanted);
+  });
+  return proven ? bridgeProof('server', nonce, port) : null;
 }
 
 export function closeWithin(socket: WebSocket): void {
@@ -75,9 +102,13 @@ export function listenOn(host: string, port: number, heard: ListenerEvents): Pro
     });
 
     godotWss.on('connection', (socket, request: http.IncomingMessage) => {
-      // The addon sends every key it found for this address, since one of them can be a dead server's.
-      const sent = request.headers[BRIDGE_KEY_HEADER];
-      heard.connection(socket, typeof sent === 'string' && sent.split(', ').includes(BRIDGE_KEY));
+      // A client can send the key itself. Either header lists several, since one can be a dead server's.
+      const proof = serverProofFor(request);
+      heard.connection(
+        socket,
+        proof !== null || listed(request, BRIDGE_KEY_HEADER).includes(BRIDGE_KEY),
+        proof,
+      );
     });
 
     server.once('listening', () => {

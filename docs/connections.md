@@ -111,8 +111,10 @@ The runtime and the editor bridge require a key on local connections, which a cl
 file and sends back. The game's key is in its announce file. The bridge's key is in
 `.godot/gdharness-bridge.json` inside the project. A server with no project keeps it in
 `.cache/gdharness/editor-bridge-<port>.json` in your home folder, and the editor addon reads it
-there. The bridge also takes no connection with an `Origin` header. Outside Windows only your user
-can read these files, and on Windows their folders decide.
+there. The addon does not send the bridge's key: it sends an HMAC proof of it for the port it dials,
+and runs no call until the server has proved the same key. The bridge also takes no connection with
+an `Origin` header. Outside Windows only your user can read these files, and on Windows their folders
+decide.
 
 One connection gets in without the key: an editor whose addon is from another release, so that
 `editor_launch` can restart or close it. It is asked nothing else, nothing it writes is passed on as
