@@ -132,7 +132,7 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
       content: {
         type: 'string',
         ops: ['create'],
-        description: 'The whole file as given, instead of template, className and extends.',
+        description: 'Whole file as given, instead of template, className and extends.',
       },
       template: {
         type: 'string',
@@ -409,7 +409,7 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
         type: 'string',
         blank: true,
         ops: ['write_text'],
-        description: 'The whole file.',
+        description: 'Whole file.',
       },
       overwrite: {
         type: 'boolean',

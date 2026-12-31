@@ -224,6 +224,24 @@ function coded(names: readonly string[]): string {
 }
 
 function sharedArgumentsLine(tool: ToolSpec): string {
+  const rest = Object.entries(sparedArguments(tool)).map(
+    ([name, ops]) => `Every op but ${coded(ops)} needs \`${name}\`.`,
+  );
+  return [everyOpLine(tool), ...rest].filter((line) => line !== '').join(' ');
+}
+
+function sparedArguments(tool: ToolSpec): Record<string, string[]> {
+  const operations = Object.entries(tool.operations ?? {});
+  return Object.fromEntries(
+    tool.requires
+      .map(
+        (name) => [name, operations.filter(([, op]) => op.spares?.includes(name)).map(([op]) => op)] as const,
+      )
+      .filter(([, ops]) => ops.length > 0),
+  );
+}
+
+function everyOpLine(tool: ToolSpec): string {
   const { needs, takes } = sharedArguments(tool);
   const count = Object.keys(tool.operations ?? {}).length;
   const subject = count === 0 ? 'The call' : count === 1 ? 'Its op' : 'Every op';
@@ -267,7 +285,8 @@ function operationLine(
   },
 ): string {
   const shared = sharedArguments(tool);
-  const needs = [...tool.requires.filter((name) => !spec.spares?.includes(name)), ...spec.requires].filter(
+  const spared = sparedArguments(tool);
+  const needs = [...tool.requires.filter((name) => spared[name] === undefined), ...spec.requires].filter(
     (name) => !shared.needs.includes(name),
   );
   const sets = spec.requiresOneOf ?? [];
@@ -277,6 +296,7 @@ function operationLine(
       !sets.some((set) => set.includes(name)) &&
       !shared.needs.includes(name) &&
       !shared.takes.includes(name) &&
+      (spared[name]?.includes(op) ?? true) &&
       name !== 'projectPath',
   );
   const needed = [

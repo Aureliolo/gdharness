@@ -8,7 +8,12 @@ func lost() -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	var files: GdhFileWalk = GdhFileWalk.new()
 	for scene: String in files.find_files_with_extensions("res://", ["tscn", "scn"]):
+		# A load prints engine errors, which fail the operation. Validation reports the faults
+		# itself.
+		var printed: bool = Engine.print_error_messages
+		Engine.print_error_messages = false
 		var laid: Dictionary = GdhSceneLaying.laid(scene)
+		Engine.print_error_messages = printed
 		if not laid.get("ok", false):
 			continue
 		var unread: Dictionary = laid["unread"]

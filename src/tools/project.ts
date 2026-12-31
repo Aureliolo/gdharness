@@ -322,7 +322,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         items: { type: 'string' },
         description: 'Such as ["gd", "tscn"]. Default every text file.',
       },
-      regex: { type: 'boolean', description: 'query is a regular expression. Default false.' },
+      regex: { type: 'boolean', description: 'query is a regex. Default false.' },
       caseSensitive: { type: 'boolean', description: 'Default false.' },
       maxResults: {
         type: 'integer',
@@ -425,7 +425,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         ops: ['set_options'],
         description: 'Default true.',
       },
-      query: { type: 'string', ops: ['search_assets'], description: 'Words, all of which must match.' },
+      query: { type: 'string', ops: ['search_assets'], description: 'Words that must all match.' },
       kind: {
         type: 'string',
         enum: [...ASSET_KINDS],

@@ -87,7 +87,8 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         minimum: 1,
         maximum: 5000,
         ops: ['find', 'text', 'rect', 'accessibility'],
-        description: 'Default: find 100 nodes, text 500 lines, rect 50 faults, accessibility all.',
+        description:
+          'find: nodes, default 100. text: lines, default 500. rect: faults, default 50. accessibility: elements, default all.',
       },
       includeHidden: {
         type: 'boolean',
@@ -118,7 +119,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         type: 'integer',
         minimum: 1,
         description:
-          'After this, answers pending with a requestId, which runtime_invoke result collects. Default 10000, accessibility 75000, a recording 130000.',
+          'After this, answers pending with a requestId, which runtime_invoke op result collects. Default 10000, accessibility 75000, a recording 130000.',
       },
     },
     requires: [],
@@ -682,7 +683,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
     name: 'runtime_wait',
     title: 'Wait in the running game',
     description:
-      'Waits on the running game. Arm a watch before the causing call, since a change can be over before your next one. A call sent beside a wait can run during it, noted in ranAlongside. A game held by its debugger answers nothing until resumed.',
+      'Waits on the running game. Arm a watch before the causing call, since a change can be over before your next one. A call sent beside a wait can run during it, noted in ranAlongside. A game held by its debugger answers nothing until it resumes.',
     answer: [
       'until answers met, and value, the last reading of the property when the wait answered, whatever the wait asked for. A wait that was not met also answers waited_for, the value it compared against. elapsed_ms and frames say how long it waited.',
       'until with nodePath "Performance" compares a figure runtime_inspect metrics answers, property being its name, such as fps, memory_static, object_orphan_node_count or render_total_draw_calls. A runtime_input sequence expect takes the same. A node at /root/Performance keeps the path.',
@@ -775,7 +776,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       },
       signal: {
         effect: 'read',
-        summary: 'wait for the signal, answering what it carried, at once if the watch saw it fire',
+        summary: 'wait for the signal and answer with what it carried, at once if the watch saw it fire',
         requires: [],
         requiresOneOf: [['nodePath', 'signal'], ['watch']],
         unmet: {

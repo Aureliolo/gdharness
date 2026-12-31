@@ -204,7 +204,7 @@ const SAID_BEFORE_THE_CALL: readonly (readonly [string, string | undefined, RegE
   ['project_test', undefined, /A suite needing a window shows one on Linux and macOS\./],
   ['editor_run', undefined, /start and check first import what changed on disk since its import\./],
   ['editor_run', 'visible', /with --disable-vsync and --max-fps 60\./],
-  ['editor_run', 'scene', /A script is no scene: put it on a scene's root\./],
+  ['editor_run', 'scene', /Put other scripts on a scene's root\./],
   ['editor_run', 'engineArgs', /--fixed-fps lets a headless game run faster than the clock\./],
   ['editor_run', 'suites', /Needs gdUnit4 and this release's tests addon in the project\./],
   ['editor_launch', undefined, /close and restart save the open scenes\./],

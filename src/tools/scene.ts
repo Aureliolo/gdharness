@@ -327,7 +327,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
           'set_multimesh',
         ],
       },
-      toNodePath: { type: 'string', ops: ['measure'], description: 'The other node.' },
+      toNodePath: { type: 'string', ops: ['measure'], description: 'Other node.' },
       from: {
         type: 'string',
         enum: ['editor'],
@@ -362,9 +362,9 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       instancePath: {
         type: 'string',
         ops: ['add'],
-        description: 'A scene to instance, such as "ui/panel.tscn".',
+        description: 'Scene to instance, such as "ui/panel.tscn".',
       },
-      nodeName: { type: 'string', ops: ['add'], description: 'The new node.' },
+      nodeName: { type: 'string', ops: ['add'], description: 'New node.' },
       preset: {
         type: 'string',
         enum: [...NODE_PRESET_NAMES],
@@ -653,7 +653,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       newName: {
         type: 'string',
         ops: ['rename'],
-        description: 'The new name.',
+        description: 'New name.',
       },
       length: {
         type: 'number',

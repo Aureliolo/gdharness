@@ -59,7 +59,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       scriptPath: { ...SCRIPT_PATH, ops: ['open_script'] },
       line: { type: 'integer', minimum: 1, ops: ['open_script'], description: 'Counted from 1.' },
       column: { type: 'integer', minimum: 1, ops: ['open_script'], description: 'With line. Default 1.' },
-      message: { type: 'string', ops: ['message'], description: 'The text to show.' },
+      message: { type: 'string', ops: ['message'], description: 'Text to show.' },
       severity: {
         type: 'string',
         enum: ['info', 'warning', 'error'],
@@ -70,7 +70,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         type: 'string',
         enum: ['2D', '3D', 'Script', 'Game', 'AssetLib'],
         ops: ['main_screen'],
-        description: 'The view to switch to.',
+        description: 'View to switch to.',
       },
       hidden: {
         type: 'boolean',
@@ -168,12 +168,13 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       projectPath: {
         ...PROJECT_PATH,
         ops: ['start', 'check', 'save_damage', 'stop', 'wait', 'profile', 'explore'],
-        description: 'Absolute project path. stop, wait, profile: optional, picks the run.',
+        description: 'Absolute path. stop, wait, profile: optional, picks the run.',
       },
       scene: {
         type: 'string',
         ops: ['start', 'check', 'save_damage', 'explore'],
-        description: 'Instead of the main scene. check and start take a SceneTree or MainLoop .gd too.',
+        description:
+          "Instead of the main scene, or for check and start a SceneTree or MainLoop .gd. Put other scripts on a scene's root.",
       },
       suites: {
         type: ['string', 'array'],
@@ -266,14 +267,14 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       seed: {
         type: 'integer',
         ops: ['explore'],
-        description: 'The same seed on the same build sends the same input. Default 1.',
+        description: 'Same seed and build send the same input. Default 1.',
       },
       runs: {
         type: 'integer',
         minimum: 1,
         maximum: 20,
         ops: ['explore'],
-        description: 'Games to play, on seed, seed+1 and so on. Default 1.',
+        description: 'Games to play, on seed, seed+1 and up. Default 1.',
       },
       shrinkRuns: {
         type: 'integer',
@@ -617,7 +618,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       "The project's classes are read from the scripts on disk, so one written a moment ago is there before any scan. query and inheritance answer them under project_classes, project_children and project_descendants, each with its path, what it extends and whether it is abstract. filtered_count, direct_children_count and all_descendants_count count the engine classes in the lists beside them. instantiableOnly leaves out an engine class that cannot be instantiated and a project class that is @abstract or built on one that cannot be, and keeps a class extending an @abstract one. info gives each property of a class that can be made its default, the value a new one holds. includeInherited gives one entry per ancestor, nearest first, with the names of what it declares, and member reads any inherited member in full, looked for on the class and every ancestor. The whole of Control is about a hundred thousand characters. page answers the manual of the project's Godot version as plain text, from docs.godotengine.org, and keeps what it read. With words it lists pages whose title, path or headings have them all. A long page comes in parts, and headings says which part holds each.",
     parameters: {
       projectPath: PROJECT_PATH,
-      filter: { type: 'string', ops: ['query'], description: 'Substring of the class name.' },
+      filter: { type: 'string', ops: ['query'], description: 'Substring of the name.' },
       category: {
         type: 'string',
         ops: ['query'],

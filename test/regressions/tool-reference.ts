@@ -226,7 +226,9 @@ export function testAToolSectionSaysWhatItChangesAndEachOpLineSaysWhatItTakes():
     section('scene_node').every((line) => !line.startsWith('- `') || !line.includes('needs `scenePath`')),
     'an argument every op needs is said once, not on each op line',
   );
-  assert.ok(section('scene_node').includes('Every op needs `projectPath` and `scenePath`.'));
+  assert.ok(
+    section('scene_node').includes('Every op needs `projectPath`. Every op but `run` needs `scenePath`.'),
+  );
   for (const [op, needs, takes] of [
     ['signal', '`nodePath` and `signal`, or `watch`', '`timeoutMs`'],
     ['until', '`nodePath`, or `says`', '`property`, `value`, `compare`, `includeHidden` and `timeoutMs`'],
