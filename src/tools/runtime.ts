@@ -9,6 +9,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
   {
     name: 'runtime_inspect',
     title: 'Inspect the running game',
+    callsGameCode: true,
     description:
       'Reads the running game: nodes, on-screen text, a property or performance. For a scene file, scene_tree.',
     answer: [
@@ -151,7 +152,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       },
       metrics: {
         effect: 'read',
-        summary: 'frame time, memory, draw calls, or a recording of stutter',
+        summary: 'frame time, memory, draw calls or a stutter recording',
         requires: [],
       },
       animation: {
@@ -682,8 +683,9 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
   {
     name: 'runtime_wait',
     title: 'Wait in the running game',
+    callsGameCode: true,
     description:
-      'Waits for frames, time, a signal, a value or words on screen in the running game. Arm a watch before the causing call, since a change can be over before your next one. A call sent beside a wait can run during it, noted in ranAlongside. A game held by its debugger answers nothing until it resumes.',
+      'Waits for frames, time, a signal, a value or words on screen in the game. Arm a watch before the causing call, since a change can be over before your next one. A call sent beside a wait can run during it, noted in ranAlongside. A game held by its debugger answers nothing until it resumes.',
     answer: [
       'until answers met, and value, the last reading of the property when the wait answered, whatever the wait asked for. A wait that was not met also answers waited_for, the value it compared against. elapsed_ms and frames say how long it waited.',
       'until with nodePath "Performance" compares a figure runtime_inspect metrics answers, property being its name, such as fps, memory_static, object_orphan_node_count or render_total_draw_calls. A runtime_input sequence expect takes the same. A node at /root/Performance keeps the path.',
@@ -727,8 +729,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         type: 'integer',
         minimum: 1,
         ops: ['signal', 'recorded'],
-        description:
-          'From an earlier watch, used up by the answer. With signal it replaces nodePath and signal.',
+        description: 'An earlier watch, used up by the answer. With signal, replaces nodePath and signal.',
       },
       property: {
         type: 'string',
@@ -785,7 +786,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       },
       watch: {
         effect: 'read',
-        summary: 'record a signal or property, answering the number signal or recorded takes as watch',
+        summary: 'record a signal or property, answering the watch number for signal or recorded',
         requires: ['nodePath'],
       },
       recorded: {
@@ -795,7 +796,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       },
       until: {
         effect: 'read',
-        summary: 'wait for property to read as value, or for the words in says to appear under nodePath',
+        summary: 'wait for property to read as value, or for the words in says under nodePath',
         requires: [],
         requiresOneOf: [['nodePath'], ['says']],
         unmet: {

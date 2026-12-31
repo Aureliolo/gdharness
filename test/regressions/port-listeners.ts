@@ -9,6 +9,7 @@ import { WebSocket } from 'ws';
 import { acceptsConnections, notListeningNote } from '../../src/port-probe.js';
 import { listeningPid, listeningPidInNetstat } from '../../src/run-record.js';
 import { LAYOUTS, listenerAmong, rowsOf } from '../../src/tcp-listeners.js';
+import { portKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { get, text } from '../support/json.js';
 import { isRecord, parseTextContent } from '../support/json-rpc.js';
@@ -194,7 +195,7 @@ export async function testAnEditorsServersAreAskedOfTheirPorts(): Promise<void> 
         parseTextContent(await server.request('tools/call', { name: 'editor_status', arguments: {} })),
         'editor',
       );
-    const opened = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const opened = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     socket = opened;
     await new Promise<void>((settle, reject) => {
       opened.once('open', () => {

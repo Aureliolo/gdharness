@@ -96,7 +96,7 @@ function aRepositoryWithAWorktree(): Checkouts | null {
 }
 
 async function greetAndSeeTheClose(port: number, project: string): Promise<number | null> {
-  const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project));
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project, port));
   try {
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {

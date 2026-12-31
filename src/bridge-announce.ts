@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { cacheHome } from './cache-home.js';
 import { errorMessage } from './errors.js';
 import { startTimesOf } from './process-children.js';
 import { isRecord } from './records.js';
@@ -74,17 +75,32 @@ export async function serverServing(projectPath: string): Promise<AnnouncedServe
   return serverBehind(announcement, (await startTimesOf([announcement.pid])).get(announcement.pid));
 }
 
+// Where a server with no project keeps its key: the addon computes the same path from the home alone.
+function portKeyPath(port: number): string {
+  return join(cacheHome({}), `editor-bridge-${String(port)}.json`);
+}
+
 function announcementIsOurs(path: string): boolean {
   return readAnnouncement(path)?.pid === process.pid;
 }
 
-export async function announceBridge(
-  projectPath: string,
-  bridge: { host: string; port: number; version: string },
-): Promise<string | null> {
-  const path = announcementPath(projectPath);
+interface AnnouncedBridge {
+  readonly host: string;
+  readonly port: number;
+  readonly version: string;
+}
+
+export async function announceBridge(projectPath: string, bridge: AnnouncedBridge): Promise<string | null> {
+  return await announceAt(announcementPath(projectPath), bridge);
+}
+
+export async function announcePortKey(bridge: AnnouncedBridge): Promise<string | null> {
+  return await announceAt(portKeyPath(bridge.port), bridge);
+}
+
+async function announceAt(path: string, bridge: AnnouncedBridge): Promise<string | null> {
   try {
-    mkdirSync(dirname(path), { recursive: true });
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     const announcement: BridgeAnnouncement & { key: string } = {
       key: BRIDGE_KEY,
       protocol: BRIDGE_ANNOUNCE_PROTOCOL,

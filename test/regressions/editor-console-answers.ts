@@ -159,7 +159,7 @@ export async function testAGoneEditorsConsoleIsStillRead(): Promise<void> {
   const callOn = async (on: ServerProcess, name: string, args: Record<string, unknown>): Promise<string> =>
     textOf(await on.request('tools/call', { name, arguments: args })) ?? '';
   const greet = async (pid: number): Promise<WebSocket> => {
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project));
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project, port));
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {
         settle();

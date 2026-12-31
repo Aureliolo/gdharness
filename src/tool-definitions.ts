@@ -170,10 +170,11 @@ export function buildToolDefinitions(specs: readonly ToolSpec[] = TOOL_SPECS): M
 
 function annotationsOf(spec: ToolSpec): ToolAnnotations {
   const effects = effectsOf(spec);
-  const readOnly = effects.every((effect) => effect === 'read');
+  const readOnly = effects.every((effect) => effect === 'read') && spec.callsGameCode !== true;
+  const destructive = effects.includes('destructive') || spec.callsGameCode === true;
   return {
     readOnlyHint: readOnly,
-    ...(readOnly ? {} : { destructiveHint: effects.includes('destructive') }),
+    ...(readOnly ? {} : { destructiveHint: destructive }),
     openWorldHint: spec.openWorld ?? false,
   };
 }

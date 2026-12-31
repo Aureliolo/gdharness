@@ -416,6 +416,29 @@ export async function testAMissingResourceFileIsAnInvalidParamNamingTheProject()
   });
 }
 
+export async function testAnUnknownResourceAddressIsAnInvalidParam(): Promise<void> {
+  const project = mkdtempSync(join(realpathSync.native(tmpdir()), 'gdharness-address-'));
+  writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
+  await withStdioServer(
+    async (_call, request) => {
+      for (const [uri, why] of [
+        ['godot://nothing/here', 'Unsupported Godot resource type: nothing'],
+        ['godot://', 'Unsupported Godot resource type: '],
+        ['godot://script/', 'Resource path is empty.'],
+        ['file:///main.gd', 'Unsupported URI scheme: file:'],
+        ['not an address', 'Invalid URI: not an address'],
+      ] as const) {
+        const answer = await request('resources/read', { uri });
+        assert.equal(answer.error?.code, -32602, JSON.stringify(answer.error));
+        assert.equal(answer.error.message, `Failed to read resource '${uri}': ${why}`);
+      }
+    },
+    { GDHARNESS_PROJECT: project },
+  ).finally(() => {
+    sweep(project);
+  });
+}
+
 export async function testTheGuidesAndLiveResourcesAreRead(): Promise<void> {
   const files = skillFiles(SERVER_VERSION);
   const project = mkdtempSync(join(tmpdir(), 'gdharness-live-'));

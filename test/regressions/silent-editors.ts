@@ -249,7 +249,7 @@ async function openASilentEditor({ one, project, server }: SilenceRun): Promise<
 }
 
 async function connectToTheBridgeOf(run: SilenceRun): Promise<WebSocket> {
-  const socket = new WebSocket(`ws://127.0.0.1:${run.port}/godot`, bridgeKeyHeaders(run.project));
+  const socket = new WebSocket(`ws://127.0.0.1:${run.port}/godot`, bridgeKeyHeaders(run.project, run.port));
   run.sockets.push(socket);
   await new Promise<void>((settle, reject) => {
     socket.once('open', () => {

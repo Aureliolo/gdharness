@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { WebSocket } from 'ws';
 import { HELPER_COMPILE_MS } from '../../../src/compiled-helper.js';
 import { ASK_TIMEOUT_MS } from '../../../src/process-children.js';
+import { portKeyHeaders } from '../bridge-key.js';
 import { greeting } from '../greeting.js';
 import { get, text } from '../json.js';
 import { isRecord, parseTextContent, textOf } from '../json-rpc.js';
@@ -96,7 +97,7 @@ export async function withAnEngineBesideAnEditorOfAnotherProject(
       },
       async (adapter) => {
         const openEditor = async (): Promise<void> => {
-          const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+          const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
           editor.socket = socket;
           socket.on('error', () => undefined);
           await new Promise<void>((settle, reject) => {

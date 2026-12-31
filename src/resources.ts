@@ -108,10 +108,14 @@ function ensureProjectPath(getProjectPath: () => string | null): string {
   return resolve(projectPath);
 }
 
-function uriPathToProjectPath(inputPath: string): string {
+function badAddress(uri: string, why: string): ProtocolError {
+  return new ProtocolError(ProtocolErrorCode.InvalidParams, `Failed to read resource '${uri}': ${why}`);
+}
+
+function uriPathToProjectPath(inputPath: string, uri: string): string {
   const normalized = inputPath.replace(/\\/g, '/').trim();
   if (normalized.replace(/\//g, '') === '') {
-    throw new Refusal('Resource path is empty.');
+    throw badAddress(uri, 'Resource path is empty.');
   }
 
   return normalized.replace(/^\/+/, '');
@@ -141,19 +145,19 @@ function parseGodotUri(uri: string): ParsedGodotUri {
   try {
     parsed = new URL(uri);
   } catch {
-    throw new Refusal(`Invalid URI: ${uri}`);
+    throw badAddress(uri, `Invalid URI: ${uri}`);
   }
 
   if (parsed.protocol !== 'godot:') {
-    throw new Refusal(`Unsupported URI scheme: ${parsed.protocol}`);
+    throw badAddress(uri, `Unsupported URI scheme: ${parsed.protocol}`);
   }
 
   const host = parsed.hostname;
   if (host !== 'scene' && host !== 'script' && host !== 'resource') {
-    throw new Refusal(`Unsupported Godot resource type: ${host}`);
+    throw badAddress(uri, `Unsupported Godot resource type: ${host}`);
   }
 
-  const resourcePath = uriPathToProjectPath(decodeURIComponent(parsed.pathname));
+  const resourcePath = uriPathToProjectPath(decodeURIComponent(parsed.pathname), uri);
 
   return { kind: host, resourcePath };
 }
@@ -404,9 +408,7 @@ interface ReadResource {
   _meta?: { 'gdharness/project': string };
 }
 
-function readResourceText(uri: string, projectPath: string): ReadResource {
-  const parsedUri = parseGodotUri(uri);
-
+function readResourceText(parsedUri: ParsedGodotUri, projectPath: string): ReadResource {
   if (parsedUri.kind === 'project-info') {
     const projectFilePath = resolveProjectFile(projectPath, 'project.godot');
     const rawProject = readFileSync(projectFilePath, 'utf8');
@@ -444,8 +446,9 @@ async function readAnyResource(uri: string, sources: ResourceSources): Promise<R
     const text = await sources.call(live.tool, live.op, args);
     return { mimeType: 'application/json', text, _meta: { 'gdharness/project': projectPath } };
   }
+  const parsedUri = parseGodotUri(uri);
   const projectPath = ensureProjectPath(sources.projectPath);
-  return { ...readResourceText(uri, projectPath), _meta: { 'gdharness/project': projectPath } };
+  return { ...readResourceText(parsedUri, projectPath), _meta: { 'gdharness/project': projectPath } };
 }
 
 export function setupResourceHandlers(server: ProtocolServer, sources: ResourceSources): void {

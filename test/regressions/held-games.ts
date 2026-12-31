@@ -10,6 +10,7 @@ import { SERVER_VERSION } from '../../src/server-version.js';
 import { shippedRuntimeDigest } from '../../src/setup.js';
 import type { ChildProcess } from '../../src/spawn.js';
 import { spawnHidden } from '../../src/spawn.js';
+import { portKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { asArray, get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
@@ -245,7 +246,7 @@ async function withAHeldGame(
           'utf8',
         );
         await server.initialize('regression-test');
-        const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+        const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
         editor.socket = socket;
         await new Promise<void>((settle, reject) => {
           socket.once('open', () => {

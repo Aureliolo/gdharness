@@ -17,6 +17,7 @@ import { WebSocket } from 'ws';
 import { PROJECTS_FOLDER, SLOTS_VARIABLE } from '../../../src/engine-slots.js';
 import type { ChildProcess } from '../../../src/spawn.js';
 import { spawnSyncHidden } from '../../../src/spawn.js';
+import { portKeyHeaders } from '../bridge-key.js';
 import { greeting } from '../greeting.js';
 import { get } from '../json.js';
 import { isRecord, parseTextContent, textOf } from '../json-rpc.js';
@@ -148,7 +149,7 @@ export async function withAPlayingEditor(
         await server.initialize('regression-test');
         const initialised = Date.now() - initialising;
 
-        const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+        const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
         editor.socket = socket;
         await new Promise<void>((settle, reject) => {
           socket.once('open', () => {

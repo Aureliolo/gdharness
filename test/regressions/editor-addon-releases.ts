@@ -170,7 +170,7 @@ async function anAddonLackingAnOp(
   let editor: WebSocket | null = null;
   try {
     await server.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project));
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project, port));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {

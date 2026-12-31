@@ -196,8 +196,9 @@ Two settings in the server's `env` hold back what it writes:
   are all refused. Reading a game that someone else runs works, and so do captures, which write only
   outside the project. A path there reads properties but calls no method of the game's own, and the
   editor dock's **Pause agent** holds back the same. A read may still refresh Godot's own cache under
-  `.godot/`, and may start Godot headless, which runs the project's autoloads. So read-only mode
-  does not make an untrusted project safe.
+  `.godot/`, and may start Godot headless, which runs the project's autoloads. Checking a C# script
+  builds the project with `dotnet`, which runs the project's own build steps. So read-only mode does
+  not make an untrusted project safe.
 - `GDHARNESS_PROTECT="addons,assets/source"` names folders of the project that the server does not
   write to. A scene or resource write, a move, a rename, a reference repair or an export that would
   touch a file in one is refused before anything is written. An import pass writes beside every file

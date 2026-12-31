@@ -90,6 +90,12 @@ assert.equal(
   pkg.engines.node,
   'the README Node version should be the one package.json will refuse an install under',
 );
+const ciWorkflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+assert.equal(
+  `>=${/node-version: ([\d.]+)/.exec(ciWorkflow)?.[1]}`,
+  pkg.engines.node,
+  'CI should run the built server on the oldest Node package.json promises',
+);
 assert.equal(
   `>=${claimed(/Runs under Bun ([\d.]+)/, 'the Bun version it runs under')}.0`,
   pkg.engines.bun,

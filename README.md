@@ -42,6 +42,14 @@ With gdharness and its four Godot addons, two of them editor plugins, the agent 
   suites over several engines, and `gdharness playtest` runs the plays you saved. Run several
   instances with network delay and loss, check for memory leaks and profile GDScript.
 
+## What to ask your agent
+
+- "Build a shop scene with three items, play it, and fix what looks wrong."
+- "Run the game, click Buy, and tell me what changed."
+- "Stop at the first script error and show me the variables."
+- "Run the tests and fix the ones that fail."
+- "Play at random until something breaks, then cut it to the shortest way there."
+
 ## Why gdharness
 
 ✅ yes, 🟡 partly, ❌ no. Most common first, read from each server's source in December 2026, not
@@ -81,7 +89,7 @@ Read the [full comparison](https://aureliolo.github.io/gdharness/compare.md) and
 ## Install
 
 You need Godot 4.7 or newer, and Node 22 or newer. C# needs the .NET build of Godot and
-the .NET SDK. In your project folder, run:
+the .NET SDK, version 10 for Godot 4.8. In your project folder, run:
 
 ```bash
 npx -y gdharness@1.4.78 setup
@@ -103,7 +111,9 @@ Gemini CLI `--gemini`, Goose `--goose`, Hermes `--hermes`, Junie `--junie`, Kilo
 `--roo`, Tabnine `--tabnine`, Trae `--trae`, VS Code `--vscode`, VT Code `--vtcode`, Warp `--warp`,
 Windsurf `--windsurf`, Zed `--zed`, ZeroClaw `--zeroclaw`.
 
-[What each one writes](https://aureliolo.github.io/gdharness/what-install-writes.html). Then:
+[What each one writes](https://aureliolo.github.io/gdharness/what-install-writes.html). Claude Desktop
+can also take [one file](docs/install.md#claude-desktop-as-one-file), and Claude Code
+[a plugin](docs/install.md#claude-code-as-a-plugin). Then:
 
 1. Restart your agent in the project folder. Approve gdharness, or trust the project, if it asks.
 2. Open the project in Godot.

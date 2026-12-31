@@ -342,6 +342,13 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
+      # The floor engines.node promises, so the fast tests start the built server on it.
+      - name: Node, the oldest promised
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.0.0
+          package-manager-cache: false
+
       - name: Fast tests
         run: bun run test:fast
 

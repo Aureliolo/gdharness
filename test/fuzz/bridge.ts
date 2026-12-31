@@ -247,7 +247,7 @@ function connectBridgeSocket(model: BridgeModel): void {
   const accept: unknown = Reflect.get(model.bridge, 'handleConnection');
   assert.ok(typeof accept === 'function');
   const held = model.holds !== null && model.holds.readyState !== 3;
-  Reflect.apply(accept, model.bridge, [sock]);
+  Reflect.apply(accept, model.bridge, [sock, true]);
   if (held) {
     assert.equal(sock.closedWith, 4000, 'a second editor is refused while the first is open');
     return;

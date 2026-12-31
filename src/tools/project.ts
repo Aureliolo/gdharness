@@ -74,7 +74,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         description:
           'Extra sections. health and validation compile every script and report broken scripts, files and connections, unknown input actions and export problems.',
       },
-      findProjects: { type: 'boolean', description: 'Not the summary.' },
+      findProjects: { type: 'boolean', description: 'Lists projects.' },
       addonClasses: {
         type: 'array',
         items: { type: 'string' },

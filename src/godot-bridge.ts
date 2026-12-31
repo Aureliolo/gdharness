@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import type http from 'node:http';
 import type { RawData, WebSocketServer } from 'ws';
 import { WebSocket } from 'ws';
+import { announcePortKey, withdrawBridge } from './bridge-announce.js';
 import { AddonOfAnotherRelease, BridgeTimeout, EditorClosing, EditorDisconnected } from './bridge-errors.js';
 import { closeServer, closeWithin, listenOn } from './bridge-listener.js';
 import {
@@ -23,6 +24,7 @@ import {
   servedPort,
   type ToolInvokeMessage,
   type ToolResultMessage,
+  unkeyedGreeting,
   withoutTrailingSeparator,
 } from './bridge-messages.js';
 import type { BridgeStatus, GodotConnectionInfo, TurnedAway } from './bridge-status.js';
@@ -85,6 +87,24 @@ function quitUnused(gone: GodotConnectionInfo | null): boolean {
 
 const ASKED_OF_ANY_RELEASE: ReadonlySet<string> = new Set(['quit_editor', 'restart_editor']);
 
+// An editor that sent no key can be any program, so none of its words are passed on.
+function answeredWithoutTheKey(tool: string, answer: BridgeAnswer): unknown {
+  if (!('unreadable' in answer)) {
+    if (answer.success) {
+      return {};
+    }
+    if (answer.busy === true) {
+      throw new EditorBusy(tool, 'busy', '');
+    }
+    if (answer.closing === true) {
+      throw new EditorClosing(`The editor is quitting, so ${tool} was not run.`);
+    }
+  }
+  throw new Error(
+    `The editor runs another release's addon and did not carry out ${tool}. Look at its window, which may hold unsaved changes. A hidden editor does not restart itself: editor_launch close, then open.`,
+  );
+}
+
 function answerWaitMs(): number {
   return waitFromEnv('GDHARNESS_ANSWER_WAIT_MS', 30_000);
 }
@@ -95,6 +115,8 @@ export class GodotBridge extends EventEmitter {
   private godotWss: WebSocketServer | null = null;
   private socket: WebSocket | null = null;
   private keyed = false;
+  private portKey: string | null = null;
+  private boundHost = '';
   private pingInterval: NodeJS.Timeout | null = null;
   private connectionInfo: GodotConnectionInfo | null = null;
   private oneShotReader: OneShotReader | null = null;
@@ -172,6 +194,10 @@ export class GodotBridge extends EventEmitter {
       this.log('warn', `Editor bridge port ${this.wantedPort} is held, so another one is taken.`);
       await this.listenOn(0);
     }
+    if (this.ownProject === null) {
+      const bridge = { host: this.boundHost, port: this.port, version: SERVER_VERSION };
+      this.portKey = await announcePortKey(bridge);
+    }
   }
 
   private listenOn(port: number): Promise<void> {
@@ -184,6 +210,8 @@ export class GodotBridge extends EventEmitter {
         this.httpServer = server;
         this.godotWss = sockets;
         this.boundPort = bound;
+        const address = server.address();
+        this.boundHost = typeof address === 'object' && address !== null ? address.address : this.host;
         this.log('info', `Editor bridge listening on ${this.host}:${this.port}`);
       },
       log: (level, message) => {
@@ -193,6 +221,8 @@ export class GodotBridge extends EventEmitter {
   }
 
   public async stop(): Promise<void> {
+    withdrawBridge(this.portKey);
+    this.portKey = null;
     this.stopKeepalive();
     this.pending.drop(new Error('GodotBridge stopped'));
     this.resourceQueues.clear();
@@ -356,9 +386,12 @@ export class GodotBridge extends EventEmitter {
 
   private handleConnection(nextSocket: WebSocket, keyed: boolean): void {
     if (this.socket && this.socket.readyState !== WebSocket.CLOSED) {
-      this.log('warn', 'Rejecting second Godot connection');
-      this.refuseSecondConnection(nextSocket);
-      return;
+      if (this.keyed || !keyed) {
+        this.log('warn', 'Rejecting second Godot connection');
+        this.refuseSecondConnection(nextSocket);
+        return;
+      }
+      this.giveWayToTheKey(this.socket);
     }
 
     this.socket = nextSocket;
@@ -392,6 +425,13 @@ export class GodotBridge extends EventEmitter {
         );
       }
     });
+  }
+
+  private giveWayToTheKey(unkeyed: WebSocket): void {
+    this.log('warn', 'An editor with the key takes over from one without it');
+    this.handleDisconnect(unkeyed, new EditorDisconnected('Godot disconnected during request'));
+    unkeyed.close(SECOND_CONNECTION_CLOSE_CODE, 'Godot already connected');
+    closeWithin(unkeyed);
   }
 
   private refuseSecondConnection(second: WebSocket): void {
@@ -478,8 +518,12 @@ export class GodotBridge extends EventEmitter {
       this.elsewhereUnlessOneShot(message.project_path, message.editor_pid, message.opened_by_a_server, info);
       return;
     }
-    info.projectPath = withoutTrailingSeparator(message.project_path);
     const faults = greetingFaults(message);
+    if (!this.keyed) {
+      this.greetedWithoutTheKey(message, info, faults);
+      return;
+    }
+    info.projectPath = withoutTrailingSeparator(message.project_path);
     if (faults.length > 0) {
       this.log('info', `Godot ready from another release's addon, which sent no ${faults.join(', ')}`);
       info.addonVersion = typeof message.addon_version === 'string' ? message.addon_version : '';
@@ -487,16 +531,6 @@ export class GodotBridge extends EventEmitter {
       info.editorPid = typeof message.editor_pid === 'number' ? message.editor_pid : undefined;
       info.greeted = true;
       this.emit('godot_connected');
-      return;
-    }
-    // A server with no project of its own announces no key, and an editor on another release is let
-    // in so that the calls it can take, quit and restart, bring it into step.
-    if (this.mayMove && !this.keyed && !staleAddon(message.addon_digest, shippedEditorDigest())) {
-      this.log('warn', 'Turning away an editor that sent no key');
-      this.releaseEditor()?.close(
-        KEYLESS_CLOSE_CODE,
-        'that editor did not send the key in .godot/gdharness-bridge.json',
-      );
       return;
     }
     info.addonVersion = message.addon_version;
@@ -510,14 +544,53 @@ export class GodotBridge extends EventEmitter {
     info.syncsBreakpoints = message.syncs_breakpoints;
     info.hidden = message.hidden;
     this.log('info', `Godot ready: ${message.project_path}`);
+    this.welcome(info, message.editor_pid, message.opened_by_a_server);
+  }
+
+  private welcome(info: GodotConnectionInfo, pid: number, openedByAServer: boolean): void {
     info.greeted = true;
     if (this.socket?.readyState === WebSocket.OPEN) {
       this.sendMessage({ type: 'server_ready', version: SERVER_VERSION });
     }
-    if (!message.opened_by_a_server && this.oneShotReader !== null) {
-      this.identify(message.editor_pid, info, this.oneShotReader);
+    if (!openedByAServer && this.oneShotReader !== null) {
+      this.identify(pid, info, this.oneShotReader);
       return;
     }
+    this.emit('godot_connected');
+  }
+
+  // An editor on another release has no key, and is let in so that quit and restart bring it into step.
+  private greetedWithoutTheKey(
+    message: GodotReadyMessage,
+    info: GodotConnectionInfo,
+    faults: readonly string[],
+  ): void {
+    if (faults.length === 0 && !staleAddon(message.addon_digest, shippedEditorDigest())) {
+      this.log('warn', 'Turning away an editor that sent no key');
+      const where =
+        this.ownProject === null ? 'this server keeps for its port' : 'in .godot/gdharness-bridge.json';
+      this.releaseEditor()?.close(KEYLESS_CLOSE_CODE, `that editor did not send the key ${where}`);
+      return;
+    }
+    const theirs = message.project_path.trim();
+    const served = this.ownProject === null ? [] : [this.ownProject, ...this.alsoServing];
+    const matched = served.find((folder) => theirs !== '' && isSameDirectory(folder, theirs));
+    const shown = matched ?? this.ownProject;
+    if (shown !== null) {
+      info.projectPath = shown;
+    }
+    const said = unkeyedGreeting(message, faults.length > 0);
+    info.addonVersion = said.addonVersion;
+    info.addonDigest = said.addonDigest;
+    info.editorPid = said.editorPid;
+    info.openedByAServer = said.openedByAServer;
+    info.hidden = said.hidden;
+    this.log('info', 'Godot ready from an editor on another release, which sent no key');
+    if (faults.length === 0 && said.editorPid !== undefined) {
+      this.welcome(info, said.editorPid, said.openedByAServer === true);
+      return;
+    }
+    info.greeted = true;
     this.emit('godot_connected');
   }
 
@@ -555,12 +628,13 @@ export class GodotBridge extends EventEmitter {
     }
 
     const requestId = randomUUID();
+    const keyed = this.keyed;
     const message: ToolInvokeMessage = {
       type: 'tool_invoke',
       id: requestId,
       tool: toolName,
-      args,
-      asked: clientCall(),
+      args: keyed ? args : {},
+      asked: keyed ? clientCall() : undefined,
     };
 
     const startedAt = Date.now();
@@ -577,6 +651,9 @@ export class GodotBridge extends EventEmitter {
 
     const answer = await reply;
     this.log('debug', `Tool ${toolName} finished in ${Date.now() - startedAt}ms`);
+    if (!keyed) {
+      return answeredWithoutTheKey(toolName, answer);
+    }
     if ('unreadable' in answer) {
       throw new Error(
         `The editor answered ${toolName} with a reply gdharness cannot read: ${answer.unreadable.join(', ')}. Sending the call again gets the same reply.`,

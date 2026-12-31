@@ -6,6 +6,7 @@ import { WebSocket } from 'ws';
 import { alive } from '../../src/alive.js';
 import { writeRunRecord } from '../../src/run-record.js';
 import { spawnHidden } from '../../src/spawn.js';
+import { portKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { asNumber, get } from '../support/json.js';
 import { isRecord, textOf } from '../support/json-rpc.js';
@@ -339,7 +340,7 @@ export async function testARunStartedHereIsServedWhenAnEditorOfAnotherProjectCon
     );
     game = asNumber(get(started, 'pid'), 'the game started here');
 
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {

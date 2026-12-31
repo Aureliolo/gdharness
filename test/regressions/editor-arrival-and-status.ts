@@ -15,7 +15,7 @@ import { delimiter, join } from 'node:path';
 import { WebSocket } from 'ws';
 import { greetingFaults } from '../../src/bridge-messages.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
-import { bridgeKeyHeaders } from '../support/bridge-key.js';
+import { bridgeKeyHeaders, portKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { asArray, get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
@@ -39,7 +39,7 @@ export async function testACallWaitsForAnArrivingEditor(): Promise<void> {
   let editor: WebSocket | null = null;
   try {
     await server.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {
@@ -115,7 +115,7 @@ export async function testEditorStatusCountsOnlyOtherCallsInFlight(): Promise<vo
   let editor: WebSocket | null = null;
   try {
     await server.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {
@@ -322,7 +322,7 @@ interface StatusArrival {
 }
 
 async function dialAsAnEditorThatAnswersStatus(project: string, port: number): Promise<WebSocket> {
-  const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project));
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project, port));
   await new Promise<void>((settle, reject) => {
     socket.once('open', () => {
       settle();
@@ -428,7 +428,7 @@ export async function testAnEditorIsReadOnceItHasSaidWhoItIs(): Promise<void> {
   let editor: WebSocket | null = null;
   try {
     await server.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {
@@ -510,7 +510,7 @@ export async function testAnEditorIsReadOnceItHasSaidWhoItIs(): Promise<void> {
   let silent: WebSocket | null = null;
   try {
     await silentServer.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${silentPort}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${silentPort}/godot`, portKeyHeaders(silentPort));
     silent = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {

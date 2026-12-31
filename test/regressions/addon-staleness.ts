@@ -7,6 +7,7 @@ import { theEditorHasComeBack } from '../../src/bridge-status.js';
 import { createBridge } from '../../src/godot-bridge.js';
 import { addonMismatch, SERVER_VERSION, sameCodeNote, staleAddon } from '../../src/server-version.js';
 import { installAddons, installedEditorDigest, shippedEditorDigest } from '../../src/setup.js';
+import { portKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { get, text } from '../support/json.js';
 import { isRecord } from '../support/json-rpc.js';
@@ -137,7 +138,7 @@ export async function testAnEditorOnTheShippedCodeIsNotCalledStale(): Promise<vo
         '; Engine configuration file.\nconfig_version=5\n\n[application]\nconfig/name="Digest"\n',
       );
       await server.initialize('regression-test');
-      const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+      const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
       editor = socket;
       await new Promise<void>((settle, reject) => {
         socket.once('open', () => {

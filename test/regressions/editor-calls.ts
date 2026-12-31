@@ -16,6 +16,7 @@ import { runImport } from '../../src/headless.js';
 import { EDITOR_ANSWERS } from '../../src/headless-operations.js';
 import { installAddons } from '../../src/setup.js';
 import { opTakes, TOOL_SPECS } from '../../src/tool-definitions.js';
+import { portKeyHeaders } from '../support/bridge-key.js';
 import { endEnginesUnder } from '../support/engines.js';
 import { greeting } from '../support/greeting.js';
 import { get, text } from '../support/json.js';
@@ -43,7 +44,7 @@ export async function testAnEditorRefusingAnUncachedClassSaysWhy(): Promise<void
   let editor: WebSocket | null = null;
   try {
     await server.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {
@@ -367,7 +368,7 @@ export async function testTheEditorAnswersOnlyForItsOwnProject(): Promise<void> 
   let editor: WebSocket | null = null;
   try {
     await server.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {

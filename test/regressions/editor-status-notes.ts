@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
+import { portKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { get, text } from '../support/json.js';
 import { isRecord, parseTextContent } from '../support/json-rpc.js';
@@ -31,7 +32,7 @@ export async function testAnEditorThatClearsBreakpointsIsSaidSo(): Promise<void>
         }
         assert.ok(gone, 'the previous fixture editor should have been seen leaving');
       }
-      const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+      const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
       editor.socket = socket;
       await new Promise<void>((settle, reject) => {
         socket.once('open', () => {

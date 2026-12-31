@@ -79,7 +79,7 @@ async function aCallMetByAnEditorQuitting(dropsItsReply: boolean): Promise<void>
     pid: number,
     answer: (socket: WebSocket, message: Record<string, unknown>) => void,
   ): Promise<string[]> => {
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project));
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project, port));
     sockets.push(socket);
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {

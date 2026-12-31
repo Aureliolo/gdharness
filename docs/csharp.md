@@ -1,7 +1,7 @@
 # Work on a C# Godot game with an AI agent
 
 gdharness reads, writes, checks and renames in C# scripts. You need the .NET build of Godot.
-Checking and running also need the .NET SDK and the project's `.csproj`.
+Checking and running also need the project's `.csproj` and the .NET SDK, version 10 for Godot 4.8.
 
 ## What it can do
 

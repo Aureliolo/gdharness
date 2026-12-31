@@ -75,7 +75,9 @@ export function listenOn(host: string, port: number, heard: ListenerEvents): Pro
     });
 
     godotWss.on('connection', (socket, request: http.IncomingMessage) => {
-      heard.connection(socket, request.headers[BRIDGE_KEY_HEADER] === BRIDGE_KEY);
+      // The addon sends every key it found for this address, since one of them can be a dead server's.
+      const sent = request.headers[BRIDGE_KEY_HEADER];
+      heard.connection(socket, typeof sent === 'string' && sent.split(', ').includes(BRIDGE_KEY));
     });
 
     server.once('listening', () => {

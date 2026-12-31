@@ -288,7 +288,7 @@ async function callWaitsForTheEditorThatArrives(run: AwaitedEditorRun): Promise<
   const asked = sceneCreate();
   await delay(1_500);
   const invoked: string[] = [];
-  const arriving = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project));
+  const arriving = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project, port));
   run.socket = arriving;
   await new Promise<void>((settle, reject) => {
     arriving.once('open', () => {

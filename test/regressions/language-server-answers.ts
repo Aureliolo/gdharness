@@ -9,6 +9,7 @@ import { handleLSPTool } from '../../src/lsp-tools.js';
 import { asArray, get, text } from '../support/json.js';
 import { type JsonRpcMessage, parseTextContent, textOf } from '../support/json-rpc.js';
 import { withFakeLanguageServer } from '../support/regression/fake-language-server.js';
+import { withStdioServer } from '../support/regression/stdio-server.js';
 import { delay } from '../support/regression/waiting.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
@@ -533,7 +534,7 @@ export async function testTheLanguageServerOfAnotherProjectIsRefused(): Promise<
           );
           assert.doesNotMatch(
             notAProject,
-            /Ensure the Godot editor/,
+            /editor_launch opens the project's editor/,
             `which no editor would change: ${notAProject}`,
           );
         } finally {
@@ -546,6 +547,38 @@ export async function testTheLanguageServerOfAnotherProjectIsRefused(): Promise<
     );
   } finally {
     sweep(root);
+  }
+}
+
+export async function testAnUnreachableLanguageServerNamesEditorLaunchFirst(): Promise<void> {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-lsp-away-'));
+  try {
+    writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
+    writeFileSync(join(project, 'player.gd'), 'extends Node\n');
+    const port = String(await reservePort());
+    await withStdioServer(
+      async (call) => {
+        const said = await call('script_info', {
+          op: 'symbols',
+          projectPath: project,
+          scriptPath: 'player.gd',
+        });
+        assert.ok(
+          said.includes(
+            `Godot LSP is unavailable on port ${port}. editor_launch opens the project's editor, which runs the language server. Ask the user to enable Language Server in Editor Settings, or to set GDHARNESS_LSP_PORT to the port it serves.`,
+          ),
+          said,
+        );
+        assert.match(
+          said,
+          /editor_launch opens[^\n]*\n[^\n]*Ask the user to enable Language Server[^\n]*\n[^\n]*Or ask the user to set GDHARNESS_LSP_PORT/,
+          said,
+        );
+      },
+      { GDHARNESS_LSP_PORT: port, GDHARNESS_BRIDGE_PORT: String(await reservePort()) },
+    );
+  } finally {
+    sweep(project);
   }
 }
 
