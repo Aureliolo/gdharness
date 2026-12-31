@@ -105,7 +105,7 @@ export async function testAWriteBesideAnEditorOfAnotherReleaseIsSaidToBeWritten(
         /^The editor is running the 1\.0\.0 addon/,
         shown,
       );
-      assert.match(text(get(renamed, 'note')), /The rename was written/, shown);
+      assert.match(text(get(renamed, 'note')), /The rename itself is done/, shown);
       assert.match(text(get(renamed, 'note')), /did not take the written files/, shown);
 
       writeFileSync(join(project, 'item.tres'), '[gd_resource type="Resource" format=3]\n');
@@ -122,7 +122,7 @@ export async function testAWriteBesideAnEditorOfAnotherReleaseIsSaidToBeWritten(
         /^The editor is running the 1\.0\.0 addon/,
         movedShown,
       );
-      assert.match(text(get(moved, 'note')), /The move was made/, movedShown);
+      assert.match(text(get(moved, 'note')), /The move itself is done/, movedShown);
       assert.deepEqual(invoked, [], 'and the editor was sent nothing');
     },
   );
