@@ -322,7 +322,7 @@ export function runtimeRequest(
       opened.setEncoding('utf8');
       opened.on('connect', () => {
         connected = true;
-        opened.write(`${JSON.stringify({ id, command, params })}\n`);
+        opened.write(`${JSON.stringify({ id, command, params, key: endpoint.key })}\n`);
       });
       opened.on('data', (chunk: string) => {
         buffered += chunk;

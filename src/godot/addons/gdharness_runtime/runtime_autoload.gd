@@ -120,6 +120,8 @@ var _queued: Array[String] = []
 var _modules: Dictionary = {}
 var _server: TCPServer
 var _clients: Array[StreamPeerTCP] = []
+var _proven: Dictionary[StreamPeerTCP, bool] = {}
+var _key: String = ""
 var _pending: Dictionary = {}
 var _outgoing: Dictionary = {}
 var _port: int = 0
@@ -193,8 +195,6 @@ func _process(_delta: float) -> void:
 		if client == null:
 			break
 		_clients.append(client)
-		_send_welcome(client)
-		var _welcomed: bool = _drain(client)
 
 	var gone: Array[StreamPeerTCP] = []
 	for client: StreamPeerTCP in _clients:
@@ -214,6 +214,7 @@ func _process(_delta: float) -> void:
 		_clients.erase(client)
 		var _had_pending: bool = _pending.erase(client)
 		var _had_outgoing: bool = _outgoing.erase(client)
+		var _had_proven: bool = _proven.erase(client)
 
 	if _close_asked:
 		_close_frames += 1
@@ -494,8 +495,15 @@ func _receive(client: StreamPeerTCP, bytes: PackedByteArray) -> void:
 		var line: String = buffered.slice(start, newline).get_string_from_utf8().strip_edges()
 		start = newline + 1
 		newline = buffered.find(10, start)
-		if not line.is_empty():
-			_handle_message.call(client, line)
+		if line.is_empty():
+			continue
+		if not _proven.has(client):
+			if not _carries_the_key(line):
+				client.disconnect_from_host()
+				return
+			_proven[client] = true
+			_send_welcome(client)
+		_handle_message.call(client, line)
 	_pending[client] = buffered.slice(start)
 
 
@@ -538,6 +546,7 @@ func _start_server() -> void:
 		return
 
 	_port = _server.get_local_port()
+	_key = Crypto.new().generate_random_bytes(32).hex_encode()
 	_announce(bind_address)
 	var listening: String = (
 		"[gdharness] runtime listening on %s:%d, announced at %s"
@@ -617,7 +626,15 @@ func _announce(bind_address: String) -> void:
 			)
 		)
 		return
-	var written: bool = file.store_string(JSON.stringify(_identity(bind_address)))
+	# Before the key is in it, since the temporary directory is every user's on Linux. Windows has
+	# no
+	# such bits and refuses the call.
+	var _owner_only: Error = FileAccess.set_unix_permissions(
+		staged, FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER
+	)
+	var announced: Dictionary = _identity(bind_address)
+	announced["key"] = _key
+	var written: bool = file.store_string(JSON.stringify(announced))
 	file.close()
 	if not written:
 		push_warning("[gdharness] cannot write %s, so the server will not find this game" % staged)
@@ -678,6 +695,15 @@ static func _read_marker(path: String) -> String:
 	var text: String = file.get_as_text().strip_edges()
 	file.close()
 	return text
+
+
+func _carries_the_key(line: String) -> bool:
+	var json: JSON = JSON.new()
+	if json.parse(line) != OK or not json.get_data() is Dictionary:
+		return false
+	var fields: Dictionary = json.get_data()
+	var given: Variant = fields.get("key")
+	return given is String and str(given) == _key
 
 
 func _send_welcome(client: StreamPeerTCP) -> void:
@@ -814,6 +840,7 @@ func _cleanup() -> void:
 	for client: StreamPeerTCP in _clients:
 		client.disconnect_from_host()
 	_clients.clear()
+	_proven.clear()
 	_pending.clear()
 	_outgoing.clear()
 	# A threaded request nobody takes leaves its load token behind, reported as a leaked instance at

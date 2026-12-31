@@ -153,13 +153,14 @@ export async function assertEightQueuedConnectionsAreAllWelcomed({
   held,
   invoke,
 }: ObjectCallRun): Promise<void> {
-  const recordPort = asNumber(
-    get(JSON.parse(readFileSync(join(runtimeDir, `runtime-${held.game?.pid ?? 0}.json`), 'utf8')), 'port'),
-    "the held game's runtime port",
+  const announced: unknown = JSON.parse(
+    readFileSync(join(runtimeDir, `runtime-${held.game?.pid ?? 0}.json`), 'utf8'),
   );
+  const recordPort = asNumber(get(announced, 'port'), "the held game's runtime port");
+  const key = text(get(announced, 'key'));
   const longFrame = invoke('slow', [1500]);
   await delay(500);
-  const { told, welcomedAt, answeredAt } = await dialTheHeldGameEightTimes(recordPort);
+  const { told, welcomedAt, answeredAt } = await dialTheHeldGameEightTimes(recordPort, key);
   await longFrame;
   assert.deepEqual(
     told,
@@ -176,6 +177,7 @@ export async function assertEightQueuedConnectionsAreAllWelcomed({
 
 async function dialTheHeldGameEightTimes(
   recordPort: number,
+  key: string,
 ): Promise<{ told: string[]; welcomedAt: number[]; answeredAt: number }> {
   const shared = { welcomedAt: [] as number[], answeredAt: 0 };
   const dialled = Array.from(
@@ -184,6 +186,9 @@ async function dialTheHeldGameEightTimes(
       await new Promise<string>((answer) => {
         const socket = createConnection({ host: '127.0.0.1', port: recordPort });
         socket.setEncoding('utf8');
+        socket.on('connect', () => {
+          socket.write(`${JSON.stringify({ id: 0, command: 'ping', key })}\n`);
+        });
         let buffered = '';
         const dial: { first: string | null } = { first: null };
         const end = (): void => {
@@ -199,7 +204,7 @@ async function dialTheHeldGameEightTimes(
           for (let at = buffered.indexOf('\n'); at !== -1; at = buffered.indexOf('\n')) {
             const line = buffered.slice(0, at);
             buffered = buffered.slice(at + 1);
-            if (readALineOfTheHeldGame(line, index, dial, shared, socket) === 'finished') {
+            if (readALineOfTheHeldGame(line, { index, key }, dial, shared, socket) === 'finished') {
               end();
               return;
             }
@@ -216,7 +221,7 @@ async function dialTheHeldGameEightTimes(
 
 function readALineOfTheHeldGame(
   line: string,
-  index: number,
+  { index, key }: { readonly index: number; readonly key: string },
   dial: { first: string | null },
   shared: { readonly welcomedAt: number[]; answeredAt: number },
   socket: Socket,
@@ -228,7 +233,7 @@ function readALineOfTheHeldGame(
       return 'finished';
     }
     socket.write(
-      `${JSON.stringify({ id: 1, command: 'call_method', params: { path: '/root/Main', method: 'slow', args: [1000] } })}\n`,
+      `${JSON.stringify({ id: 1, command: 'call_method', params: { path: '/root/Main', method: 'slow', args: [1000] }, key })}\n`,
     );
     return 'going';
   }
