@@ -1,5 +1,7 @@
 extends RefCounted
 
+const GdhLayout = preload("runtime_layout.gd")
+const GdhRead = preload("reading.gd")
 const GdhReach = preload("runtime_reach.gd")
 const GdhScreen = preload("runtime_screen.gd")
 const GdhValues = preload("runtime_values.gd")
@@ -16,7 +18,10 @@ func _init(host: Node, values: GdhValues) -> void:
 func get_rect(params: Dictionary) -> Dictionary:
 	var node_path: String = str(params.get("path", ""))
 	if node_path.is_empty():
-		return { "type": "error", "message": "Node path required" }
+		var limit: int = GdhRead.as_int(
+			params.get("limit", GdhLayout.DEFAULT_LIMIT), GdhLayout.DEFAULT_LIMIT
+		)
+		return GdhLayout.new().faults(_host.get_tree().root, limit)
 
 	var standing: Dictionary = GdhValues.node_at(_host.get_tree().root, node_path)
 	if standing.has("message"):

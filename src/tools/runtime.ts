@@ -19,6 +19,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       'find with a glob that finds nothing says under note how many nodes it would find open at both ends. A bare word that names contain says how many do and what glob would have found them. A label with a line break is matched with the break in the words. A backslash followed by n counts as one.',
       "rect answers canvas, the node's own viewport, and window, where it is drawn in the game's window, through any embedded dialog or SubViewport. A 2D node answers where it stands. A sprite, collision shape, polygon or line also answers the rectangle it covers under covers. A 3D node answers the point to aim at, the middle of what it draws. It also answers the rectangle it covers, the camera that drew it, and behind_camera when it is not in front of one.",
       'rect of a Control answers visible and in_view. in_view is false when it is drawn wholly outside its viewport or a ScrollContainer holding it. drawn_over names what a pointer at its centre would reach instead, such as a dialog over the screen. What a ScrollContainer holds out of its sight is not in the tree until it is scrolled to.',
+      'rect without nodePath goes over every visible Control and answers faults, each with path and fault: outside_viewport (wholly outside), bigger_than_container (past a clipping ancestor, named under container), text_cut_off (a Label, a Button or a RichTextLabel that cannot scroll), overlapping (two clickable controls, the second under other). Content a ScrollContainer scrolls is not a fault, nor are buttons on a dialog over others. omitted counts faults past limit, and checked the controls looked at.',
       'metrics answers frame_time, the mean wall time of up to the last 120 frames (frames_timed). It includes the game, physics and the wait for the display. frame_time_max is the slowest. Both are in seconds, and null before a frame has passed. vsync says whether a frame waits for the display, and max_fps is the frame-rate cap, 0 for none.',
       "metrics counts frames and physics steps since the start under process_frames and physics_frames. physics_steps_per_second falls below physics_ticks_per_second when a frame needs more than max_physics_steps_per_frame or the editor's Game view slows it. fps, process_time_max and physics_time are the engine's monitors over the last second. memory_static is the engine's CPU-side allocation in bytes. render_video_mem_used, render_texture_mem_used and render_buffer_mem_used are the renderer's GPU memory in bytes.",
       'metrics with frames or seconds records that stretch and answers then: frames, seconds, frame_time_median, frame_time_p99 (one frame in a hundred is slower), frame_time_worst, memory_static at start and end, max_fps, vsync and the five slowest frames. Each has at (seconds into the recording), physics_steps and physics_time, nodes_added, nodes_removed, added (what was added most, by scene or class), objects_change and memory_change. Frames of a game frozen by runtime_invoke are left out. A recording ends after 120 seconds.',
@@ -84,9 +85,8 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         type: 'integer',
         minimum: 1,
         maximum: 5000,
-        ops: ['find', 'text', 'accessibility'],
-        description:
-          'find: nodes, default 100. text: lines, default 500. accessibility: elements, default all.',
+        ops: ['find', 'text', 'rect', 'accessibility'],
+        description: 'Default: find 100 nodes, text 500 lines, rect 50 faults, accessibility all.',
       },
       includeHidden: {
         type: 'boolean',
@@ -139,8 +139,8 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       },
       rect: {
         effect: 'read',
-        summary: "a node's rectangle or position in canvas and window pixels",
-        requires: ['nodePath'],
+        summary: "a node's place in pixels, or without nodePath the layout faults",
+        requires: [],
       },
       property: {
         effect: 'read',

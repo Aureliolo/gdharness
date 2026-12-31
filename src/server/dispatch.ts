@@ -619,7 +619,7 @@ async function inspectRuntimeMore(
       return await handleRuntimeCommand(
         server,
         'get_rect',
-        { ...whichGame(args), path: readNonEmptyString(args, 'nodePath') ?? '' },
+        { ...whichGame(args), path: readNonEmptyString(args, 'nodePath') ?? '', limit: args['limit'] },
         { tool: 'runtime_inspect', op, patience },
       );
     case 'property':
