@@ -49,18 +49,8 @@ sha256sum --check gdharness-<version>.tgz.sha256
 
 ## OpenSSF Scorecard
 
-The [published score](https://scorecard.dev/viewer/?uri=github.com/Aureliolo/gdharness) has
-checks that need a second reviewer to reach 10. They stay low on purpose rather than being satisfied
-by an account that approves without reading:
+OpenSSF Scorecard checks the repository on every push to `main` and publishes
+[the score](https://scorecard.dev/viewer/?uri=github.com/Aureliolo/gdharness).
 
-- **Code-Review** counts changesets approved by someone other than their author.
-- **Branch-Protection** scores in tiers. Every tier past the first needs required approvals.
-- **Contributors** counts the organisations behind recent committers.
-
-Everything else that needs no second reviewer is on for `main`. It covers pull requests, the
-required checks, up-to-date branches and dismissing stale reviews. Force pushes and deletion are
-refused, with administrators bound by all of it. Last-push approval is off, because it blocks a
-merge nobody else has approved even when no approvals are required.
-
-**Maintained** reads 0 until the repository is 90 days old. **Packaging** is not scored until
-releases are published to a package registry.
+Changes reach `main` through a pull request with every required check passing. Force pushes and
+deletion are refused, for administrators too.
