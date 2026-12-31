@@ -35,6 +35,7 @@ import {
   noteOfASettling,
   settleRenameInEditor,
   settleRenameOnDisk,
+  whereItFailed,
 } from './move-file.js';
 import { checkedProject, containProjectFiles } from './project-checks.js';
 import { withRemedyBehindALink } from './refusals.js';
@@ -464,7 +465,7 @@ async function answerTheRename(
         };
   const leftChanged = noteOfASettling(
     settled,
-    'The rename was written: every file under changed now reads as shown there and is left that way. ok is false for what came after the write, said under editor or compiled.',
+    `The rename itself is done: every file under changed now reads as shown there and is left that way. ok is false only for a follow-up step, ${whereItFailed(settled.report)}.`,
   );
   return server.jsonTextResponse({
     ok: settled.ok,

@@ -146,7 +146,7 @@ export async function testARenameWithNoEditorLeavesTheCacheAndTheScriptsRight():
     assert.equal(get(inPlace, 'written'), true);
     assert.match(
       text(get(inPlace, 'note')),
-      /^The rename was written: every file under changed now reads as shown there and is left that way\. ok is false for what came after the write/,
+      /^The rename itself is done: .* ok is false only for a follow-up step, reported under compiled\./,
       'a false ok beside the changed files says they were still written',
     );
     assert.match(readFileSync(join(project, 'loud.gd'), 'utf8'), /^class_name Shouter$/m);
