@@ -15,15 +15,20 @@
 [![Bun](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FAureliolo%2Fgdharness%2Fmain%2Fpackage.json&query=%24.engines.bun&label=bun&color=f9f1e1&logo=bun&logoColor=black)](https://bun.sh/)
 [![Licence](https://img.shields.io/github/license/Aureliolo/gdharness)](LICENSE)
 
-gdharness is a Godot MCP server for AI coding agents such as Codex, Cursor and Claude Code. It lets
-the agent playtest your Godot 4 game, simulate input, take screenshots, debug it and work in the
-live editor, so it can check its own work.
+gdharness is a Godot MCP server for AI coding agents such as Codex, Cursor and Claude Code. With it
+the agent builds scenes, levels and scripts in your open Godot editor, then playtests the game, takes
+screenshots and debugs it, so it can check its own work.
 
 An agent cannot see a running game. It reads your scripts and guesses at the rest: whether the
 button is on screen, whether the panel updated, whether that error mattered.
 
 With gdharness and its four Godot addons, two of them editor plugins, the agent can:
 
+- **Build it.** Build scenes, levels and scripts in the open Godot editor, or with it closed:
+  GDScript, C#, themes, UI layout, shaders, particles and settings. Paint TileMapLayer and GridMap
+  cells, make TileSets, bake CSG and navigation, edit animations and blend trees, set audio buses,
+  fetch CC0 assets, check the boot, export a build, write a CI workflow, and undo what a call
+  changed.
 - **Play the game.** Click a button by the word on it, simulate input (keys, mouse, gamepad,
   touch), wait for something to happen, take screenshots or a short clip and read the screen. Step a
   frozen clock, record and replay a play, or play at random until something breaks, then cut that
@@ -36,10 +41,6 @@ With gdharness and its four Godot addons, two of them editor plugins, the agent 
   assert on nodes and text in a play. From the command line, `gdharness test` splits the gdUnit4
   suites over several engines, and `gdharness playtest` runs the plays you saved. Run several
   instances with network delay and loss, check for memory leaks and profile GDScript.
-- **Build it.** Edit scenes, GDScript, C#, themes, UI layout, shaders, particles and settings, in
-  the live editor or with it closed. Paint TileMapLayer and GridMap cells, make TileSets, bake CSG
-  and navigation, edit animations and blend trees, set audio buses, fetch CC0 assets, check the
-  boot, export a build, write a CI workflow, and undo what a call changed.
 
 ## Why gdharness
 
@@ -109,10 +110,6 @@ Windsurf `--windsurf`, Zed `--zed`, ZeroClaw `--zeroclaw`.
 3. Ask your agent: "Run the game and tell me what is on the screen." On Windows the game runs out of
    sight, so ask for a visible run to watch it.
 
-If `setup` cannot find Godot, set `GODOT_PATH` to the program's full path and run it again. In
-PowerShell that is `$env:GODOT_PATH = "C:\path\to\godot.exe"`, on macOS or Linux
-`export GODOT_PATH=/path/to/godot`.
-
 Or hand it to your agent:
 
 ```text
@@ -120,6 +117,20 @@ Install gdharness in this Godot project by following
 https://aureliolo.github.io/gdharness/agent.md. Set it up for the agent you are.
 Then tell me what is left for me to do.
 ```
+
+`npx -y gdharness@1.4.77 doctor` checks the install and names each problem.
+
+## Troubleshooting
+
+- **`setup` finds no Godot.** Set `GODOT_PATH` to the program's full path and run it again. In
+  PowerShell that is `$env:GODOT_PATH = "C:\path\to\godot.exe"`, on macOS or Linux
+  `export GODOT_PATH=/path/to/godot`.
+- **An addon fails to load, or the editor's is on another version.** Run
+  `npx -y gdharness@1.4.77 upgrade` in the project, then restart the editor.
+- **Script tools answer for another project.** Two editors opened by hand share Godot's ports. Close
+  one, or let the agent open it with `editor_launch`.
+  [Why](docs/connections.md#godots-three-editor-ports-are-per-machine).
+- **Anything else.** `npx -y gdharness@1.4.77 doctor --report` writes a report to put in an issue.
 
 ## What it can reach on your machine
 
@@ -131,13 +142,15 @@ Then tell me what is left for me to do.
   the project in git, as with any coding agent, and keep your agent's config, such as `.mcp.json`,
   out of it, since it holds this PC's paths.
 - **You can hold it back.** Tools that only read are marked read-only. Allow those, and have your
-  agent ask before the rest. **Pause agent** in the editor's gdharness dock refuses every call that
-  writes or runs something in that project until you turn it off.
-- **It listens on your own machine only,** unless you set another address, and the part inside the
-  game stays off in a release build.
-- **It sends no telemetry** and needs no account or key. It asks npm whether a newer release exists.
-  It reaches further only when you ask: a manual page, a free asset, an Android device over adb, or
-  the package feeds a C# build restores from.
+  agent ask before the rest. `GDHARNESS_READ_ONLY=1` in the server's `env` refuses every change
+  ([read-only mode](docs/install.md#read-only-mode-and-protected-folders)). **Pause agent** in the
+  editor's gdharness dock refuses every call that writes or runs something in that project until you
+  turn it off.
+- **It listens on your own machine only,** unless you set another address. A web page cannot
+  connect to the editor or the game, and the part inside the game stays off in a release build.
+- **It sends no telemetry** and needs no account or key. It asks npm whether a newer release exists,
+  which `GDHARNESS_NO_UPDATE_CHECK=1` stops. It reaches further only when you ask: a manual page,
+  a free asset, an Android device over adb, or the package feeds a C# build restores from.
   [What leaves the machine](docs/connections.md#what-leaves-the-machine).
 - **You can check what you install.** Every release is signed and says how it was built.
   [How to verify one](.github/release-process.md#verifying-a-release).
@@ -275,7 +288,8 @@ Godot before 4.7 is not tested. CI runs 4.7 and 4.8.
 ## Documentation
 
 [aureliolo.github.io/gdharness](https://aureliolo.github.io/gdharness): installing it, how the
-parts connect, and every tool, op and argument.
+parts connect, and every tool, op and argument. [Releases](https://github.com/Aureliolo/gdharness/releases)
+say what each version changed.
 
 [SECURITY.md](.github/SECURITY.md) is how to report a security fault.
 [CONTRIBUTING.md](.github/CONTRIBUTING.md) is what a change has to clear.

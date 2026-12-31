@@ -58,7 +58,7 @@ export const PAGES: readonly Page[] = [
     nav: 'Overview',
     group: 'start',
     summary:
-      'A free Godot MCP server that lets Codex, Cursor, Claude Code and other AI coding agents play, test and debug your Godot 4 game.',
+      'A free Godot MCP server that lets Codex, Cursor, Claude Code and other AI coding agents build, play, test and debug your Godot 4 game.',
     home: true,
     render: renderHome,
     renderText: renderHomeText,

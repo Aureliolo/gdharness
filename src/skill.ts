@@ -23,8 +23,8 @@ export const SKILL_NAME = 'gdharness';
 export const SHARED_SKILLS = join('.agents', 'skills');
 
 const SKILL_DESCRIPTION =
-  'Drive a Godot 4 project through the gdharness MCP server: run the game, ' +
-  'read what is on screen, set breakpoints, and edit scenes, scripts and resources. Use whenever ' +
+  'Drive a Godot 4 project through the gdharness MCP server: build scenes, levels and scripts in the ' +
+  'open Godot editor, run the game, read what is on screen and set breakpoints. Use whenever ' +
   'the question is what the engine or the running game actually does, rather than what the source ' +
   'says it should do.';
 
@@ -39,7 +39,8 @@ metadata:
 
 # gdharness
 
-An MCP server and four Godot addons. Together they answer about the editor that is open, the game
+With it you build scenes, levels and scripts in the open Godot editor, then playtest the game, take
+screenshots and debug it. It is an MCP server and four Godot addons, which answer about the editor that is open, the game
 that is running, and the project on disk. ${TOOL_SPECS.length} tools, each named for its area and
 what it works on, such as \`scene_node\`.
 
