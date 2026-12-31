@@ -9,8 +9,12 @@ func lost() -> Array[Dictionary]:
 	var files: GdhFileWalk = GdhFileWalk.new()
 	for scene: String in files.find_files_with_extensions("res://", ["tscn", "scn"]):
 		var laid: Dictionary = GdhSceneLaying.laid(scene)
-		if laid.get("ok", false) and (laid["unread"] as Dictionary).is_empty():
-			_note_lost(scene, laid["nodes"], found)
+		if not laid.get("ok", false):
+			continue
+		var unread: Dictionary = laid["unread"]
+		if unread.is_empty():
+			var nodes: Dictionary = laid["nodes"]
+			_note_lost(scene, nodes, found)
 	return found
 
 
@@ -40,9 +44,11 @@ static func _unique_names(nodes: Dictionary) -> Dictionary:
 	var named: Dictionary = {}
 	for node: String in nodes:
 		var entry: Dictionary = nodes[node]
-		if (entry["properties"] as Dictionary).get("unique_name_in_owner", false):
+		var properties: Dictionary = entry["properties"]
+		if properties.get("unique_name_in_owner", false):
 			var key: String = "%" + str(entry["name"])
-			(named.get_or_add(key, []) as Array).append(node)
+			var owners: Array = named.get_or_add(key, [])
+			owners.append(node)
 	return named
 
 
@@ -81,4 +87,5 @@ static func _reaches(
 	var child: String = GdhSceneLaying.joined(from, name)
 	if nodes.has(child):
 		return _reaches(nodes, unique, child, stored, at + 1)
-	return (nodes[from] as Dictionary).get("placeholder", false)
+	var holder: Dictionary = nodes[from]
+	return holder.get("placeholder", false)
