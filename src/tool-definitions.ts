@@ -147,7 +147,8 @@ export function buildToolDefinitions(specs: readonly ToolSpec[] = TOOL_SPECS): M
           : { ...carried, description: typeof said === 'string' ? `${said} ${only}` : only };
     }
 
-    const required = [...spec.requires];
+    const ops = Object.values(spec.operations ?? {});
+    const required = spec.requires.filter((name) => ops.every((op) => op.spares?.includes(name) !== true));
     if (spec.operations && !spec.defaultOperation) {
       required.unshift('op');
     }

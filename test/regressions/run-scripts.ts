@@ -68,3 +68,22 @@ export async function testCodeChangesASceneFileOnlyWhenSaveIsAsked(): Promise<vo
     assert.doesNotMatch(fileOf('level.tscn'), /name="Spawn"/);
   });
 }
+
+export async function testCodeRunsWithNoSceneNamed(): Promise<void> {
+  await withASceneProject('run-no-scene', { 'level.tscn': LEVEL }, async ({ call, written, fileOf }) => {
+    const answered = await written('scene_node', { op: 'run', code: 'return [scene == null, 1 + 1]' });
+    assert.deepEqual(get(answered, 'result'), [true, 2], JSON.stringify(answered));
+    assert.equal(get(answered, 'readFrom'), undefined, JSON.stringify(answered));
+
+    const failed = textOf(await call('scene_node', { op: 'run', code: 'return (' })) ?? '';
+    assert.match(failed, /did not compile/, failed);
+    assert.doesNotMatch(failed, /scene file/, failed);
+
+    const saved = textOf(await call('scene_node', { op: 'run', code: 'return 1', save: true })) ?? '';
+    assert.match(saved, /save and from act on a scene/, saved);
+
+    const unnamed = textOf(await call('scene_node', { op: 'get', nodePath: 'Spawn' })) ?? '';
+    assert.match(unnamed, /scene_node get needs scenePath/, unnamed);
+    assert.equal(fileOf('level.tscn'), LEVEL);
+  });
+}

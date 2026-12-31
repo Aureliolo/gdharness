@@ -56,7 +56,7 @@ func _same_turn(copy: Node, node: Node, property: String) -> bool:
 
 
 func readable(node: Node, value: Variant) -> Variant:
-	if value is Node:
+	if value is Node and node != null:
 		var target: Node = value
 		return values.serialize_value(node.get_path_to(target))
 	if value is Array:

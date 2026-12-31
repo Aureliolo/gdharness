@@ -296,12 +296,12 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       "bake_navigation answers polygons, vertices and savedTo, the polygon's file. made is true when the region had none and was given one. A note says why when none came out, and meshesNote gives the engine's mesh warning. A 2D bake that read no obstacle says in its note that all its outlines enclose is walkable. It names the nodes giving obstacles that sit under no region.",
       'batch saves once, all edits or none, and a later edit sees earlier ones. set with match answers matched, and notWritten for matches in closed instances.',
       "A node this scene inherits takes values of this scene's own. So does a node inside an instance once that instance's editableChildren is true. editableChildren false answers the nodes whose values went under droppedValues and the added nodes under droppedNodes. unset of a shader parameter is written back at the shader's default by an editor with a renderer on its next save.",
-      'run takes code as a function body with scene, the root of the scene loaded from its file and not in a tree, so get_tree() and await do not work. return gives result, a node as its path from the root. The file is written only with save true, and not when the code raised an error or was still looping at timeoutMs. A node the code adds under the root is saved. With an editor serving the project the code runs in the editor, where scripts that are not tools do not run.',
+      'run takes code as a function body with scene, the root of the scene loaded from its file and not in a tree, so get_tree() and await do not work. return gives result, a node as its path from the root. The file is written only with save true, and not when the code raised an error or was still looping at timeoutMs. A node the code adds under the root is saved. With an editor serving the project the code runs in the editor, where scripts that are not tools do not run. Without scenePath scene is null and no file is read or written, and in the open editor the code can use EditorInterface.',
       ALSO_SAVED,
     ].join('\n\n'),
     parameters: {
       projectPath: PROJECT_PATH,
-      scenePath: SCENE_PATH,
+      scenePath: { ...SCENE_PATH, description: 'Such as "scenes/main.tscn". run can omit it.' },
       operations: { type: 'array', items: NODE_EDIT, ops: ['batch'], description: 'In order.' },
       preview: {
         type: 'boolean',
@@ -547,7 +547,12 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
           "a NavigationRegion2D or 3D from the geometry under it, into the scene or the navigation resource's own file, which every scene using it shares",
         requires: ['nodePath'],
       },
-      run: { effect: 'destructive', summary: 'run GDScript against the scene', requires: ['code'] },
+      run: {
+        effect: 'destructive',
+        summary: 'run GDScript against the scene',
+        requires: ['code'],
+        spares: ['scenePath'],
+      },
     },
   },
   {

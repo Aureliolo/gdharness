@@ -11,6 +11,7 @@ interface OperationSpec {
   readonly effect: Effect;
   readonly requires: readonly string[];
   readonly requiresOneOf?: readonly (readonly string[])[];
+  readonly spares?: readonly string[];
   readonly unmet?: { readonly said?: string; readonly next?: readonly string[] };
 }
 
