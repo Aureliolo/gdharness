@@ -6,6 +6,7 @@ import { basename, join } from 'node:path';
 import { WebSocket } from 'ws';
 import { errorMessage } from '../../src/errors.js';
 import { createBridge } from '../../src/godot-bridge.js';
+import { portKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { asString, get } from '../support/json.js';
 import { parseTextContent } from '../support/json-rpc.js';
@@ -23,7 +24,7 @@ export async function testATurnedAwayEditorLeavesTheServerUp(): Promise<void> {
   let socket: WebSocket | null = null;
   try {
     await server.initialize('regression-test');
-    const opened = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const opened = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     socket = opened;
     await new Promise<void>((settle, reject) => {
       opened.once('open', () => {

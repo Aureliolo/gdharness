@@ -1,12 +1,10 @@
 import { alive } from '../alive.js';
 import type { ToolResponse } from '../answer-json.js';
 import { theEditorHasComeBack } from '../bridge-status.js';
-import { DEFAULT_DAP_PORT } from '../dap-wire.js';
 import { type EditorStart, editorRestartTimeoutMs, inTurnToOpen, portsForAnEditor } from '../editor-open.js';
 import { errorMessage } from '../errors.js';
 import type { GodotBridge } from '../godot-bridge.js';
 import { resolveSilent, startedAs, waitFromEnv } from '../launch.js';
-import { DEFAULT_LSP_PORT } from '../lsp_client.js';
 import { settingsDroppedReport } from '../resources.js';
 import { noteRestartBegun, restartOwed, restartSettled } from '../restart-note.js';
 import { runningAs } from '../run-record.js';
@@ -386,9 +384,11 @@ async function startItAgain(
   if (!engine.ok) {
     return engine.response;
   }
+  // An editor that sent no key has no ports taken from it, and the defaults can be another editor's.
+  const free = await portsForAnEditor();
   const ports = {
-    lsp: editorServes(server, 'lspPort', 'GDHARNESS_LSP_PORT', DEFAULT_LSP_PORT),
-    dap: editorServes(server, 'dapPort', 'GDHARNESS_DAP_PORT', DEFAULT_DAP_PORT),
+    lsp: editorServes(server, 'lspPort', 'GDHARNESS_LSP_PORT', free.lsp),
+    dap: editorServes(server, 'dapPort', 'GDHARNESS_DAP_PORT', free.dap),
   };
 
   await noteRestartBegun({

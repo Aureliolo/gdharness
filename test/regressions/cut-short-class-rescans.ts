@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
 import { readClassNote } from '../../src/class-note.js';
+import { portKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { asArray, asNumber, get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
@@ -38,7 +39,7 @@ export async function testARescanTheEditorDidNotAnswerIsFinishedByTheNext(): Pro
     );
 
     await server.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {
@@ -262,7 +263,7 @@ export async function testARepairThatCouldNotRunIsNotReported(): Promise<void> {
     );
 
     await server.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {

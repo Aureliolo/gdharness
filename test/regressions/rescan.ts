@@ -7,6 +7,7 @@ import { runImport } from '../../src/headless.js';
 import { installAddons } from '../../src/setup.js';
 import type { ChildProcess } from '../../src/spawn.js';
 import { spawnHidden } from '../../src/spawn.js';
+import { portKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { asNumber, get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
@@ -25,7 +26,7 @@ export async function testAScanThatHasNotStartedIsNotFinished(): Promise<void> {
   try {
     writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
     await server.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {
@@ -81,7 +82,7 @@ export async function testARescanWaitsOutTheEditorsImport(): Promise<void> {
   try {
     writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
     await server.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {
@@ -176,7 +177,7 @@ export async function testARescanWaitsForTheEditorToSettle(): Promise<void> {
   try {
     writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
     await server.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {
@@ -245,7 +246,7 @@ export async function testARescanWaitsForItsScanToComplete(): Promise<void> {
   try {
     writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
     await server.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {
@@ -309,7 +310,7 @@ export async function testARescanCountsNoSlowAnswerAsScanning(): Promise<void> {
   try {
     writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
     await server.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {

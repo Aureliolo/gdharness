@@ -44,7 +44,7 @@ export async function testAnOpenConnectionDoesNotHoldItsProcess(): Promise<void>
         `import { greeting } from ${JSON.stringify(pathToFileURL(resolve('test', 'support', 'greeting.ts')).href)};`,
         `const socket = Object.assign(new EventEmitter(), { readyState: 1, send() {}, close() {}, terminate() {} });`,
         `const bridge = createBridge(0, 1000, '127.0.0.1');`,
-        `(bridge as unknown as { handleConnection: (socket: unknown) => void }).handleConnection(socket);`,
+        `(bridge as unknown as { handleConnection: (s: unknown, keyed: boolean) => void }).handleConnection(socket, true);`,
         `socket.emit('message', Buffer.from(JSON.stringify(greeting(process.cwd()))));`,
         `console.log('connected', bridge.isConnected());`,
       ].join('\n'),

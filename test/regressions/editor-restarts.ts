@@ -8,7 +8,7 @@ import { editorRestartTimeoutMs } from '../../src/editor-open.js';
 import { restartNotePath } from '../../src/restart-note.js';
 import { spawnHidden } from '../../src/spawn.js';
 import { toolSpec } from '../../src/tool-definitions.js';
-import { bridgeKeyHeaders } from '../support/bridge-key.js';
+import { bridgeKeyHeaders, portKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { get } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
@@ -34,7 +34,7 @@ async function restartAnEditorOpenedByAServerOrNot(opened: boolean): Promise<voi
   let editor: WebSocket | null = null;
   try {
     await server.initialize('regression-test');
-    const opening = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const opening = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     editor = opening;
     await new Promise<void>((settle, reject) => {
       opening.once('open', () => {
@@ -142,7 +142,7 @@ async function restartAStandIn(
   let editor: WebSocket | null = null;
   try {
     await server.initialize('regression-test');
-    const opening = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const opening = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     editor = opening;
     await new Promise<void>((settle, reject) => {
       opening.once('open', () => {
@@ -278,7 +278,7 @@ export async function testARestartWaitsForTheOldEditorToGo(): Promise<void> {
     const pid = lingering.pid ?? 0;
     assert.ok(pid > 0 && alive(pid), 'the fixture needs a live process for the old editor');
     await server.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project));
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project, port));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {

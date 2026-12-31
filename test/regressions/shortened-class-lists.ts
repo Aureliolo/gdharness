@@ -15,6 +15,7 @@ import { cachedClasses } from '../../src/class-cache.js';
 import { classNotePath, readClassNote } from '../../src/class-note.js';
 import type { ChildProcess } from '../../src/spawn.js';
 import { spawnHidden } from '../../src/spawn.js';
+import { portKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { asArray, get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
@@ -85,7 +86,7 @@ export async function testTheDiagnosticsRemedyKnowsAnEditorThatWritesAShortList(
             : { ok: true, classes: holds };
         };
         const dialIn = async (server: ServerProcess, port: number, editorPid: number): Promise<void> => {
-          const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+          const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
           sockets.push(socket);
           await new Promise<void>((settle, reject) => {
             socket.once('open', () => {
@@ -221,7 +222,7 @@ export async function testAClassWhoseScriptCameBackIsNotTheEditorsLoss(): Promis
     const cache = join(project, '.godot', 'global_script_class_cache.cfg');
 
     await server.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {
@@ -314,7 +315,7 @@ export async function testAShortenedCacheIsRebuilt(): Promise<void> {
     );
 
     await server.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {

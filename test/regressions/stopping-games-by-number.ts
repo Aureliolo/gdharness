@@ -337,7 +337,7 @@ export async function testAStopByNumberNamingAnotherProjectSaysWhoseGameItIs(): 
         await server.initialize('regression-test');
         if (one.editor !== undefined) {
           const editor = one.editor;
-          socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(one.own ?? editor));
+          socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(one.own ?? editor, port));
           const open = socket;
           await new Promise<void>((settle, reject) => {
             open.once('open', () => {

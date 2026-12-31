@@ -149,7 +149,7 @@ export async function testARestartLeftHalfDoneIsSaid(): Promise<void> {
       quitAt: '2026-09-20T19:39:30.000Z',
       byPid: 4242,
     });
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project));
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project, port));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {

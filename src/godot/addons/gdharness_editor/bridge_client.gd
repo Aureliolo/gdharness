@@ -12,6 +12,7 @@ const VERSION_MARKER: String = "res://addons/gdharness_editor/.gdharness-version
 const DIGEST_MARKER: String = "res://addons/gdharness_editor/.gdharness-digest"
 const ANNOUNCEMENT: String = "res://.godot/gdharness-bridge.json"
 const ANNOUNCE_PROTOCOL: int = 1
+const PORT_KEY: String = ".cache/gdharness/editor-bridge-%s.json"
 const EDITORS_RECORDED: String = "res://.godot/gdharness-editors"
 const EDITORS_RECORDED_PROTOCOL: int = 1
 const RECONNECT_DELAY: float = 3.0
@@ -234,9 +235,13 @@ func announced_url() -> String:
 
 
 func _announcement() -> Dictionary:
-	if not FileAccess.file_exists(ANNOUNCEMENT):
+	return _announcement_in(ANNOUNCEMENT)
+
+
+static func _announcement_in(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
 		return {}
-	var file: FileAccess = FileAccess.open(ANNOUNCEMENT, FileAccess.READ)
+	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		return {}
 	var said: Variant = GdhRead.json_or_null(file.get_as_text())
@@ -311,14 +316,34 @@ func _dial() -> void:
 	_connecting_for = 0.0
 	socket.outbound_buffer_size = ANSWER_BYTES
 	socket.inbound_buffer_size = REQUEST_BYTES
-	var key: String = str(_announcement().get("key", ""))
+	var keys: PackedStringArray = PackedStringArray()
+	for key: String in [str(_announcement().get("key", "")), _port_key(server_url)]:
+		if key != "":
+			var _added: bool = keys.append(key)
 	socket.handshake_headers = (
-		PackedStringArray() if key == "" else PackedStringArray(["x-gdharness-key: " + key])
+		PackedStringArray()
+		if keys.is_empty()
+		else PackedStringArray(["x-gdharness-key: " + ", ".join(keys)])
 	)
 	var err: Error = socket.connect_to_url(server_url)
 	if err != OK:
 		push_error("[gdharness] Failed to connect to %s: %s" % [server_url, error_string(err)])
 		_schedule_reconnect()
+
+
+# The key of a server with no project, sent only to the address that server said it listens on.
+static func _port_key(url: String) -> String:
+	var address: RegEx = RegEx.create_from_string("^ws://\\[?(.*?)\\]?:(\\d+)/godot$")
+	var found: RegExMatch = address.search(url)
+	var home: String = OS.get_environment("USERPROFILE" if OS.get_name() == "Windows" else "HOME")
+	if found == null or home == "":
+		return ""
+	var kept: Dictionary = _announcement_in(home.path_join(PORT_KEY % found.get_string(2)))
+	var bound: String = str(kept.get("host", ""))
+	var same: bool = url == server_address(bound, int(found.get_string(2)))
+	if not same and not (found.get_string(1) == "127.0.0.1" and bound in ["0.0.0.0", "::"]):
+		return ""
+	return str(kept.get("key", ""))
 
 
 func _refused() -> void:

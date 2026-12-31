@@ -135,6 +135,35 @@ export function greetingFaults(message: object): string[] {
     .map(([field]) => field);
 }
 
+export interface UnkeyedGreeting {
+  readonly addonVersion: string;
+  readonly addonDigest: string;
+  readonly editorPid: number | undefined;
+  readonly openedByAServer: boolean | undefined;
+  readonly hidden: boolean | undefined;
+}
+
+// An editor that sent no key can be any program, so only values of a strict shape are taken from it.
+export function unkeyedGreeting(message: object, faulty: boolean): UnkeyedGreeting {
+  const sent = new Map<string, unknown>(Object.entries(message));
+  const shaped = (field: string, shape: RegExp): string => {
+    const value = sent.get(field);
+    return typeof value === 'string' && shape.test(value) ? value : '';
+  };
+  const flag = (field: string): boolean | undefined => {
+    const value = sent.get(field);
+    return !faulty && typeof value === 'boolean' ? value : undefined;
+  };
+  const pid = sent.get('editor_pid');
+  return {
+    addonVersion: shaped('addon_version', /^\d{1,6}\.\d{1,6}\.\d{1,6}$/),
+    addonDigest: faulty ? '' : shaped('addon_digest', /^[0-9a-f]{64}$/),
+    editorPid: typeof pid === 'number' && Number.isSafeInteger(pid) && pid > 0 ? pid : undefined,
+    openedByAServer: flag('opened_by_a_server'),
+    hidden: flag('hidden'),
+  };
+}
+
 export type IncomingMessage = ToolResultMessage | PongMessage | GodotReadyMessage;
 interface ServerReadyMessage {
   type: 'server_ready';

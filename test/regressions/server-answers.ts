@@ -9,6 +9,7 @@ import { longerWaitNote, patienceForFrames } from '../../src/server/runtime-wait
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { readNonNegativeNumber, readPositiveNumber } from '../../src/tool-args.js';
 import { argumentsOf, TOOL_SPECS } from '../../src/tool-definitions.js';
+import { portKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { get, text } from '../support/json.js';
 import type { JsonRpcMessage } from '../support/json-rpc.js';
@@ -251,7 +252,7 @@ export async function testAnAnswerTooLargeToSendIsWrittenToAFile(): Promise<void
   let editor: WebSocket | null = null;
   try {
     await server.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {

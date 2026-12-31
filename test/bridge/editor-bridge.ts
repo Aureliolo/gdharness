@@ -4,15 +4,16 @@ import { createServer, type Socket } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { type RawData, WebSocket } from 'ws';
 import { EDITOR_REQUEST_BYTES } from '../../src/bridge-messages.js';
+import { portKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { get } from '../support/json.js';
 import { isRecord, textOf } from '../support/json-rpc.js';
 import { reservePort } from '../support/server.js';
 import { BRIDGE_HOST, type BridgeRig } from './rig.js';
 
-async function connect(url: string): Promise<WebSocket> {
+async function connect(url: string, headers: Record<string, string> = {}): Promise<WebSocket> {
   return await new Promise<WebSocket>((resolve, reject) => {
-    const socket = new WebSocket(url);
+    const socket = new WebSocket(url, { headers });
     const timer = setTimeout(() => {
       reject(new Error(`${url}: connect timeout`));
     }, 3000);
@@ -74,7 +75,7 @@ export async function checksTheEditorBridge(rig: BridgeRig): Promise<void> {
     socket.destroy();
   });
   await once(dropping.listen(lspPort, '127.0.0.1'), 'listening');
-  const godot = await connect(`ws://${BRIDGE_HOST}:${bridgePort}/godot`);
+  const godot = await connect(`ws://${BRIDGE_HOST}:${bridgePort}/godot`, portKeyHeaders(bridgePort).headers);
   try {
     godot.send(JSON.stringify(greeting(projectPath, { lsp_port: lspPort, dap_port: 6106, debug_port: 0 })));
     const settled = (status: unknown): boolean =>

@@ -175,7 +175,10 @@ export async function testAnEditorThatConnectedAndWentIsNotSaidToHaveGoneBeforeC
     const waited = await aCallWaitingOnAStandInEditor(scratch, { GDH_HOLD: '1' }, false);
     try {
       await met.meet(waited.opened);
-      socket = new WebSocket(`ws://127.0.0.1:${waited.port}/godot`, bridgeKeyHeaders(waited.project));
+      socket = new WebSocket(
+        `ws://127.0.0.1:${waited.port}/godot`,
+        bridgeKeyHeaders(waited.project, waited.port),
+      );
       const dialled = socket;
       await new Promise<void>((settle, reject) => {
         dialled.once('open', () => {

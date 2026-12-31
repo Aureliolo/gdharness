@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
 import { settingsDroppedReport } from '../../src/resources.js';
-import { bridgeKeyHeaders } from '../support/bridge-key.js';
+import { bridgeKeyHeaders, portKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { asArray, asNumber, get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
@@ -108,7 +108,7 @@ export async function testWhatALaunchedEditorDroppedIsReadAsItArrives(): Promise
         settings,
         `config_version=5\n\n[debug]\n\ngdscript/warnings/unsafe_call_argument=2\n\n${plugins}`,
       );
-      const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project));
+      const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project, port));
       editor = socket;
       await new Promise<void>((settle, reject) => {
         socket.once('open', () => {
@@ -216,7 +216,7 @@ export async function testARestartSaysWhatTheEditorDropped(): Promise<void> {
       socket.send(JSON.stringify(greeting(project, saying)));
     };
 
-    editor = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    editor = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     await greet(editor, { hidden: false });
     await untilGreeted(server, project);
 
@@ -238,7 +238,7 @@ export async function testARestartSaysWhatTheEditorDropped(): Promise<void> {
       return made;
     };
     servers.push(await listen(dapPort));
-    second = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    second = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     await greet(second, { lsp_port: lspPort, dap_port: dapPort });
     await delay(1000);
     servers.push(await listen(lspPort));
@@ -334,7 +334,7 @@ export async function testARestartBindsAnAdapterThatCameBackWithoutItsPort(): Pr
       socket.send(JSON.stringify(greeting(project, saying)));
     };
 
-    editor = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    editor = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     await greet(editor, { hidden: false });
     await untilGreeted(server, project);
 
@@ -347,7 +347,7 @@ export async function testARestartBindsAnAdapterThatCameBackWithoutItsPort(): Pr
     editor.close();
     await delay(1100);
     servers.push(await listen(lspPort));
-    second = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    second = new WebSocket(`ws://127.0.0.1:${port}/godot`, portKeyHeaders(port));
     await greet(second, { lsp_port: lspPort, dap_port: dapPort });
 
     const answer = parseTextContent(await restarting);

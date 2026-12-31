@@ -62,7 +62,7 @@ export async function greetAsAStandInEditor(
   },
   greeted: Readonly<Record<string, unknown>> = {},
 ): Promise<WebSocket> {
-  const editor = new WebSocket(`ws://127.0.0.1:${bridgePort}/godot`, bridgeKeyHeaders(project));
+  const editor = new WebSocket(`ws://127.0.0.1:${bridgePort}/godot`, bridgeKeyHeaders(project, bridgePort));
   await new Promise<void>((settle, reject) => {
     editor.once('open', () => {
       settle();
