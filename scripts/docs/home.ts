@@ -57,6 +57,7 @@ const WITHOUT_AND_WITH = [
 ] as const;
 
 const RIVALS = 5;
+const LEFT_OUT: readonly string[] = ['Godot MCP Native'];
 const COMMON = [
   { label: 'Runs the game, reads its output', of: ['Runs the game, reads its output'], needs: 'all' },
   { label: 'Creates scenes, adds nodes', of: ['Creates scenes, adds nodes'], needs: 'all' },
@@ -135,7 +136,7 @@ function renderVersus(): string {
   return [
     '<section class="band versus"><div class="wrap"><h2>How it compares</h2>',
     `<p class="sum">${inline(filled(SUM, false))}</p>`,
-    renderMatrix(commonOf(matrix, COMMON, RIVALS), 'How gdharness compares'),
+    renderMatrix(commonOf(matrix, COMMON, RIVALS, LEFT_OUT), 'How gdharness compares'),
     `<p class="more"><a href="compare.html">All ${matrix.columns.length} servers, feature by feature</a></p>`,
     read === undefined ? '' : `<p class="read">${inline(read)}</p>`,
     `<dl class="differs">${differencesOf(filled(compare, false))}</dl></div></section>`,
