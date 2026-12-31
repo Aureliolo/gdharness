@@ -87,6 +87,42 @@ export async function testTheBridgeTakesNoPageAndNoEditorWithoutItsKey(): Promis
   }
 }
 
+export async function testAKeyedEditorIsTakenWhileAKeylessOneIsStillClosing(): Promise<void> {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-bridge-closing-'));
+  mkdirSync(join(project, '.godot'));
+  const bridge = createBridge(0, 1000, '127.0.0.1', project);
+  const opened: WebSocket[] = [];
+  const until = async (holds: () => boolean, what: string): Promise<void> => {
+    for (let waited = 0; !holds() && waited < 10_000; waited += 20) {
+      await delay(20);
+    }
+    assert.ok(holds(), what);
+  };
+  try {
+    await bridge.start();
+    await announceBridge(project, { host: '127.0.0.1', port: bridge.port, version: SERVER_VERSION });
+
+    const keyless = await anEditorAt(bridge.port);
+    opened.push(keyless.socket);
+    await until(() => bridge.isArriving(), 'the keyless editor is heard');
+    // Paused, it never reads the close, so its closing handshake stays open.
+    keyless.socket.pause();
+    keyless.socket.send(JSON.stringify(greeting(project)));
+    await until(() => !bridge.isArriving(), 'the keyless editor is turned away');
+
+    const keyed = await anEditorAt(bridge.port, bridgeKeyHeaders(project).headers);
+    opened.push(keyed.socket);
+    keyed.socket.send(JSON.stringify(greeting(project)));
+    await until(() => bridge.isConnected(), 'the editor with the key is served');
+  } finally {
+    for (const socket of opened) {
+      socket.terminate();
+    }
+    await bridge.stop();
+    sweep(project);
+  }
+}
+
 export async function testAnEditorFromAnotherReleaseWithoutAKeyIsToldTheUpgradeCommand(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-old-editor-'));
   const port = await reservePort();

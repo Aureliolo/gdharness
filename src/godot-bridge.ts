@@ -493,7 +493,7 @@ export class GodotBridge extends EventEmitter {
     // in so that the calls it can take, quit and restart, bring it into step.
     if (this.mayMove && !this.keyed && !staleAddon(message.addon_digest, shippedEditorDigest())) {
       this.log('warn', 'Turning away an editor that sent no key');
-      this.socket?.close(
+      this.releaseEditor()?.close(
         KEYLESS_CLOSE_CODE,
         'that editor did not send the key in .godot/gdharness-bridge.json',
       );
@@ -649,13 +649,19 @@ export class GodotBridge extends EventEmitter {
     return !this.serves(theirProject);
   }
 
-  private sendElsewhere(theirProject: string): void {
-    const said = `this server serves ${this.ownProject ?? ''}, and that editor has ${theirProject} open`;
-    this.log('warn', `Turning away an editor from another project: ${said}`);
-    const stranger = this.socket;
+  // A close is not done until the other end answers, and the next editor is taken before that.
+  private releaseEditor(): WebSocket | null {
+    const socket = this.socket;
     this.socket = null;
     this.connectionInfo = null;
     this.stopKeepalive();
+    return socket;
+  }
+
+  private sendElsewhere(theirProject: string): void {
+    const said = `this server serves ${this.ownProject ?? ''}, and that editor has ${theirProject} open`;
+    this.log('warn', `Turning away an editor from another project: ${said}`);
+    const stranger = this.releaseEditor();
     const fits = closeReason(said, 'start') === said;
     stranger?.close(
       OTHER_PROJECT_CLOSE_CODE,
@@ -725,10 +731,7 @@ export class GodotBridge extends EventEmitter {
     const said = `pid ${pid} was started with ${option}, which does one job and quits, so it is not an editor`;
     this.log('info', `Turning away an engine run: ${said}`);
     this.turnedAway = { pid, option, at: new Date() };
-    const run = this.socket;
-    this.socket = null;
-    this.connectionInfo = null;
-    this.stopKeepalive();
+    const run = this.releaseEditor();
     run?.close(ONE_SHOT_CLOSE_CODE, closeReason(said, 'start'));
   }
 
