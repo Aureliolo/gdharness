@@ -62,11 +62,13 @@ export async function checkBoot(
   engineNote: string | null,
 ): Promise<ToolResponse> {
   const { frames, timeoutMs } = bootLimits(args);
+  // A script ends itself, and a frame count would cut it off with exit code 0.
+  const quitAfter = scene?.endsWith('.gd') === true && args['frames'] === undefined ? null : frames;
   const cmdArgs = runArguments({
     projectPath,
     headless: true,
     scene,
-    quitAfter: frames,
+    quitAfter,
     userArgs,
     engineArgs,
   });
@@ -93,7 +95,7 @@ export async function checkBoot(
     exitCode: boot.neverStarted === true ? null : boot.exitCode,
     exitSignal: boot.exitSignal ?? undefined,
     durationMs: Date.now() - boot.startedAt,
-    frames,
+    frames: quitAfter ?? undefined,
     errors,
     warnings,
     arguments: cmdArgs,

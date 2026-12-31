@@ -173,7 +173,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       scene: {
         type: 'string',
         ops: ['start', 'check', 'save_damage', 'explore'],
-        description: "Instead of the main scene. A script is no scene: put it on a scene's root.",
+        description: 'Instead of the main scene. check and start take a SceneTree or MainLoop .gd too.',
       },
       suites: {
         type: ['string', 'array'],
@@ -260,7 +260,8 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         type: 'integer',
         minimum: 1,
         ops: ['check', 'save_damage', 'explore'],
-        description: 'check, save_damage: default 3. explore: physics frames each game plays, default 1800.',
+        description:
+          'check, save_damage: default 3, none for a .gd. explore: physics frames each game plays, default 1800.',
       },
       seed: {
         type: 'integer',
@@ -421,7 +422,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       ].join('\n'),
       'A start that ends the run before it says how under endedPreviousRunThrough, with the same values. One that refused to signal that run names the property it failed on under previousRunLeftBecause. notClosedBecause (previousRunNotClosedBecause on a start) says why a graceful close did not end the game. It has no runtime listening, refuses the close, does not answer it within ten seconds, as a game held at a breakpoint does not, or does not exit within ten seconds after. GDHARNESS_CLOSE_WAIT_MS sets another ten seconds for both.',
       "andChildren ends processes announced as games of this project, or this project's engine run with --path on it, and identifiedBy says which. Any other process under the run is left and named under childrenLeft. childrenUnknown is true when nothing could be listed. A pid is ended only when it announced itself for this project, and the operating system describes it as this project's engine run. That is --path on the project and no editor flag, started before it announced.",
-      "check answers hung for a run killed at timeoutMs. errors and warnings count what it printed, which comes back under entries with repeats folded together. printed holds the ordinary lines the run printed, the newest 50 kept, and printedLinesNotShown counts those left out. arguments is the engine command line the check ran, and durationMs runs from that engine's start to the check's answer. A check keeps no run for editor_output to read afterwards, so editor_run start then editor_output reads everything.",
+      "check and start run a .gd scene with --script, until it quits or, for check, timeoutMs or the frames given. check answers hung for a run killed at timeoutMs. errors and warnings count what it printed, which comes back under entries with repeats folded together. printed holds the ordinary lines the run printed, the newest 50 kept, and printedLinesNotShown counts those left out. arguments is the engine command line the check ran, and durationMs runs from that engine's start to the check's answer. A check keeps no run for editor_output to read afterwards, so editor_run start then editor_output reads everything.",
       "check calls an engine crash an error whatever it prints after. The crash handler's report is the entry, and the engine version and the native and GDScript backtraces are its detail. So a crashed run is never booted or clean. A crash that printed no report is an error entry, read off its exit code or signal.",
       "save_damage boots headless once per case, each on a fresh copy of the user:// folder, so the player's own saves are only read. cases has intact, the save as it is, then truncated (the first half), empty, flipped (up to eight bytes inverted) and older when given. outcome is hung (killed at timeoutMs), crashed (a non-zero exit or a signal), errors (it printed some, under entries) or started. Read a case against intact. A save read later than the first frames needs more frames.",
       'start and check wait first for a scan the open editor is running, and for the class cache it writes just after, since a game booted in between resolves no global class. waitedForEditorScanMs and scanNote say how long, and when a scan ran past thirty seconds. They are left out when no scan was waited for.',

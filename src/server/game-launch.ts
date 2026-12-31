@@ -222,6 +222,7 @@ function theEditorPlaysIt(server: GodotServer, run: RunPlayed): boolean {
   const { exported, given, flags, asked, otherGodot, editorWouldPlay, silentOnlyHere } = run;
   return (
     exported === null &&
+    run.sceneArgument?.endsWith('.gd') !== true &&
     server.godotBridge.isConnected() &&
     !editorHasAnotherThan(server, run.project.value.path) &&
     editorWouldPlay &&

@@ -225,7 +225,7 @@ export function runArguments(options: RunOptions): string[] {
     args.push(...options.engineArgs);
   }
   if (options.scene !== null) {
-    args.push(`res://${options.scene}`);
+    args.push(...(options.scene.endsWith('.gd') ? ['--script'] : []), `res://${options.scene}`);
   }
   if (options.userArgs !== undefined && options.userArgs.length > 0) {
     args.push('--', ...options.userArgs);

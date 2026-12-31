@@ -119,6 +119,15 @@ export async function handleRunProject(
   return await runBuildChecks(server, { args, op, project, suites: suites.value, scene, sceneToRun });
 }
 
+function scriptRefusal(projectPath: string, scene: string): string | null {
+  const base = scene.endsWith('.gd')
+    ? new ProjectScripts(projectPath).nativeBaseNoMainLoop(`res://${scene}`)
+    : null;
+  return base === null
+    ? null
+    : `res://${scene} extends ${base}, and Godot runs only a script that extends SceneTree or MainLoop. Pass such a script, or a scene with this one on its root.`;
+}
+
 async function runBuildChecks(server: GodotServer, base: RunBase): Promise<ToolResponse> {
   const { args, project, scene, sceneToRun } = base;
   const build = readNonEmptyString(args, 'executable');
@@ -127,6 +136,11 @@ async function runBuildChecks(server: GodotServer, base: RunBase): Promise<ToolR
       `No scene at res://${sceneToRun.relativePath} in the project at ${project.value.path}.`,
       PATH_SOLUTIONS,
     );
+  }
+  const scriptRefused =
+    build === undefined && sceneToRun?.ok ? scriptRefusal(project.value.path, sceneToRun.relativePath) : null;
+  if (scriptRefused !== null) {
+    return server.createErrorResponse(scriptRefused);
   }
   const exported = build === undefined ? null : exportedBuild(project.value.path, build);
   if (exported !== null && !exported.ok) {

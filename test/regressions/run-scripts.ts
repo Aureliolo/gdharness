@@ -87,3 +87,32 @@ export async function testCodeRunsWithNoSceneNamed(): Promise<void> {
     assert.equal(fileOf('level.tscn'), LEVEL);
   });
 }
+
+export async function testAMainLoopScriptIsRunAsOne(): Promise<void> {
+  const files = {
+    'level.tscn': LEVEL,
+    'base.gd': 'extends SceneTree\n',
+    'job.gd':
+      'extends "res://base.gd"\n\nfunc _init() -> void:\n\tfor turn: int in 10:\n\t\tawait process_frame\n\tprint("job done")\n\tquit(3)\n',
+    'node.gd': 'extends Node\n',
+  };
+  await withASceneProject('run-a-script', files, async ({ call }) => {
+    const answer = async (args: Record<string, unknown>): Promise<unknown> =>
+      JSON.parse(textOf(await call('editor_run', args)) ?? '');
+    const checked = await answer({ op: 'check', scene: 'job.gd' });
+    assert.equal(get(checked, 'exitCode'), 3, JSON.stringify(checked));
+    assert.match(JSON.stringify(get(checked, 'printed')), /job done/, JSON.stringify(checked));
+    assert.equal(get(checked, 'frames'), undefined, JSON.stringify(checked));
+    assert.match(JSON.stringify(get(checked, 'arguments')), /"--script","res:\/\/job\.gd"/);
+
+    for (const op of ['check', 'start']) {
+      const refused = textOf(await call('editor_run', { op, scene: 'node.gd' })) ?? '';
+      assert.match(refused, /node\.gd extends Node, .*SceneTree or MainLoop/, refused);
+    }
+
+    const started = await answer({ op: 'start', scene: 'job.gd', headless: true });
+    assert.match(JSON.stringify(get(started, 'arguments')), /--script/, JSON.stringify(started));
+    const ended = await answer({ op: 'wait', timeoutMs: 60_000 });
+    assert.match(JSON.stringify(ended), /"exitCode":3/, JSON.stringify(ended));
+  });
+}
