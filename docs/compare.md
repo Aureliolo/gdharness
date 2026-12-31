@@ -19,9 +19,9 @@ edits C# and can undo what a call changed.
 - **It has a full debugger.** Breakpoints, stepping, the stack and the variables show the cause of a
   fault, not only its error line. {{short:Stack and variables}} of the {{others}} others do not read
   both stack and variables in full.
-- **It runs your suites and judges all they print.** Your gdUnit4 and GUT suites run from one tool, and a
-  crash or a hang fails the run. {{short:A broken test run fails}} of the {{others}} others do not
-  fail every broken run.
+- **It runs your suites and judges all they print.** Your gdUnit4 and GUT suites run from one
+  tool, and a crash or a hang fails the run.
+  {{short:A broken test run fails}} of the {{others}} others do not fail every broken run.
 - **Its changes can be taken back.** It edits with the editor open or closed. Ctrl+Z works in the
   open editor, and changed files can be restored.
   {{short:Undo the agent's edits}} of the {{others}} others do not undo in full.
