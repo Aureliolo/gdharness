@@ -593,6 +593,15 @@ in `gdharness/runtime/quiet_scenes_under`, for example `PackedStringArray("res:/
 started on a scene there neither serves nor announces, and nor do the engines it starts. A run
 profiled from its start is served anyway.
 
+## Where it is published
+
+- [npm](https://www.npmjs.com/package/gdharness), which every command on this page installs from.
+- [GitHub releases](https://github.com/Aureliolo/gdharness/releases), with the signed archive, the
+  Claude Desktop file and the addons as a zip.
+- The [official MCP Registry](https://registry.modelcontextprotocol.io/?q=gdharness), as
+  `io.github.Aureliolo/gdharness`.
+- [Glama](https://glama.ai/mcp/servers/Aureliolo/gdharness), with every tool and its rating.
+
 ## Installing from the signed archive
 
 For a pinned or offline install, and for anything that verifies its own supply chain. The archive
