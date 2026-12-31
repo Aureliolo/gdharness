@@ -164,7 +164,7 @@ const CALLS_IN_FLIGHT_END: readonly [LanguageServerEnd, (port: number) => RegExp
     'closes',
     (port) =>
       new RegExp(
-        `^Diagnostics unavailable: Godot LSP is unavailable on port ${String(port)}\\. Start the Godot editor`,
+        `^Diagnostics unavailable: Godot LSP is unavailable on port ${String(port)}\\. editor_launch opens`,
         'u',
       ),
   ],

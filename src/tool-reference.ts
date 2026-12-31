@@ -139,6 +139,9 @@ function whatItCanChange(tool: ToolSpec): string {
   if (tool.changes !== undefined) {
     return tool.changes;
   }
+  if (tool.callsGameCode === true) {
+    return "Reads the game. A property path can call one of the game's own methods, which may change it. Read-only mode calls none.";
+  }
   if (effectsOf(tool).every((effect) => effect === 'read')) {
     return 'Changes nothing.';
   }

@@ -112,12 +112,13 @@ export function languageServerSolutions(server: GodotServer, payload: OperationP
         ? ['editor_status names the editor on the bridge and the port it says it serves']
         : []),
       "editor_launch opens this project's own editor, on a language server port of its own",
-      'GDHARNESS_LSP_PORT points this server at the right one',
+      'Ask the user to point GDHARNESS_LSP_PORT at the right one',
     ];
   }
   return [
-    `Ensure the Godot editor is running with its language server enabled, on port ${editorServes(server, 'lspPort', 'GDHARNESS_LSP_PORT', DEFAULT_LSP_PORT)}`,
-    'GDHARNESS_LSP_PORT points this server at another one',
+    "editor_launch opens the project's editor, which runs the language server",
+    `Ask the user to enable Language Server in Editor Settings, on port ${editorServes(server, 'lspPort', 'GDHARNESS_LSP_PORT', DEFAULT_LSP_PORT)}`,
+    'Or ask the user to set GDHARNESS_LSP_PORT to the port it serves',
   ];
 }
 
