@@ -151,8 +151,8 @@ jobs:
             exit 1
           fi
 
-          expected_assets="$(printf '%s\n' "${addons}" "${addons}.sha256" "${bundle}" "${archive}" "${checksum}")"
-          actual_assets="$(find dist -maxdepth 1 -type f -print | sort)"
+          expected_assets="$(printf '%s\n' "${addons}" "${addons}.sha256" "${bundle}" "${archive}" "${checksum}" | LC_ALL=C sort)"
+          actual_assets="$(find dist -maxdepth 1 -type f -print | LC_ALL=C sort)"
           if [[ "${actual_assets}" != "${expected_assets}" ]]; then
             echo "dist contains stale or unexpected release assets." >&2
             printf '%s\n' "${actual_assets}" >&2
@@ -243,8 +243,8 @@ jobs:
           addons="dist/gdharness-addons-${VERSION}.zip"
 
           expected_assets="$(printf '%s\n' "${addons}" "${addons}.sha256" \
-            "dist/gdharness-${VERSION}.mcpb" "${archive}" "${checksum}")"
-          actual_assets="$(find dist -maxdepth 1 -type f -print | sort)"
+            "dist/gdharness-${VERSION}.mcpb" "${archive}" "${checksum}" | LC_ALL=C sort)"
+          actual_assets="$(find dist -maxdepth 1 -type f -print | LC_ALL=C sort)"
           if [[ "${actual_assets}" != "${expected_assets}" ]]; then
             echo "Downloaded artifact contains unexpected release assets." >&2
             printf '%s\n' "${actual_assets}" >&2

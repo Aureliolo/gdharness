@@ -30,7 +30,7 @@ assert.equal(
 assert.equal(await Bun.file(checksumPath).exists(), true, `${archiveName}.sha256 should exist`);
 assert.deepEqual(
   (await readdir(path.join(root, 'dist'))).toSorted(),
-  [addonZipName, `${addonZipName}.sha256`, mcpbName, archiveName, `${archiveName}.sha256`],
+  [addonZipName, `${addonZipName}.sha256`, mcpbName, archiveName, `${archiveName}.sha256`].toSorted(),
   'release packing should remove stale version artifacts',
 );
 
