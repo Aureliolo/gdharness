@@ -406,7 +406,7 @@ export async function testAMissingResourceFileIsAnInvalidParamNamingTheProject()
     async (_call, request) => {
       const missing = await request('resources/read', { uri: 'godot://script/absent.gd' });
       assert.equal(missing.error?.code, -32602, JSON.stringify(missing.error));
-      assert.ok(missing.error?.message.includes(project), missing.error?.message);
+      assert.ok(missing.error.message.includes(project), missing.error.message);
       const found = await request('resources/read', { uri: 'godot://script/main.gd' });
       assert.equal(get(found.result, 'contents', 0, '_meta', 'gdharness/project'), project);
     },

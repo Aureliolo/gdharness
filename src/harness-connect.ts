@@ -24,11 +24,7 @@ function merged(existing: unknown, harness: Harness, launch: Launch): Record<str
   const root: Record<string, unknown> = isRecord(existing) ? { ...existing } : {};
   const held = root[harness.container];
   const servers: Record<string, unknown> = isRecord(held) ? { ...held } : {};
-  servers[SERVER_KEY] = entryFor(
-    harness.shape,
-    launch,
-    servers[SERVER_KEY] ?? newEntry(harness.callTimeout),
-  );
+  servers[SERVER_KEY] = entryFor(harness.shape, launch, servers[SERVER_KEY] ?? newEntry(harness.callTimeout));
   root[harness.container] = servers;
   return root;
 }

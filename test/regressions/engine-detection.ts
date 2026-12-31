@@ -9,8 +9,8 @@ import { unmodelledAnswer } from '../../src/server/answers.js';
 import { runHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { withHome } from '../support/cli-home.js';
 import { get, text } from '../support/json.js';
-import { withStdioServer } from '../support/regression/stdio-server.js';
 import { parseTextContent, textOf } from '../support/json-rpc.js';
+import { withStdioServer } from '../support/regression/stdio-server.js';
 import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 

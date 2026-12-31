@@ -15,7 +15,7 @@ import {
 import { chooseRuntime } from '../runtime-choice.js';
 import type { GodotServer } from '../server.js';
 import { RUNTIME_SCRIPT } from '../setup.js';
-import { asParams } from '../tool-args.js';
+import { asParams, type OperationParams } from '../tool-args.js';
 import { ownGameAmong, ownGameThroughTheTree, theRunsAmong } from './game-adopt.js';
 import { refusedForAHeldGame, theEditorsSessionStoppedOn } from './game-hold.js';
 import { currentRun, isTheProcessOf } from './game-pick.js';
@@ -190,7 +190,7 @@ export async function handleRuntimeCommand(
   }
   return await askTheGame(server, command, {
     endpoint: choice.endpoint,
-    params: onlyReads(choice.endpoint.project.path) ? { ...params, reads_only: true } : params,
+    params: askedOfTheGame(params, choice.endpoint),
     callArgs,
     outputPath,
     timeoutMs,
@@ -199,6 +199,10 @@ export async function handleRuntimeCommand(
     chosenAmongSeveral,
     answeredBy,
   });
+}
+
+function askedOfTheGame(params: OperationParams, endpoint: RuntimeEndpoint): OperationParams {
+  return onlyReads(endpoint.project.path) ? { ...params, reads_only: true } : params;
 }
 
 function projectOfTheRunMeant(server: GodotServer, pid: unknown, held: GodotProcess | null): string | null {

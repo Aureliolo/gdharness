@@ -11,6 +11,9 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { EngineUsageError } from '../../src/errors.js';
+import { connect, entryBlock } from '../../src/harness-connect.js';
+import { launchFor } from '../../src/harness-entry.js';
+import { harnessById } from '../../src/harnesses.js';
 import { DEFAULT_LSP_PORT } from '../../src/lsp_client.js';
 import {
   editorRecordsIn,
@@ -20,9 +23,6 @@ import {
   lspPortChoices,
   removeLeftRecords,
 } from '../../src/lsp-bridge.js';
-import { connect, entryBlock } from '../../src/harness-connect.js';
-import { launchFor } from '../../src/harness-entry.js';
-import { harnessById } from '../../src/harnesses.js';
 import { isSameDirectory } from '../../src/paths.js';
 import { ownLine } from '../../src/server-version.js';
 import { loaderState, RUNTIME_AUTOLOAD, RUNTIME_SCRIPT, shippedLoader } from '../../src/setup.js';

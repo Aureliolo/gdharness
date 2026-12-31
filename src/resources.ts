@@ -1,12 +1,12 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
+import { ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
 import { answerJson } from './answer-json.js';
 import { emptyRecord } from './dictionary.js';
 import { Refusal } from './errors.js';
 import { resolveWithinProject } from './paths.js';
 import { projectFiles } from './project-scan.js';
 import type { ProtocolServer } from './prompts.js';
-import { ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
 
 const STATIC_RESOURCES = [
   {

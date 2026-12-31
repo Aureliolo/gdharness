@@ -34,7 +34,11 @@ export async function testAMoveWhoseImportFailsNamesTheFieldThatSaysWhy(): Promi
       });
       const moved: unknown = JSON.parse(said);
       assert.match(String(get(moved, 'uidTable')), /^not rebuilt: /, said);
-      assert.match(String(get(moved, 'note')), /^The move itself is done: .* reported under uidTable\./, said);
+      assert.match(
+        String(get(moved, 'note')),
+        /^The move itself is done: .* reported under uidTable\./,
+        said,
+      );
     },
     { GODOT_PATH: standInEngine() },
   ).finally(() => {
