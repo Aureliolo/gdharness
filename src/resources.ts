@@ -445,7 +445,8 @@ function namingTheProject(text: string, projectPath: string): string {
     return text;
   }
   const comma = Object.keys(answer).length === 0 ? '' : ',';
-  return text.replace('{', () => `{"projectPath":${JSON.stringify(projectPath)}${comma}`);
+  const inside = text.indexOf('{') + 1;
+  return `${text.slice(0, inside)}"projectPath":${JSON.stringify(projectPath)}${comma}${text.slice(inside)}`;
 }
 
 async function readAnyResource(uri: string, sources: ResourceSources): Promise<ReadResource> {
