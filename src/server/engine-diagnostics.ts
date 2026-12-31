@@ -6,6 +6,7 @@ import type { GodotServer } from '../server.js';
 import { uncachedForTheEngineNote } from '../stale-class-notes.js';
 import { asParams, type OperationParams, readArray, readStringArray } from '../tool-args.js';
 import { headlessOperation } from './headless-ops.js';
+import { chosenEngine } from './project-checks.js';
 
 export interface Unanswered {
   readonly reason: string;
@@ -117,14 +118,23 @@ export async function engineDiagnostics(
     const contained = resolveWithinProject(projectPath, script);
     return contained.ok ? `res://${contained.relativePath}` : script;
   });
+  const unavailable = `Diagnostics unavailable: ${why.reason.replace(/\.?$/, '.')} No headless engine could compile the scripts instead: `;
+  const engine = await chosenEngine(server, projectPath);
+  if (!engine.ok) {
+    const [said, next] = engine.response.content;
+    return {
+      refusal: {
+        ...engine.response,
+        content: [
+          { type: 'text', text: unavailable + said?.text },
+          { type: 'text', text: [next?.text ?? 'Next:', ...why.solutions].join('\n- ') },
+        ],
+      },
+    };
+  }
   const checked = await compileScripts(server, projectPath, resPaths, unwritten);
   if (!checked.ok) {
-    return {
-      refusal: server.createErrorResponse(
-        `Diagnostics unavailable: ${why.reason.replace(/\.?$/, '.')} No headless engine could compile the scripts instead: ${checked.message}`,
-        why.solutions,
-      ),
-    };
+    return { refusal: server.createErrorResponse(unavailable + checked.message, why.solutions) };
   }
   const failures = new Map(
     (readArray(checked.payload, 'scripts') ?? []).map((entry) => [

@@ -124,8 +124,8 @@ export function writeWhole(path: string, text: string): boolean {
   return partial !== null && waitedOutSync(() => renameAttempt(partial, path), began);
 }
 
-export function writeWholeAsync(path: string, text: string): Promise<boolean> {
-  return inTurnOn(path, () => stagedStep(path, text));
+export function writeWholeAsync(path: string, text: string, mode?: number): Promise<boolean> {
+  return inTurnOn(path, () => stagedStep(path, text, mode));
 }
 
 export function changeWholeAsync(
@@ -248,19 +248,19 @@ function finishTurnsOn(path: string): void {
   }
 }
 
-function stagedBeside(path: string, text: string): string | null {
+function stagedBeside(path: string, text: string, mode = 0o666): string | null {
   const partial = `${path}.${process.pid}.partial`;
   sweepDeadPartials(path);
   try {
-    writeFileSync(partial, text, 'utf8');
+    writeFileSync(partial, text, { encoding: 'utf8', mode });
     return partial;
   } catch {
     return null;
   }
 }
 
-function stagedStep(path: string, text: string): Step<boolean> {
-  const partial = stagedBeside(path, text);
+function stagedStep(path: string, text: string, mode?: number): Step<boolean> {
+  const partial = stagedBeside(path, text, mode);
   return partial === null ? { done: false } : { next: () => renameAttempt(partial, path) };
 }
 

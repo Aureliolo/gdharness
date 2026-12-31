@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { currentRunner, runLine } from '../../src/runner.js';
 import { addonMismatch, SERVER_VERSION } from '../../src/server-version.js';
-import { textOf } from '../support/json-rpc.js';
+import { holds } from '../support/json.js';
+import { parseTextContent, textOf } from '../support/json-rpc.js';
 import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
@@ -18,11 +19,11 @@ export async function testAProjectUpgradedUnderTheServerIsSaid(): Promise<void> 
   try {
     await server.initialize('regression-test');
 
-    const said = textOf(await server.request('tools/call', { name: 'editor_status', arguments: {} }));
-    assert.match(
-      said ?? '',
-      /"projectIs": "99\.99\.99"/,
-      'editor_status should say what the project has moved on to',
+    const answered = await server.request('tools/call', { name: 'editor_status', arguments: {} });
+    const said = textOf(answered);
+    assert.ok(
+      holds(JSON.stringify(parseTextContent(answered)), { projectIs: '99.99.99' }),
+      `editor_status should say what the project has moved on to: ${said}`,
     );
 
     assert.match(said ?? '', /project_upgraded_under_this_server/, 'and say so on the answer');
@@ -35,8 +36,9 @@ export async function testAProjectUpgradedUnderTheServerIsSaid(): Promise<void> 
   const behind = new ServerProcess({ env: { GDHARNESS_PROJECT: project } });
   try {
     await behind.initialize('regression-test');
-    const said = textOf(await behind.request('tools/call', { name: 'editor_status', arguments: {} })) ?? '';
-    assert.match(said, /"projectIs": "0\.0\.1"/, said);
+    const answered = await behind.request('tools/call', { name: 'editor_status', arguments: {} });
+    const said = textOf(answered) ?? '';
+    assert.ok(holds(JSON.stringify(parseTextContent(answered)), { projectIs: '0.0.1' }), said);
     assert.match(said, /project_addons_behind_this_server/, `the older direction is its own notice: ${said}`);
     assert.ok(
       said.includes(

@@ -6,6 +6,7 @@ import { callSitesOf } from '../../src/gdscript-calls.js';
 import { Lines } from '../../src/gdscript-regions.js';
 import { shapeOf as scriptShapeOf } from '../../src/gdscript-shape.js';
 import { framedCommand } from '../../src/godot-variant.js';
+import { assertHolds } from '../support/json.js';
 import { withStdioServer } from '../support/regression/stdio-server.js';
 import { delay } from '../support/regression/waiting.js';
 
@@ -302,9 +303,9 @@ export async function testDebugToolsRefuseWithoutASession(): Promise<void> {
       );
     }
 
-    assert.match(
+    assertHolds(
       await call('debug_state', { op: 'output' }),
-      /"lines": 0[\s\S]*"output": \[\]/,
+      { lines: 0, output: [] },
       'the buffered console is readable without a session, because it outlives the game',
     );
   });

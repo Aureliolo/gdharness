@@ -1,5 +1,6 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
+import { ProtocolError, ProtocolErrorCode } from '@modelcontextprotocol/server';
 import { answerJson } from './answer-json.js';
 import { emptyRecord } from './dictionary.js';
 import { Refusal } from './errors.js';
@@ -124,7 +125,10 @@ function resolveProjectFile(projectPath: string, resourcePath: string): string {
   try {
     return realpathSync.native(contained.absolutePath);
   } catch {
-    throw new Refusal(`No file at ${resourcePath} in the project.`);
+    throw new ProtocolError(
+      ProtocolErrorCode.InvalidParams,
+      `No file at ${resourcePath} in the project ${projectPath}.`,
+    );
   }
 }
 
@@ -394,11 +398,13 @@ function godotStringText(inner: string): string {
   });
 }
 
-function readResourceText(
-  uri: string,
-  getProjectPath: () => string | null,
-): { mimeType: string; text: string } {
-  const projectPath = ensureProjectPath(getProjectPath);
+interface ReadResource {
+  mimeType: string;
+  text: string;
+  _meta?: { 'gdharness/project': string };
+}
+
+function readResourceText(uri: string, projectPath: string): ReadResource {
   const parsedUri = parseGodotUri(uri);
 
   if (parsedUri.kind === 'project-info') {
@@ -422,10 +428,7 @@ function readResourceText(
   };
 }
 
-async function readAnyResource(
-  uri: string,
-  sources: ResourceSources,
-): Promise<{ mimeType: string; text: string }> {
+async function readAnyResource(uri: string, sources: ResourceSources): Promise<ReadResource> {
   const guide = GUIDES[uri];
   if (guide !== undefined) {
     return { mimeType: 'text/markdown', text: sources.guide(guide) };
@@ -433,12 +436,16 @@ async function readAnyResource(
   const live = LIVE[uri];
   if (live !== undefined) {
     const args: Record<string, unknown> = live.op === '' ? {} : { op: live.op };
-    if (live.ofProject) {
-      args['projectPath'] = ensureProjectPath(sources.projectPath);
+    if (!live.ofProject) {
+      return { mimeType: 'application/json', text: await sources.call(live.tool, live.op, args) };
     }
-    return { mimeType: 'application/json', text: await sources.call(live.tool, live.op, args) };
+    const projectPath = ensureProjectPath(sources.projectPath);
+    args['projectPath'] = projectPath;
+    const text = await sources.call(live.tool, live.op, args);
+    return { mimeType: 'application/json', text, _meta: { 'gdharness/project': projectPath } };
   }
-  return readResourceText(uri, sources.projectPath);
+  const projectPath = ensureProjectPath(sources.projectPath);
+  return { ...readResourceText(uri, projectPath), _meta: { 'gdharness/project': projectPath } };
 }
 
 export function setupResourceHandlers(server: ProtocolServer, sources: ResourceSources): void {
@@ -463,18 +470,11 @@ export function setupResourceHandlers(server: ProtocolServer, sources: ResourceS
     const uri = request.params.uri;
 
     try {
-      const { mimeType, text } = await readAnyResource(uri, sources);
-
-      return {
-        contents: [
-          {
-            uri,
-            mimeType,
-            text,
-          },
-        ],
-      };
+      return { contents: [{ uri, ...(await readAnyResource(uri, sources)) }] };
     } catch (error) {
+      if (error instanceof ProtocolError) {
+        throw error;
+      }
       if (error instanceof Error) {
         throw new Refusal(`Failed to read resource '${uri}': ${error.message}`, { cause: error });
       }

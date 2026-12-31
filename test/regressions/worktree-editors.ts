@@ -18,6 +18,7 @@ import { projectInAnotherWorktree } from '../../src/repository.js';
 import { noteRestartBegun, restartOwed } from '../../src/restart-note.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { spawnSyncHidden } from '../../src/spawn.js';
+import { bridgeKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { get } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
@@ -95,7 +96,7 @@ function aRepositoryWithAWorktree(): Checkouts | null {
 }
 
 async function greetAndSeeTheClose(port: number, project: string): Promise<number | null> {
-  const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project));
   try {
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {

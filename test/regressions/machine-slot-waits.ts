@@ -288,7 +288,7 @@ async function checksTheClassesCommandStartsOnAFullMachine(fixture: MachineSlotF
     `the command ends while the slot is held, takes no slot and marks no wait: ${said}`,
   );
   assert.ok(!said.includes('for an engine'), `and says no wait: ${said}`);
-  assert.match(said, /"path": "res:\/\/\.godot\/global_script_class_cache\.cfg"/, said);
+  assert.match(said, /"path":\s*"res:\/\/\.godot\/global_script_class_cache\.cfg"/, said);
   giveBack();
 }
 

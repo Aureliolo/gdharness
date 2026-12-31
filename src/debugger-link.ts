@@ -366,7 +366,7 @@ export class DebuggerLink {
     return null;
   }
 
-  stoppedBy(cause: 'Paused' | 'Stepped'): void {
+  stoppedBy(cause: string): void {
     if (this.held !== null) {
       this.held = { ...this.held, reason: cause };
     }

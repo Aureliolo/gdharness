@@ -14,6 +14,7 @@ import { gdUnit4Unusable } from '../setup.js';
 import { hasSuitesScene, SUITES_SCENE, suitesSceneArgs } from '../suites-scene.js';
 import { caseInSuites, scriptsWithoutCases } from '../test-selection.js';
 import { type OperationParams, readBoolean, readNonEmptyString, readStringArray } from '../tool-args.js';
+import { runAfterCsharpBuild } from './csharp-before-run.js';
 import { bootLimits, checkBoot } from './game-check.js';
 import { startAfterTheCheck } from './game-launch.js';
 import { mainSceneOf, type RunBase, type RunEngine, type RunExported, type RunOptions } from './game-run.js';
@@ -119,6 +120,15 @@ export async function handleRunProject(
   return await runBuildChecks(server, { args, op, project, suites: suites.value, scene, sceneToRun });
 }
 
+function scriptRefusal(projectPath: string, scene: string): string | null {
+  const base = scene.endsWith('.gd')
+    ? new ProjectScripts(projectPath).nativeBaseNoMainLoop(`res://${scene}`)
+    : null;
+  return base === null
+    ? null
+    : `res://${scene} extends ${base}, and Godot runs only a script that extends SceneTree or MainLoop. Pass such a script, or a scene with this one on its root.`;
+}
+
 async function runBuildChecks(server: GodotServer, base: RunBase): Promise<ToolResponse> {
   const { args, project, scene, sceneToRun } = base;
   const build = readNonEmptyString(args, 'executable');
@@ -127,6 +137,11 @@ async function runBuildChecks(server: GodotServer, base: RunBase): Promise<ToolR
       `No scene at res://${sceneToRun.relativePath} in the project at ${project.value.path}.`,
       PATH_SOLUTIONS,
     );
+  }
+  const scriptRefused =
+    build === undefined && sceneToRun?.ok ? scriptRefusal(project.value.path, sceneToRun.relativePath) : null;
+  if (scriptRefused !== null) {
+    return server.createErrorResponse(scriptRefused);
   }
   const exported = build === undefined ? null : exportedBuild(project.value.path, build);
   if (exported !== null && !exported.ok) {
@@ -221,6 +236,13 @@ async function runEnvironmentAndEngine(server: GodotServer, run: RunOptions): Pr
 }
 
 async function runAfterTheEngine(server: GodotServer, run: RunEngine): Promise<ToolResponse> {
+  const rest = async (): Promise<ToolResponse> => await runTheGame(server, run);
+  return run.exported === null
+    ? await runAfterCsharpBuild(server, run.project.value.path, rest)
+    : await rest();
+}
+
+async function runTheGame(server: GodotServer, run: RunEngine): Promise<ToolResponse> {
   const { args, op, project, sceneToRun, given, flags, asked, engine, exported } = run;
   const waited = await untilTheEditorsScanIsWritten(server, project.value.path);
   const refreshed = await refreshStaleClasses(server, project.value.path);

@@ -103,12 +103,17 @@ static func scene_node(scene_path: String, node_path: String) -> Dictionary:
 	if not laid.get("ok", false):
 		return laid
 	var nodes: Dictionary = laid["nodes"]
+	return node_in(nodes, node_path)
+
+
+static func node_in(nodes: Dictionary, node_path: String) -> Dictionary:
 	var path: String = GdhSceneLaying.joined(".", "/".join(_parts_of(nodes, node_path)))
 	if not nodes.has(path):
 		return {}
 	var found: Dictionary = nodes[path]
 	return {
-		"ok": true, "name": found["name"], "type": found["type"], "properties": found["properties"],
+		"ok": true, "path": path, "name": found["name"], "type": found["type"],
+		"properties": found["properties"],
 	}
 
 

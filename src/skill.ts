@@ -23,8 +23,8 @@ export const SKILL_NAME = 'gdharness';
 export const SHARED_SKILLS = join('.agents', 'skills');
 
 const SKILL_DESCRIPTION =
-  'Drive a Godot 4 project through the gdharness MCP server: run the game, ' +
-  'read what is on screen, set breakpoints, and edit scenes, scripts and resources. Use whenever ' +
+  'Drive a Godot 4 project through the gdharness MCP server: build scenes, levels and scripts in the ' +
+  'open Godot editor, run the game, read what is on screen and set breakpoints. Use whenever ' +
   'the question is what the engine or the running game actually does, rather than what the source ' +
   'says it should do.';
 
@@ -39,7 +39,8 @@ metadata:
 
 # gdharness
 
-An MCP server and four Godot addons. Together they answer about the editor that is open, the game
+With it you build scenes, levels and scripts in the open Godot editor, then playtest the game, take
+screenshots and debug it. It is an MCP server and four Godot addons, which answer about the editor that is open, the game
 that is running, and the project on disk. ${TOOL_SPECS.length} tools, each named for its area and
 what it works on, such as \`scene_node\`.
 
@@ -101,6 +102,8 @@ what it works on, such as \`scene_node\`.
 | What a screen says | \`runtime_inspect text\`, which reads what is drawn and leaves out what is hidden. Read \`omitted\`: a long list above a dialog pushes it past the limit, and what comes back then is the top of the screen rather than the screen |
 | Find a control by the word on it | \`runtime_inspect find\` with \`says\`, rather than listing a screen and reading each one |
 | What a control is showing | \`runtime_inspect find\` with \`property\` as well. The value comes back with each match in the same frame. A separate read a frame later can meet a rebuilt panel and answer "Node not found" |
+| Why a character stands still, holds a T-pose or its mesh does not follow | \`runtime_inspect animation\` on its AnimationPlayer or AnimationTree |
+| Add or remove a node, set a shader parameter or theme override, paint a TileMapLayer cell, travel or enable an AnimationTree | \`runtime_invoke\` \`run\`, \`call\` and \`set\`, whose answer text gives a line for each |
 | Where a control is, and whether it is visible | \`runtime_inspect\` \`find\`, \`rect\` |
 | What a property reads right now, on a node whose path you already hold | \`runtime_inspect\` \`property\`, \`runtime_invoke\` |
 | What a property on an object a node holds reads | the same two, with colons: \`_game:clock:speed\` |

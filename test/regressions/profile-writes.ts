@@ -6,7 +6,7 @@ import { profileFileWriter, readProfileFile, writeProfileFile } from '../../src/
 import { profilePath, runRecordPath, writeRunRecord } from '../../src/run-record.js';
 import type { ChildProcess } from '../../src/spawn.js';
 import { spawnHidden } from '../../src/spawn.js';
-import { asObject, get, text } from '../support/json.js';
+import { asObject, assertHolds, get, text } from '../support/json.js';
 import { textOf } from '../support/json-rpc.js';
 import { heldOpenByAReader, metTheHold, untilTheReaderIsInTime } from '../support/regression/held-reader.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
@@ -222,7 +222,7 @@ export async function testAProfiledGameIsNotHeldByAReaderOfItsProfile(): Promise
         profile: true,
         runtimeWaitMs: 0,
       });
-      assert.match(answer, /"started": true/, answer);
+      assertHolds(answer, { started: true });
       const transcript = text(get(JSON.parse(answer) as unknown, 'transcript'));
       const path = profilePath(transcript);
       assert.ok(
@@ -231,7 +231,7 @@ export async function testAProfiledGameIsNotHeldByAReaderOfItsProfile(): Promise
       );
       const reader = await aReaderHolding(path, 2500);
       const waited = await call({ op: 'wait', timeoutMs: 60_000 });
-      assert.match(waited, /"running": false/, `the run ended: ${waited}`);
+      assertHolds(waited, { running: false }, `the run ended: ${waited}`);
       if (reader.exitCode === null) {
         await new Promise((settle) => {
           reader.once('exit', settle);

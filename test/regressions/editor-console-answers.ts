@@ -6,6 +6,7 @@ import { WebSocket } from 'ws';
 import { alive } from '../../src/alive.js';
 import { editorLogPath, writeEditorLogNote } from '../../src/editor-log.js';
 import { startTimesOf } from '../../src/process-children.js';
+import { bridgeKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { asArray, asNumber, get, text } from '../support/json.js';
 import type { JsonRpcMessage } from '../support/json-rpc.js';
@@ -158,7 +159,7 @@ export async function testAGoneEditorsConsoleIsStillRead(): Promise<void> {
   const callOn = async (on: ServerProcess, name: string, args: Record<string, unknown>): Promise<string> =>
     textOf(await on.request('tools/call', { name, arguments: args })) ?? '';
   const greet = async (pid: number): Promise<WebSocket> => {
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project));
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {
         settle();

@@ -98,6 +98,10 @@ file, because they read no other.
 Codex reads `.codex/config.toml` once you trust the project. `setup --codex` also removes
 gdharness's own old entry from `~/.codex/config.toml`.
 
+A call can run for ten minutes, longer than some harnesses wait. For Codex CLI, Mistral Vibe,
+Goose, Hermes, Amazon Q Developer CLI and nanobot, a new entry sets the harness's tool timeout to
+ten minutes. `setup` keeps a value you set.
+
 ```text
 Claude Code, Copilot CLI, Qoder, Command Code: written /home/you/game/.mcp.json
 skill: written /home/you/game/.agents/skills/gdharness
@@ -190,7 +194,10 @@ Two settings in the server's `env` hold back what it writes:
   counts as a change: `editor_run start` and `check`, `runtime_invoke` `set` and `call`,
   `runtime_input`, `debug_control`, `debug_state evaluate`, `project_test` and `editor_launch`
   are all refused. Reading a game that someone else runs works, and so do captures, which write only
-  outside the project. A read may still refresh Godot's own cache under `.godot/`.
+  outside the project. A path there reads properties but calls no method of the game's own, and the
+  editor dock's **Pause agent** holds back the same. A read may still refresh Godot's own cache under
+  `.godot/`, and may start Godot headless, which runs the project's autoloads. So read-only mode
+  does not make an untrusted project safe.
 - `GDHARNESS_PROTECT="addons,assets/source"` names folders of the project that the server does not
   write to. A scene or resource write, a move, a rename, a reference repair or an export that would
   touch a file in one is refused before anything is written. An import pass writes beside every file
@@ -286,6 +293,53 @@ A layered window (`WS_EX_LAYERED`, as a click-through overlay makes) takes
 with `ERROR_GEN_FAILURE` (31). A game that makes its window layered can tell it is on that desktop
 by that answer, or by `GDHARNESS_DESKTOP`. Then it can leave the window plain. `GDHARNESS_DESKTOP`
 names the desktop to every process started on it.
+
+## Settings
+
+Every setting is an environment variable. Put it in the server's `env` in your harness's config, or
+in the environment a command runs in. Waits are whole milliseconds above 0.
+
+| Variable                              | Default                                                  | What it does                                                           |
+| ------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `GDHARNESS_PROJECT`                   | set by setup                                             | The project this server serves.                                        |
+| `GDHARNESS_TOOLS`                     | every tool                                               | `lean` or family names, to [list fewer tools](#listing-fewer-tools).   |
+| `GDHARNESS_READ_ONLY`                 | off                                                      | `1` [refuses every change](#read-only-mode-and-protected-folders).     |
+| `GDHARNESS_PROTECT`                   | none                                                     | Project folders the server does not write to, comma separated.         |
+| `GDHARNESS_SUITE_FILES_ONLY`          | off                                                      | `1` makes `project_test` take [suite files only](#named-suites-only).  |
+| `GDHARNESS_DEBUG`                     | off                                                      | `1` writes [debug lines](#debug-output) to stderr.                     |
+| `GDHARNESS_NO_UPDATE_CHECK`           | off                                                      | `1` stops the check for a newer release.                               |
+| `GDHARNESS_REGISTRY`                  | npm's registry                                           | Where that check asks, https only.                                     |
+| `GDHARNESS_BRIDGE_PORT`               | 6505, or any free one                                    | The port the editor connects to.                                       |
+| `GDHARNESS_BRIDGE_HOST`               | `127.0.0.1`                                              | The address the server listens on for the editor.                      |
+| `GDHARNESS_LSP_PORT`                  | 6005                                                     | The editor's language server port.                                     |
+| `GDHARNESS_DAP_PORT`                  | 6006                                                     | The editor's debug adapter port.                                       |
+| `GDHARNESS_CSHARP_LSP`                | `PATH`, then `~/.dotnet/tools`                           | The [C# language server](#c-lookups-and-renames).                      |
+| `GDHARNESS_RUNTIME_DIR`               | `$XDG_RUNTIME_DIR/gdharness`, else in the temp directory | Where a running game announces itself.                                 |
+| `GDHARNESS_EDITOR_RESTART_TIMEOUT_MS` | 90000                                                    | Each half of an editor restart.                                        |
+| `GDHARNESS_LSP_INITIALIZE_TIMEOUT_MS` | 180000                                                   | A language server's first answer.                                      |
+| `GDHARNESS_ANSWER_WAIT_MS`            | 30000                                                    | The editor's answer to one request.                                    |
+| `GDHARNESS_HEARTBEAT_MS`              | 20000                                                    | How long a call goes without a progress notification.                  |
+| `GDHARNESS_SCAN_WAIT_MS`              | 30000                                                    | A start waiting for the editor to finish scanning.                     |
+| `GDHARNESS_STOP_WAIT_MS`              | 10000                                                    | A stop waiting for what it ended to be gone.                           |
+| `GDHARNESS_CLOSE_WAIT_MS`             | 10000                                                    | A game closing as a player closes it.                                  |
+| `GDHARNESS_GREETING_WAIT_MS`          | 10000                                                    | A newly connected editor saying who it is.                             |
+| `GDHARNESS_RUNTIME_TIMEOUT_MS`        | 10000                                                    | A running game's answer to a call with no `timeoutMs`.                 |
+| `GDHARNESS_ACTIVITY_MS`               | 30000                                                    | How often the editor is told a long call still uses it.                |
+| `GDHARNESS_CALL_SLOT_WAIT_MS`         | 180000                                                   | A call's wait for [an engine slot](engine-slots.md).                   |
+| `GDHARNESS_HELPER_ANSWER_MS`          | 30000                                                    | The Windows desktop helper's answer.                                   |
+| `GDHARNESS_ORPHANED_AFTER_MS`         | 600000                                                   | How long a run outlives the server that started it.                    |
+| `GDHARNESS_LOG_LIMIT_BYTES`           | 134217728                                                | The most a run may print before it is ended. It can only be lowered.   |
+| `GDHARNESS_SLOT_WAITS`                | unset                                                    | A file to [record slot waits](engine-slots.md#recording-the-waits) in. |
+| `GDHARNESS_SLOT_HOLDS`                | unset                                                    | A file to record slot holds in.                                        |
+
+For a game, in `editor_run`'s `env`: `GDHARNESS_RECORD` and `GDHARNESS_REPLAY` name a file to
+record input to or replay it from, and `GDHARNESS_SEED` seeds the global random generator. All are
+unset by default.
+
+gdharness sets these for the processes it starts, so leave them alone: `GDHARNESS_DESKTOP` (which
+[a game may read](#the-window-station)), `GDHARNESS_EDITOR_PID`, `GDHARNESS_EXIT_NOTES`,
+`GDHARNESS_GUT_CASES`, `GDHARNESS_OPENED_BY_A_SERVER`, `GDHARNESS_PLAYTEST`,
+`GDHARNESS_PROFILE_FROM_START`, `GDHARNESS_RUN_PROJECT` and `GDHARNESS_USER_DIR`.
 
 ## Waits you can set
 

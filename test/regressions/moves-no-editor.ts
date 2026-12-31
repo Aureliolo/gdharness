@@ -14,9 +14,37 @@ import { runImport } from '../../src/headless.js';
 import { get } from '../support/json.js';
 import type { JsonRpcMessage } from '../support/json-rpc.js';
 import { parseTextContent, textOf } from '../support/json-rpc.js';
+import { standInEngine } from '../support/regression/playing-editor.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
+import { withStdioServer } from '../support/regression/stdio-server.js';
 import { reservePort, ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
+
+export async function testAMoveWhoseImportFailsNamesTheFieldThatSaysWhy(): Promise<void> {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-move-unimported-'));
+  writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
+  writeFileSync(join(project, 'notes.txt'), 'kept\n');
+  await withStdioServer(
+    async (call) => {
+      const said = await call('resource_edit', {
+        op: 'move',
+        projectPath: project,
+        resourcePath: 'res://notes.txt',
+        newPath: 'res://words.txt',
+      });
+      const moved: unknown = JSON.parse(said);
+      assert.match(String(get(moved, 'uidTable')), /^not rebuilt: /, said);
+      assert.match(
+        String(get(moved, 'note')),
+        /^The move itself is done: .* reported under uidTable\./,
+        said,
+      );
+    },
+    { GODOT_PATH: standInEngine() },
+  ).finally(() => {
+    sweep(project);
+  });
+}
 
 export async function testAMoveWithNoEditorLeavesTheProjectLoading(): Promise<void> {
   const godotPath = resolveGodotPath();

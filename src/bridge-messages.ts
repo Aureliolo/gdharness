@@ -8,6 +8,8 @@ export const OTHER_PROJECT_CLOSE_CODE = 4001;
 
 export const ONE_SHOT_CLOSE_CODE = 4002;
 
+export const KEYLESS_CLOSE_CODE = 4003;
+
 export const EDITOR_REQUEST_BYTES = 4 * 1024 * 1024;
 
 const REPLY_FIELDS: readonly (readonly [field: string, type: 'string' | 'boolean', optional: boolean])[] = [

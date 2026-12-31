@@ -158,11 +158,16 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
   };
   // Every engine that loads item.gd reports the script it never frees at exit.
   let lastRefusal = '';
+  let lastReport = '';
   const refused = async (args: Record<string, unknown>): Promise<string> => {
     const response = await request(args);
     assert.equal(get(response, 'result', 'isError'), true, `${JSON.stringify(args)} is refused`);
     lastRefusal = textOf(response) ?? '';
-    return lastRefusal.split(/\{\n\s+"engine_messages"/)[0] ?? '';
+    lastReport =
+      asArray(get(response, 'result', 'content'))
+        .map((block) => text(get(block, 'text')))
+        .find((block) => block.startsWith('{"engine_messages"')) ?? '';
+    return lastReport === '' ? lastRefusal : lastRefusal.slice(0, lastRefusal.indexOf(lastReport));
   };
   try {
     await server.initialize('regression-test');
@@ -378,7 +383,7 @@ export async function testAResourceWriteWithNoEditorSaysWhatStoppedIt(): Promise
     );
     assert.equal(readFileSync(join(project, 'sword.tres'), 'utf8'), before, 'and the file is as it was');
     assert.match(
-      text(get(JSON.parse(lastRefusal.slice(lastRefusal.indexOf('{\n'))), 'engine_messages_note')),
+      text(get(JSON.parse(lastReport), 'engine_messages_note')),
       /res:\/\/item\.gd \(Item\.parts\) does/,
       `a refusal names the script beside the engine's report among its own messages: ${lastRefusal}`,
     );

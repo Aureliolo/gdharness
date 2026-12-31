@@ -16,9 +16,10 @@ import { runImport } from '../../src/headless.js';
 import { idleClosed, idleSettled, portsIn, usesTheEditorOf } from '../../src/idle-close.js';
 import { installAddons } from '../../src/setup.js';
 import { spawnHidden } from '../../src/spawn.js';
+import { bridgeKeyHeaders } from '../support/bridge-key.js';
 import { endEnginesUnder } from '../support/engines.js';
 import { greeting } from '../support/greeting.js';
-import { asNumber, get } from '../support/json.js';
+import { asNumber, assertHolds, get } from '../support/json.js';
 import type { JsonRpcMessage } from '../support/json-rpc.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
@@ -78,7 +79,7 @@ async function aCallMetByAnEditorQuitting(dropsItsReply: boolean): Promise<void>
     pid: number,
     answer: (socket: WebSocket, message: Record<string, unknown>) => void,
   ): Promise<string[]> => {
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project));
     sockets.push(socket);
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {
@@ -206,7 +207,7 @@ async function aCallMetByAnEditorQuitting(dropsItsReply: boolean): Promise<void>
     quitting.kill();
     const answer = textOf(await asked) ?? '';
     assert.deepEqual(answeredSecond, ['get_project_setting'], `asked again of the next editor: ${answer}`);
-    assert.match(answer, /"value": "Idle"/, `and answered from it: ${answer}`);
+    assertHolds(answer, { value: 'Idle' }, `and answered from it: ${answer}`);
     assert.equal(existsSync(record), false, 'which removed the record as it connected');
   } finally {
     for (const socket of sockets) {

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
 import { settingsDroppedReport } from '../../src/resources.js';
+import { bridgeKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { asArray, asNumber, get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
@@ -107,7 +108,7 @@ export async function testWhatALaunchedEditorDroppedIsReadAsItArrives(): Promise
         settings,
         `config_version=5\n\n[debug]\n\ngdscript/warnings/unsafe_call_argument=2\n\n${plugins}`,
       );
-      const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+      const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project));
       editor = socket;
       await new Promise<void>((settle, reject) => {
         socket.once('open', () => {

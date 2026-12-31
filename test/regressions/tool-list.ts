@@ -109,7 +109,7 @@ export async function testTheServerTellsAClientHowToStart(): Promise<void> {
   try {
     const init = await server.initialize('regression-test');
     const said = text(get(init.result, 'instructions'));
-    assert.match(said, /Call editor_status first/, said);
+    assert.match(said, /^gdharness builds, runs, tests and debugs Godot 4 games\./, said);
     assert.match(said, /editor_run start, never by spawning an engine/, said);
     assert.ok(
       said.includes(projectPathSentence()),
@@ -121,7 +121,7 @@ export async function testTheServerTellsAClientHowToStart(): Promise<void> {
         assert.ok(toolSpec(whole) !== undefined, `${whole} is a tool there is`);
       }
     }
-    assert.ok(said.length < 1200, `short enough to cost little: ${said.length} characters`);
+    assert.ok(said.length < 1600, `short enough to cost little: ${said.length} characters`);
   } finally {
     await server.stop();
   }

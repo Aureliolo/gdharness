@@ -160,8 +160,8 @@ function renderInstall(): string {
 
 export function renderHome(): string {
   return [
-    '<section class="wrap hero"><h1>Your agent can <em>play</em> the game it is writing.</h1>',
-    `<div class="intro"><p>gdharness is a free Godot MCP server for Codex, Cursor, Claude Code and other AI coding agents. They press the buttons in your Godot 4 game, stop it at a breakpoint and run its tests, with ${TOOL_COUNT} tools.</p>`,
+    '<section class="wrap hero"><h1>Your agent can <em>build</em> your game and <em>play</em> it.</h1>',
+    `<div class="intro"><p>gdharness is a free Godot MCP server for Codex, Cursor, Claude Code and other AI coding agents. They build scenes, levels and scripts in your open Godot editor, press the buttons in the game and stop it at a breakpoint, with ${TOOL_COUNT} tools.</p>`,
     `<div class="quick">${commandFigure('setup')}<p class="finds">${FINDS}</p><p><a href="#install">Name your harness</a><a href="walkthrough.html">Walkthrough</a><a href="compare.html">Compare servers</a></p></div></div></section>`,
     `<div class="wrap">${renderDemo()}</div>`,
     renderWithout(),
@@ -174,8 +174,9 @@ export function renderHomeText(): string {
   return [
     '# gdharness',
     '',
-    'gdharness is a Godot MCP server for AI coding agents such as Codex, Cursor and Claude Code. It lets',
-    'the agent play your Godot 4 game, set breakpoints, run its tests, and edit its scenes and scripts.',
+    'gdharness is a Godot MCP server for AI coding agents such as Codex, Cursor and Claude Code. With it',
+    'the agent builds scenes, levels and scripts in your open Godot editor, then playtests the game, takes',
+    'screenshots and debugs it.',
     'An agent cannot see a running game. With gdharness it can ask one.',
     '',
     'Godot 4.7 or newer, and Node 22 or newer for `npx`. It runs under Bun 1.4 too.',

@@ -10,6 +10,7 @@ import { runHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { withHome } from '../support/cli-home.js';
 import { get, text } from '../support/json.js';
 import { parseTextContent, textOf } from '../support/json-rpc.js';
+import { withStdioServer } from '../support/regression/stdio-server.js';
 import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
@@ -58,7 +59,7 @@ export async function testAnEngineThatDoesNotAnswerIsNamed(): Promise<void> {
       );
       assert.match(
         refused,
-        /Point GODOT_PATH at a Godot 4\.7 or newer executable/,
+        /Ask the user to point GODOT_PATH at a Godot 4\.7 or newer executable/,
         `${label}: and what to do: ${refused}`,
       );
       assert.doesNotMatch(
@@ -651,4 +652,21 @@ export function testAGodotVersionFlagTakesTheShapeAnEnginePrints(): void {
     );
   }
   assert.equal(versionNamed(undefined), null, 'and none given is none');
+}
+
+export async function testAMissingEngineIsSaidOnceToAskThePersonFor(): Promise<void> {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-no-engine-'));
+  writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
+  writeFileSync(join(project, 'main.gd'), 'extends Node\n');
+  await withStdioServer(
+    async (call) => {
+      const said = await call('script_diagnostics', { projectPath: project, scriptPath: 'main.gd' });
+      assert.equal(said.split('Next:').length, 2, said);
+      assert.match(said, /Ask the user to point GODOT_PATH/, said);
+      assert.match(said, /project_search still works without it/, said);
+    },
+    { GODOT_PATH: join(project, 'no-such-engine'), GDHARNESS_LSP_PORT: '1' },
+  ).finally(() => {
+    sweep(project);
+  });
 }

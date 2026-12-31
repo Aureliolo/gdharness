@@ -8,8 +8,9 @@ import { VERSION_MARKER } from '../../src/project-scan.js';
 import { currentRunner, runLine } from '../../src/runner.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { shippedEditorDigest, shippedRuntimeDigest } from '../../src/setup.js';
+import { bridgeKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
-import { get, text } from '../support/json.js';
+import { assertHolds, get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
@@ -104,7 +105,7 @@ export async function testAWriteBesideAnEditorOfAnotherReleaseIsSaidToBeWritten(
         /^The editor is running the 1\.0\.0 addon/,
         shown,
       );
-      assert.match(text(get(renamed, 'note')), /The rename was written/, shown);
+      assert.match(text(get(renamed, 'note')), /The rename itself is done/, shown);
       assert.match(text(get(renamed, 'note')), /did not take the written files/, shown);
 
       writeFileSync(join(project, 'item.tres'), '[gd_resource type="Resource" format=3]\n');
@@ -121,7 +122,7 @@ export async function testAWriteBesideAnEditorOfAnotherReleaseIsSaidToBeWritten(
         /^The editor is running the 1\.0\.0 addon/,
         movedShown,
       );
-      assert.match(text(get(moved, 'note')), /The move was made/, movedShown);
+      assert.match(text(get(moved, 'note')), /The move itself is done/, movedShown);
       assert.deepEqual(invoked, [], 'and the editor was sent nothing');
     },
   );
@@ -140,7 +141,7 @@ export async function testACurrentAddonLackingAnOpSaysAScriptFailedToLoad(): Pro
     assert.doesNotMatch(read, /older than|editor_launch restart/, read);
     assert.ok(invoked.includes('read_resource'), `the editor was asked: ${invoked.join(', ')}`);
     const modified = await call({ op: 'modify', properties: {} });
-    assert.match(modified, /"ok": true/, modified);
+    assertHolds(modified, { ok: true });
     const refused = await call({ op: 'modify', properties: { nonesuch: 1 } });
     assert.match(
       refused,
@@ -169,7 +170,7 @@ async function anAddonLackingAnOp(
   let editor: WebSocket | null = null;
   try {
     await server.initialize('regression-test');
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project));
     editor = socket;
     await new Promise<void>((settle, reject) => {
       socket.once('open', () => {

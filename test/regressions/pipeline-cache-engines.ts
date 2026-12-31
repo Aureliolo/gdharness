@@ -195,7 +195,7 @@ async function cacheRun(
     { projectPath: rig.project, path, ...extra },
     ENGINE_CALL_TIMEOUT_MS * 3,
   );
-  return jsonOf(said.slice(Math.max(0, said.indexOf('{\n'))), path);
+  return jsonOf(said.slice(Math.max(0, said.indexOf('{'))), path);
 }
 
 export async function testProjectTestKeepsTheCacheAndSeedsTheNextRun(): Promise<void> {

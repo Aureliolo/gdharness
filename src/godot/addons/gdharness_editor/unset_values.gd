@@ -60,6 +60,10 @@ static func take_back(holder: Object, name: String, value: Variant) -> void:
 	if holder is Theme and parts.size() == 2 and parts[1] == "base_type":
 		(holder as Theme).clear_type_variation(parts[0])
 		return
+	# Setting null removes a library too, and logs an engine error doing it.
+	if holder is AnimationMixer and name.begins_with("libraries/") and value == null:
+		(holder as AnimationMixer).remove_animation_library(name.trim_prefix("libraries/"))
+		return
 	holder.set(name, value)
 
 

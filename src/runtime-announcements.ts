@@ -17,6 +17,7 @@ export interface RuntimeEndpoint {
   readonly address: string;
   readonly project: { readonly name: string; readonly path: string };
   readonly file: string;
+  readonly key?: string;
   readonly editorPid?: number;
   readonly announcedAt?: number;
   readonly userDir?: string;
@@ -107,12 +108,18 @@ function parseAnnouncement(file: string, pid: number): Announced {
       address,
       project: named,
       file,
+      ...keyOf(fields),
       ...editorPidAndUserDirOf(fields),
       ...when,
       ...exported,
       addon: { version: addonVersion, digest: addonDigest },
     },
   };
+}
+
+function keyOf(fields: Record<string, unknown>): Pick<RuntimeEndpoint, 'key'> {
+  const key = readString(fields, 'key');
+  return key === undefined ? {} : { key };
 }
 
 function editorPidAndUserDirOf(

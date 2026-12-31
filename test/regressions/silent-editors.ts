@@ -6,6 +6,7 @@ import { WebSocket } from 'ws';
 import { alive } from '../../src/alive.js';
 import type { ChildProcess } from '../../src/spawn.js';
 import { spawnHidden } from '../../src/spawn.js';
+import { bridgeKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { asArray, get, text } from '../support/json.js';
 import type { JsonRpcMessage } from '../support/json-rpc.js';
@@ -248,7 +249,7 @@ async function openASilentEditor({ one, project, server }: SilenceRun): Promise<
 }
 
 async function connectToTheBridgeOf(run: SilenceRun): Promise<WebSocket> {
-  const socket = new WebSocket(`ws://127.0.0.1:${run.port}/godot`);
+  const socket = new WebSocket(`ws://127.0.0.1:${run.port}/godot`, bridgeKeyHeaders(run.project));
   run.sockets.push(socket);
   await new Promise<void>((settle, reject) => {
     socket.once('open', () => {

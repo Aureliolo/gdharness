@@ -7,6 +7,7 @@ import type { Readable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { exitOf } from './alive.js';
 import { copiedInto } from './copied-into.js';
+import { csharpExceptionsInto } from './csharp-exception.js';
 import { ensureHelperCompiled, spawnOnDesktop } from './desktop.js';
 import { HelperRefused } from './desktop-process.js';
 import { takenOverSlot } from './engine-slots.js';
@@ -352,6 +353,7 @@ async function openDebuggerFor(
     },
     run.engineVersion ?? null,
     run.stopOnError ?? false,
+    csharpExceptionsInto(run.projectPath, run.transcript),
   );
 }
 

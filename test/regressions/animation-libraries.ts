@@ -252,3 +252,44 @@ export async function testAnAnimationNodeNotFoundIsToldWhereToLook(): Promise<vo
     );
   });
 }
+
+export async function testALibraryFileIsAttachedToAPlayerAndTakenOff(): Promise<void> {
+  const godotPath = resolveGodotPath();
+  if (!godotPath) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names no existing file.');
+    }
+    console.log('animation library attach regression skipped (Godot not found)');
+    return;
+  }
+  const files = {
+    'extra.tres':
+      '[gd_resource type="AnimationLibrary" format=3]\n\n[sub_resource type="Animation" id="Animation_hop"]\nresource_name = "hop"\n\n' +
+      '[resource]\n_data = {\n&"hop": SubResource("Animation_hop")\n}\n',
+  };
+  await withAnAnimationProject(godotPath, files, async ({ server, project, fileOf }) => {
+    const set = async (args: Record<string, unknown>) => {
+      const answered = await server.request(
+        'tools/call',
+        {
+          name: 'scene_node',
+          arguments: {
+            projectPath: project,
+            scenePath: 'moves.tscn',
+            op: 'set',
+            nodePath: 'Player',
+            ...args,
+          },
+        },
+        240_000,
+      );
+      return textOf(answered) ?? '';
+    };
+    const old = await set({ unset: ['libraries/moves'] });
+    assert.doesNotMatch(fileOf('moves.tscn'), /library\.tres|libraries/, old);
+    const attached = await set({ properties: { 'libraries/extra': 'res://extra.tres' } });
+    assert.match(fileOf('moves.tscn'), /\nlibraries\/extra = ExtResource\(/, attached);
+    const detached = await set({ unset: ['libraries/extra'] });
+    assert.doesNotMatch(fileOf('moves.tscn'), /extra\.tres|libraries/, detached);
+  });
+}

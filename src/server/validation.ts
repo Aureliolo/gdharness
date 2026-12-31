@@ -350,7 +350,11 @@ function validateRequired(
   args: OperationParams,
   op: string | null,
 ): { ok: true; op: string | null } | { ok: false; response: ToolResponse } {
-  const required = [...spec.requires, ...(op !== null ? (spec.operations?.[op]?.requires ?? []) : [])];
+  const operation = op === null ? undefined : spec.operations?.[op];
+  const required = [
+    ...spec.requires.filter((field) => operation?.spares?.includes(field) !== true),
+    ...(operation?.requires ?? []),
+  ];
   const missing = required.filter((field) => {
     const value = Object.hasOwn(args, field) ? args[field] : undefined;
     if (value === undefined || value === null) {
@@ -368,7 +372,6 @@ function validateRequired(
     const joined = fields.join(blank.length > 0 ? '; ' : ', ');
     return { ok: false, response: server.createErrorResponse(`${where} needs ${joined}.`) };
   }
-  const operation = op === null ? undefined : spec.operations?.[op];
   const sets = operation?.requiresOneOf;
   if (
     op !== null &&

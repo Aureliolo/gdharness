@@ -9,9 +9,15 @@ Checking and running also need the .NET SDK and the project's `.csproj`.
   `[Export]`, methods, constants and enums, with line numbers. It needs no engine and no SDK.
 - `script_edit` creates and changes `.cs` files.
 - `scene_node` attaches a C# script to a node.
+- `editor_run start` and the scene tools build first when a source is newer than the
+  built assembly. A build that fails starts no game, and the answer lists its errors.
+  Without the SDK the game starts, and the answer says it was not built.
 - `script_diagnostics` builds with `dotnet build` and returns each error and warning with its
   file, line, column and code.
-- A C# exception in a running game names the script and the line.
+- A C# exception in a game gdharness started is one of the run's errors, with the script,
+  line and backtrace. So the game of a C# project is started by gdharness, not played by
+  an open editor. With `stopOnError` it is held after the frame that threw, where there is
+  no C# stack or value to read.
 - `project_search` searches `.cs` files.
 
 ## Lookups and renames
@@ -63,7 +69,11 @@ script_diagnostics {"projectPath": "/games/arena", "scriptPath": "Broken.cs"}
 
 ## What it does not do
 
-- A rename leaves names that Godot generates from your code as they are.
+- No breakpoint can be set in C#. Print the value with `GD.Print`, or read the node with
+  `runtime_inspect`.
+- An exception in a game you start from the editor yourself stays in its debugger.
+- A rename leaves names that Godot generates from your code as they are. Renaming a
+  signal delegate lists each line that names one of them under `leftAlone`.
 - Renaming a class that names its file also needs `newScriptPath`.
 - A name declared in two classes of one file, neither of which names the file, is refused.
 - `script_info` does not follow inherited members of a C# class.

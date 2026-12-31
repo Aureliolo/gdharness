@@ -1,5 +1,6 @@
 import { alive } from '../alive.js';
 import type { ToolResponse } from '../answer-json.js';
+import { csprojOf } from '../csharp-build.js';
 import type { GodotProcess } from '../godot-process.js';
 import { engineFlagsAmongGameArgs, SAVES_NOT_MOVED_NOTE, savesStayPut } from '../launch.js';
 import type { GodotServer } from '../server.js';
@@ -65,34 +66,54 @@ function stoppingNote(server: GodotServer, run: RunPlayed): string | undefined {
     : undefined;
 }
 
+function whyNotPlayedByTheEditor(run: RunPlayed): string | undefined {
+  const { given, flags, asked, otherGodot, silentOnlyHere } = run;
+  if (otherGodot !== undefined) {
+    return ` The editor plays a game only on its own engine, so a run on another was started here.${OWN_DEBUGGER}`;
+  }
+  if (given.length > 0 || flags.length > 0) {
+    return ` The editor cannot be handed arguments for a game it plays, so this one was started here.${OWN_DEBUGGER}`;
+  }
+  if (needsItsOwnProcess(asked)) {
+    return ` The editor plays a game with its own environment, so a run given one was started here.${OWN_DEBUGGER}`;
+  }
+  if (silentOnlyHere) {
+    return (
+      ' The editor cannot play a game silent, which takes an engine flag, so this one was ' +
+      `started here, silent as every run is unless asked otherwise, and silent: false plays it through the editor, with sound.${OWN_DEBUGGER}`
+    );
+  }
+  if (csprojOf(run.project.value.path) !== null) {
+    return ` The editor keeps a C# exception in its debugger, where editor_output cannot read it, so this C# project's game was started here.${OWN_DEBUGGER}`;
+  }
+  return undefined;
+}
+
 function spawnedInsteadNote(server: GodotServer, run: RunPlayed): string {
-  const { exported, given, flags, asked, otherGodot, editorWouldPlay, silentOnlyHere } = run;
+  const { exported, editorWouldPlay } = run;
   if (exported !== null) {
     return ' An exported build is started without a debugger, since a release build quits when given one, so breakpoints and debug_state do not reach it.';
   }
   if (editorHasAnotherThan(server, run.project.value.path)) {
     return ` This game was started here, since ${editorOnTheBridge(server)} has ${server.godotBridge.getStatus().projectPath} open and plays only that project.${OWN_DEBUGGER}`;
   }
-  const editorWouldHaveIt = server.godotBridge.isConnected() && editorWouldPlay;
-  if (editorWouldHaveIt && otherGodot !== undefined) {
-    return ` The editor plays a game only on its own engine, so a run on another was started here.${OWN_DEBUGGER}`;
-  }
-  if (editorWouldHaveIt && (given.length > 0 || flags.length > 0)) {
-    return ` The editor cannot be handed arguments for a game it plays, so this one was started here.${OWN_DEBUGGER}`;
-  }
-  if (editorWouldHaveIt && needsItsOwnProcess(asked)) {
-    return ` The editor plays a game with its own environment, so a run given one was started here.${OWN_DEBUGGER}`;
-  }
-  if (editorWouldHaveIt && silentOnlyHere) {
-    return (
-      ' The editor cannot play a game silent, which takes an engine flag, so this one was ' +
-      `started here, silent as every run is unless asked otherwise, and silent: false plays it through the editor, with sound.${OWN_DEBUGGER}`
-    );
+  const keptFromTheEditor =
+    server.godotBridge.isConnected() && editorWouldPlay ? whyNotPlayedByTheEditor(run) : undefined;
+  if (keptFromTheEditor !== undefined) {
+    return keptFromTheEditor;
   }
   if (server.godotBridge.isConnected() && !editorWouldPlay) {
     return ` The editor plays this project's games with a window, so a headless run was started here. With --headless in the project's editor/run/main_run_args, which project_settings sets, the editor plays it headless.${OWN_DEBUGGER}`;
   }
   return '';
+}
+
+function stopsOnErrorSaid(projectPath: string): string {
+  const csharp =
+    csprojOf(projectPath) === null
+      ? ''
+      : ' A C# exception stops it after the frame that threw, with no C# stack to read: editor_output has the backtrace.';
+  return ` It stops at the first script error, where debug_state reads the stack and variables and debug_control continue goes on.${csharp}`;
 }
 
 function startedMessage(
@@ -105,9 +126,7 @@ function startedMessage(
     started.keeper !== undefined && said.holding
       ? ' It stops at the lines under breakpoints, and debug_state stack reads where it is held.'
       : '';
-  const stops = run.stopOnError
-    ? ' It stops at the first script error, where debug_state reads the stack and variables and debug_control continue goes on.'
-    : '';
+  const stops = run.stopOnError ? stopsOnErrorSaid(run.project.value.path) : '';
   const spawnedInstead = stoppingNote(server, run) ?? spawnedInsteadNote(server, run);
   const hostEnded = said.endedForThis !== '' && started.network !== undefined ? HOST_ENDED_NOTE : '';
   return `Use editor_output for what it prints and editor_run stop to end it.${held}${stops}${spawnedInstead}${said.endedForThis}${hostEnded}${said.alsoRunning}`;

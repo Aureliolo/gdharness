@@ -28,6 +28,16 @@ static func bound() -> GdhCollected:
 	return _bound
 
 
+static func reads_only() -> bool:
+	return _bound != null and _bound.reads_only
+
+
+static func new_collected() -> GdhCollected:
+	var made: GdhCollected = GdhCollected.new()
+	made.reads_only = reads_only()
+	return made
+
+
 static func note(text: String) -> void:
 	if _bound != null:
 		_bound.add(text)
@@ -119,6 +129,7 @@ class GdhCollected:
 	extends RefCounted
 	var texts: Array[String] = []
 	var counts: Dictionary[String, int] = {}
+	var reads_only: bool = false
 
 	func add(text: String) -> void:
 		if not counts.has(text):

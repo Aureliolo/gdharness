@@ -14,7 +14,7 @@ import {
 import { profiledFunctions } from '../../src/profile-rows.js';
 import { UNNAMED_PREFIX } from '../../src/profile-signatures.js';
 import { spawnHidden } from '../../src/spawn.js';
-import { asArray, asNumber, get } from '../support/json.js';
+import { asArray, asNumber, assertHolds, get } from '../support/json.js';
 import { textOf } from '../support/json-rpc.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
@@ -374,10 +374,10 @@ export async function testSuitesPlayInASceneTheProfilerSees(): Promise<void> {
         profile: true,
         runtimeWaitMs: 0,
       });
-      assert.match(started, /"started": true/, started);
+      assertHolds(started, { started: true });
       const waited = await call('editor_run', { op: 'wait', timeoutMs: 120_000 });
-      assert.match(waited, /"running": false/, `the suites ran to their end: ${waited}`);
-      assert.match(waited, /"exitCode": 0/, `and gdUnit4 passed them: ${waited}`);
+      assertHolds(waited, { running: false }, `the suites ran to their end: ${waited}`);
+      assertHolds(waited, { exitCode: 0 }, `and gdUnit4 passed them: ${waited}`);
       const printed = await call('editor_output', {});
       assert.match(printed, /stepped 4/, `GdhBench stopped on the step's false: ${printed}`);
       assert.match(printed, /test_churns/, printed);

@@ -14,6 +14,7 @@ const READ_ONLY_VARIABLE = 'GDHARNESS_READ_ONLY';
 const PROTECT_VARIABLE = 'GDHARNESS_PROTECT';
 export const READ_ONLY_FLAG = '--read-only';
 export const PROTECT_FLAG = '--protect';
+const PAUSED_FILE = join('.godot', 'gdharness', 'paused');
 
 export interface Access {
   readonly readOnly: string | null;
@@ -77,7 +78,7 @@ export function protectedRefusal(
       // A folder that holds a protected one takes it along when it is moved.
       if (relativeWithin(kept, real) !== null || (isFolder(real) && relativeWithin(real, kept) !== null)) {
         const shown = `res://${folder.replace(/^res:\/\//, '')}`;
-        return `Nothing was written: res://${found.relativePath} is in ${shown}, which ${access.foldersFrom} keeps this server from writing to. Write outside it, or take the folder out of ${access.foldersFrom} where this server is configured and reconnect.`;
+        return `Nothing was written: res://${found.relativePath} is in ${shown}, which ${access.foldersFrom} keeps this server from writing to. Write outside it, or ask the user to take the folder out of ${access.foldersFrom} where this server is configured and reconnect.`;
       }
     }
   }
@@ -170,10 +171,15 @@ function makesTheEditorImport(spec: ToolSpec, op: string): boolean {
   );
 }
 
+export function onlyReads(project: string): boolean {
+  return accessSettings().readOnly !== null || existsSync(join(project, PAUSED_FILE));
+}
+
 export async function accessRefusal(
   spec: ToolSpec,
   op: string | null,
   args: OperationParams,
+  project: string | null,
 ): Promise<string | null> {
   const access = accessSettings();
   const effect = op === null ? spec.effect : spec.operations?.[op]?.effect;
@@ -182,7 +188,10 @@ export async function accessRefusal(
   }
   const called = op === null ? spec.name : `${spec.name} ${op}`;
   if (access.readOnly !== null) {
-    return `${called} changes something, and this server is read-only, as ${access.readOnly} says. Ops that only read work. To run this one, take ${access.readOnly} out of where this server is configured and reconnect.`;
+    return `${called} changes something, and this server is read-only, as ${access.readOnly} says. Ops that only read, such as project_search, still work. To run this one, ask the user to take ${access.readOnly} out of where this server is configured and reconnect.`;
+  }
+  if (project !== null && existsSync(join(project, PAUSED_FILE))) {
+    return `${called} changes or runs something, and the user paused the agent in the editor. Ops that only read, such as project_search, still work. Ask the user to turn off Pause agent in the gdharness dock.`;
   }
   const projectPath = readNonEmptyString(args, 'projectPath');
   if (access.folders.length === 0 || readBoolean(args, 'preview') === true) {

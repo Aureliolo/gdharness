@@ -10,6 +10,14 @@ interface PlatformPaths {
 
 export type HomePath = string | { readonly appData: string };
 
+export interface CallTimeout {
+  readonly key: string;
+  readonly value: number;
+}
+
+// The longest a gdharness call runs. A harness gets it under the key its own documentation names.
+const CALL_SECONDS = 600;
+
 export interface Harness {
   readonly id: string;
   readonly name: string;
@@ -30,6 +38,7 @@ export interface Harness {
     readonly entry: (launch: Launch) => Record<string, unknown>;
   };
   readonly manual?: string;
+  readonly callTimeout?: CallTimeout;
   readonly snippet?: (launch: Launch) => string;
 }
 
@@ -42,8 +51,12 @@ function tomlEnv(launch: Launch): string {
   return `env = { ${pairs.join(', ')} }`;
 }
 
-export function jsonSnippet(launch: Launch, container: string, shape: Shape): string {
-  return JSON.stringify({ [container]: { [SERVER_KEY]: entryFor(shape, launch) } }, null, 2);
+export function newEntry(callTimeout: CallTimeout | undefined): Record<string, number> {
+  return callTimeout === undefined ? {} : { [callTimeout.key]: callTimeout.value };
+}
+
+export function jsonSnippet(launch: Launch, container: string, shape: Shape, fresh?: object): string {
+  return JSON.stringify({ [container]: { [SERVER_KEY]: entryFor(shape, launch, fresh) } }, null, 2);
 }
 
 export const HARNESSES: readonly Harness[] = [
@@ -198,6 +211,7 @@ export const HARNESSES: readonly Harness[] = [
     container: 'mcpServers',
     shape: 'plain',
     home: join('.aws', 'amazonq'),
+    callTimeout: { key: 'timeout', value: CALL_SECONDS * 1000 },
   },
   {
     id: 'zed',
@@ -278,6 +292,7 @@ export const HARNESSES: readonly Harness[] = [
     file: join('.vibe', 'config.toml'),
     container: 'mcp_servers',
     shape: 'plain',
+    callTimeout: { key: 'tool_timeout_sec', value: CALL_SECONDS },
     toml: {
       header: '[[mcp_servers]]',
       identity: `name = "${SERVER_KEY}"`,
@@ -337,6 +352,7 @@ export const HARNESSES: readonly Harness[] = [
     shape: 'plain',
     home: '.codex',
     formerHomeFile: join('.codex', 'config.toml'),
+    callTimeout: { key: 'tool_timeout_sec', value: CALL_SECONDS },
     manual: 'Codex reads this file once you trust the project, so accept that when it asks, then restart it.',
     toml: {
       header: `[mcp_servers.${SERVER_KEY}]`,
@@ -370,6 +386,7 @@ export const HARNESSES: readonly Harness[] = [
     },
     container: 'extensions',
     shape: 'plain',
+    callTimeout: { key: 'timeout', value: CALL_SECONDS },
     yaml: {
       path: ['extensions', SERVER_KEY],
       entry: (launch) => ({
@@ -379,7 +396,6 @@ export const HARNESSES: readonly Harness[] = [
         cmd: launch.command,
         args: [...launch.args],
         envs: { ...launch.env },
-        timeout: 300,
       }),
     },
   },
@@ -400,6 +416,7 @@ export const HARNESSES: readonly Harness[] = [
     container: 'mcp_servers',
     shape: 'plain',
     skills: { dir: join('.hermes', 'skills'), shared: true },
+    callTimeout: { key: 'timeout', value: CALL_SECONDS },
     yaml: {
       path: ['mcp_servers', SERVER_KEY],
       entry: (launch) => ({
@@ -474,7 +491,8 @@ export const HARNESSES: readonly Harness[] = [
     file: join('.nanobot', 'config.json'),
     container: 'mcpServers',
     shape: 'plain',
-    snippet: (launch) => jsonSnippet(launch, 'mcpServers', 'plain'),
+    snippet: (launch) =>
+      jsonSnippet(launch, 'mcpServers', 'plain', newEntry({ key: 'toolTimeout', value: CALL_SECONDS })),
   },
   {
     id: 'autohand',

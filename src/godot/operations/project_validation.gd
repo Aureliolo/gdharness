@@ -10,6 +10,7 @@ const GdhPatterns = preload("patterns.gd")
 const GdhProjectConfig = preload("project_config.gd")
 const GdhRead = preload("reading.gd")
 const GdhSceneConnections = preload("scene_connections.gd")
+const GdhSceneNodePaths = preload("scene_node_paths.gd")
 const GdhAudioBuses = preload("audio_buses.gd")
 const GdhScriptCheck = preload("script_check.gd")
 const CONNECTION_FIX: String = (
@@ -211,6 +212,8 @@ func _check_code(found: GdhFindings, params: Dictionary) -> void:
 	for entry: Dictionary in GdhSceneConnections.new().broken():
 		found.warn("connections", GdhSceneConnections.broken_line(entry), CONNECTION_FIX)
 
+	_check_node_paths(found)
+
 	found.checks.append("signal_handlers")
 	for entry: Dictionary in GdhSceneConnections.new().unconnected_handlers():
 		found.warn(
@@ -231,6 +234,18 @@ func _check_code(found: GdhFindings, params: Dictionary) -> void:
 			"No audio bus is named %s, and %s names it" % [entry["bus"], ", ".join(naming)],
 			"Add it with project_settings add_audio_bus, or correct the name"
 		)
+
+
+func _check_node_paths(found: GdhFindings) -> void:
+	found.checks.append("node_paths")
+	for entry: Dictionary in GdhSceneNodePaths.new().lost():
+		found.warn(
+			"node_paths",
+			GdhSceneNodePaths.lost_line(entry),
+			"Set the property to a node the scene has, or clear it"
+		)
+		var warning: Dictionary = found.warnings.back()
+		warning.merge(entry)
 
 
 static func _script_notes(script_files: Array[String]) -> Array[Dictionary]:

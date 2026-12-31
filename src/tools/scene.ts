@@ -234,7 +234,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
     name: 'scene_tree',
     title: 'Scene tree',
     effect: 'read',
-    description: `Lists a scene file's nodes: names, classes and hierarchy. Needs no editor. For a running game, runtime_inspect tree. ${CLASSES_REBUILT}`,
+    description: `Lists a scene file's nodes with names and classes, nested as in the scene. Needs Godot or an editor. For a running game, runtime_inspect tree. ${CLASSES_REBUILT}`,
     answer:
       'type is the engine class, and a node whose script declares a class_name names it under scriptClass. The nodes listed under an instance come from its file. Its editableChildren says whether this scene, or one it inherits, keeps values of its own for them. One saved as a placeholder answers placeholder true, with InstancePlaceholder as its type. The root of an inheriting scene names the scene under inherits. Every node that scene or one further down makes names its file under inheritedFrom. A node in any group answers groups, sorted, from this file and every scene it comes from. The engine stops reading at a node instancing a scene it cannot load, and notRead lists that node and every one after it. A node at the last level that has children says how many under childrenNotListed. With properties, defaultsLeftOut counts the defaults left out, and on a node another scene makes setHere names the properties this file sets. A TileMapLayer or TileMap whose cells the file sets answers cellCount and cellsListedBy, the scene_node get call that lists them. An editor serving the project answers and says whether it holds unsaved changes to the scene. With none, a headless engine reads the file without making its nodes, so no script of theirs runs. readFrom says editor or file. With from editor the scene has to be open there. The tree is what a save would write, and notSaved lists the nodes a save leaves out, as {path, type}. className, namePattern and group answer matches, a flat list in tree order, in place of tree, with matchCount. matches and notSaved hold 100 at most, and matchesNotListed and notSavedNotListed count the rest.',
     parameters: {
@@ -296,12 +296,12 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       "bake_navigation answers polygons, vertices and savedTo, the polygon's file. made is true when the region had none and was given one. A note says why when none came out, and meshesNote gives the engine's mesh warning. A 2D bake that read no obstacle says in its note that all its outlines enclose is walkable. It names the nodes giving obstacles that sit under no region.",
       'batch saves once, all edits or none, and a later edit sees earlier ones. set with match answers matched, and notWritten for matches in closed instances.',
       "A node this scene inherits takes values of this scene's own. So does a node inside an instance once that instance's editableChildren is true. editableChildren false answers the nodes whose values went under droppedValues and the added nodes under droppedNodes. unset of a shader parameter is written back at the shader's default by an editor with a renderer on its next save.",
-      'run takes code as a function body with scene, the root of the scene loaded from its file and not in a tree, so get_tree() and await do not work. return gives result, a node as its path from the root. The file is written only with save true, and not when the code raised an error or was still looping at timeoutMs. A node the code adds under the root is saved. With an editor serving the project the code runs in the editor, where scripts that are not tools do not run.',
+      'run takes code as a function body with scene, the root of the scene loaded from its file and not in a tree, so get_tree() and await do not work. return gives result, a node as its path from the root. The file is written only with save true, and not when the code raised an error or was still looping at timeoutMs. A node the code adds under the root is saved. With an editor serving the project the code runs in the editor, where scripts that are not tools do not run. Without scenePath scene is null and no file is read or written, and in the open editor the code can use EditorInterface.',
       ALSO_SAVED,
     ].join('\n\n'),
     parameters: {
       projectPath: PROJECT_PATH,
-      scenePath: SCENE_PATH,
+      scenePath: { ...SCENE_PATH, description: 'run can omit it.' },
       operations: { type: 'array', items: NODE_EDIT, ops: ['batch'], description: 'In order.' },
       preview: {
         type: 'boolean',
@@ -327,7 +327,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
           'set_multimesh',
         ],
       },
-      toNodePath: { type: 'string', ops: ['measure'], description: 'The other node.' },
+      toNodePath: { type: 'string', ops: ['measure'], description: 'Other node.' },
       from: {
         type: 'string',
         enum: ['editor'],
@@ -362,9 +362,9 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       instancePath: {
         type: 'string',
         ops: ['add'],
-        description: 'A scene to instance, such as "ui/panel.tscn".',
+        description: 'Scene to instance, such as "ui/panel.tscn".',
       },
-      nodeName: { type: 'string', ops: ['add'], description: 'The new node.' },
+      nodeName: { type: 'string', ops: ['add'], description: 'New node.' },
       preset: {
         type: 'string',
         enum: [...NODE_PRESET_NAMES],
@@ -547,7 +547,12 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
           "a NavigationRegion2D or 3D from the geometry under it, into the scene or the navigation resource's own file, which every scene using it shares",
         requires: ['nodePath'],
       },
-      run: { effect: 'destructive', summary: 'run GDScript against the scene', requires: ['code'] },
+      run: {
+        effect: 'destructive',
+        summary: 'run GDScript against the scene',
+        requires: ['code'],
+        spares: ['scenePath'],
+      },
     },
   },
   {
@@ -616,6 +621,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
     description: `Reads and edits AnimationPlayer animations and AnimationTree states in a scene file. Add the player or tree with scene_node add. Autoplay is scene_node set. ${CLASSES_REBUILT}`,
     answer:
       `${WITHOUT_AN_EDITOR} ${ALSO_SAVED} read and read_states need no editor. ` +
+      'scene_node set of libraries/<name> attaches an AnimationLibrary file to a player, and its unset takes it off. A track naming a node or property the scene does not have plays nothing: read marks it missing, saying which. ' +
       'add_track on an existing track adds keys to it. remove_track takes out every matching track, or with a method only the keys calling it. ' +
       "read without animationName lists the animations, each with the number of its tracks under tracks. add_track on a path the animation already has a track of that type for answers existingTrack true, and keysAdded beside keys, the track's count. replaceKeys names each key it replaced under keysReplaced, its time and the value it held, and keysAdded then counts only the new times. A key written past the animation's end, by add_track or by a set that shortens it, is kept. pastLength names it, since it never plays. To move a key, remove it with times and add it at the new time. create names a library it made under libraryMade, an empty name being the player's default library. rename renames the player's autoplay and every state playing the animation, named under autoplay and statesFollowed. remove clears the player's autoplay when it named the animation. statesPlayingNothing names the states that played it, which stay until remove_state takes them out. " +
       'read_states gives each state that plays an animation animationFound, and animationMissing saying why when the player lacks it. add_state writes a state for an animation the player lacks all the same, and answers animationFound false. It puts the state right of the rightmost state in the graph, answered under position. remove_state names the transitions it took out under transitionsRemoved. Every state machine has Start and End, which cannot be added or removed. A transition from Start sets the first state. An immediate auto transition with no advanceCondition leaves its state the frame the state is reached. advanceMode defaults to auto for a transition leaving Start, since a machine leaves Start only through an auto one. ' +
@@ -647,7 +653,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       newName: {
         type: 'string',
         ops: ['rename'],
-        description: 'The new name.',
+        description: 'New name.',
       },
       length: {
         type: 'number',

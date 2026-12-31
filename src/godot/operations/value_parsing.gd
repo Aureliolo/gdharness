@@ -140,6 +140,18 @@ func _resource_at(path: String, property: String) -> Array:
 		and not script.can_instantiate()
 		and (not Engine.is_editor_hint() or script.is_tool())
 	):
+		if path.to_lower().ends_with(".cs"):
+			return [
+				false,
+				(
+					(
+						"%s has no built C# class the engine loaded, so it cannot be given to %s: "
+						+ "the project was never built, does not build, or has no class named as "
+						+ "the file is. script_diagnostics on it runs dotnet build."
+					)
+					% [path, property]
+				),
+			]
 		return [
 			false,
 			(

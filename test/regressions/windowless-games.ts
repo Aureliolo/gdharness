@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { asNumber, get } from '../support/json.js';
+import { asNumber, assertHolds, get, holds } from '../support/json.js';
 import { parseTextContent, textOf } from '../support/json-rpc.js';
 import { MetProcesses } from '../support/met.js';
 import { ENGINE_CALL_TIMEOUT_MS, stopItsRun, WINDOWED_BOOT_MS } from '../support/regression/played-games.js';
@@ -60,7 +60,7 @@ export async function testAHeadlessGameSaysItHasNoWindow(): Promise<void> {
       headless: true,
       runtimeWaitMs: 30_000,
     });
-    assert.match(started, /"listening": true/, started);
+    assertHolds(started, { listening: true });
 
     const tree: unknown = JSON.parse(
       await call('runtime_inspect', {
@@ -86,11 +86,11 @@ export async function testAHeadlessGameSaysItHasNoWindow(): Promise<void> {
     );
 
     const size = await call('runtime_inspect', { op: 'property', nodePath: '/root', property: 'size' });
-    assert.match(size, /"x": 800,\s*"y": 600/, `the root has the project's window size: ${size}`);
-    assert.match(await call('runtime_input', { op: 'click', says: 'Near' }), /"type": "clicked"/);
-    assert.match(
+    assertHolds(size, { x: 800, y: 600 }, `the root has the project's window size`);
+    assertHolds(await call('runtime_input', { op: 'click', says: 'Near' }), { type: 'clicked' });
+    assertHolds(
       await call('runtime_input', { op: 'click', says: 'Far' }),
-      /"type": "clicked"/,
+      { type: 'clicked' },
       'a button a hundred pixels in, outside the engine 64 by 64, is clicked',
     );
     const beyond = await call('runtime_input', { op: 'click', says: 'Beyond' });
@@ -109,19 +109,19 @@ export async function testAHeadlessGameSaysItHasNoWindow(): Promise<void> {
     assert.doesNotMatch(captured, /Restore the window/, captured);
 
     const armed = await call('runtime_wait', { op: 'watch', nodePath: '/root/Main/Near', signal: 'pressed' });
-    const watch = /"watch": (\d+)/.exec(armed)?.[1];
-    assert.ok(watch !== undefined, armed);
-    assert.match(await call('runtime_input', { op: 'click', says: 'Near' }), /"type": "clicked"/);
-    const collected = await call('runtime_wait', { op: 'signal', watch: Number(watch), timeoutMs: 2000 });
-    assert.match(collected, /"fired": true/, collected);
-    assert.match(collected, /"fired_before_wait": true/, collected);
-    assert.match(collected, /"times": 1/, collected);
+    const watch = get(JSON.parse(armed), 'watch');
+    assert.ok(typeof watch === 'number', armed);
+    assertHolds(await call('runtime_input', { op: 'click', says: 'Near' }), { type: 'clicked' });
+    const collected = await call('runtime_wait', { op: 'signal', watch, timeoutMs: 2000 });
+    assertHolds(collected, { fired: true });
+    assertHolds(collected, { fired_before_wait: true });
+    assertHolds(collected, { times: 1 });
     assert.doesNotMatch(collected, /hears the signal only from when it was armed/, collected);
     const late = await call('runtime_wait', { op: 'watch', nodePath: '/root/Main/Near', signal: 'pressed' });
-    const lateWatch = /"watch": (\d+)/.exec(late)?.[1];
-    assert.ok(lateWatch !== undefined, late);
-    const missed = await call('runtime_wait', { op: 'signal', watch: Number(lateWatch), timeoutMs: 200 });
-    assert.match(missed, /"fired": false/, missed);
+    const lateWatch = get(JSON.parse(late), 'watch');
+    assert.ok(typeof lateWatch === 'number', late);
+    const missed = await call('runtime_wait', { op: 'signal', watch: lateWatch, timeoutMs: 200 });
+    assertHolds(missed, { fired: false });
     assert.match(
       missed,
       /A watch hears the signal only from when it was armed, so one that fired before, such as in the game's first frames, is not counted\. Put back the state that sends it/,
@@ -134,10 +134,11 @@ export async function testAHeadlessGameSaysItHasNoWindow(): Promise<void> {
       property: 'text',
       value: 'Farther',
     });
-    assert.doesNotMatch(renamed, /"type": "error"|Node not found/, renamed);
-    assert.match(
+    assert.ok(!holds(renamed, { type: 'error' }), renamed);
+    assert.doesNotMatch(renamed, /Node not found/, renamed);
+    assertHolds(
       await call('runtime_inspect', { op: 'property', nodePath: '/root/Main/Far', property: 'text' }),
-      /"value": "Farther"/,
+      { value: 'Farther' },
     );
     assert.match(
       await call('runtime_invoke', { op: 'set', nodePath: '%Gone', property: 'text', value: 'x' }),
@@ -148,9 +149,9 @@ export async function testAHeadlessGameSaysItHasNoWindow(): Promise<void> {
       /runtime_wait signal needs nodePath and signal, or the watch an earlier runtime_wait watch answered\./,
     );
 
-    const pidOf = /"pid": (\d+)/.exec(started)?.[1];
-    assert.ok(pidOf !== undefined, started);
-    assert.match(await call('editor_run', { op: 'stop' }), /"stopped": true/);
+    const pidOf = get(JSON.parse(started), 'pid');
+    assert.ok(typeof pidOf === 'number', started);
+    assertHolds(await call('editor_run', { op: 'stop' }), { stopped: true });
     const after = await call('runtime_inspect', { op: 'tree', nodePath: '/root' });
     assert.match(
       after,

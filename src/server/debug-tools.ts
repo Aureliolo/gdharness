@@ -31,6 +31,7 @@ import {
   readPositiveNumber,
   readString,
 } from '../tool-args.js';
+import { isCsharp } from './csharp-scripts.js';
 import { editorHasAnotherThan } from './editor-connection.js';
 import { evaluateInAPlayedGame } from './editor-play.js';
 import { holdOf } from './game-hold.js';
@@ -220,6 +221,11 @@ async function setOrRemoveBreakpoint(
   const line = readPositiveNumber(args, 'line');
   if (line === undefined) {
     return server.createErrorResponse('line is required: the one-based line to stop on.');
+  }
+  if (op === 'set' && isCsharp(given)) {
+    return server.createErrorResponse(
+      'No C# breakpoint can be set yet: to see what the script holds at that line, print it there with GD.Print and read editor_output, or read the node with runtime_inspect while the game runs.',
+    );
   }
   const checked = op === 'set' ? checkedSetLine(server, project.value.path, given, located, line) : {};
   if ('refusal' in checked) {

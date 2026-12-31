@@ -94,7 +94,7 @@ export async function handleMoveFile(server: GodotServer, given: OperationParams
       });
   const note = noteOfASettling(
     settled,
-    'The move was made: every file under moved and changed is where and as shown there and is left that way. ok is false for what came after the move, said under editor or compiled.',
+    `The move itself is done: every file under moved and changed is where and as shown there and is left that way. ok is false only for a follow-up step, ${whereItFailed(settled.report)}.`,
   );
   return server.jsonTextResponse({
     ok: settled.ok,
@@ -103,6 +103,19 @@ export async function handleMoveFile(server: GodotServer, given: OperationParams
     ...settled.report,
     ...(note === undefined ? {} : { note }),
   });
+}
+
+export function whereItFailed(report: Record<string, unknown>): string {
+  const compiled = asParams(report['compiled']);
+  const fields = [
+    ...(readString(report, 'uidTable')?.startsWith('not rebuilt') === true ? ['uidTable'] : []),
+    ...(asParams(report['classCache'])['rebuilt'] === false ? ['classCache'] : []),
+    ...(compiled['problem'] !== undefined || (readArray(compiled, 'failed')?.length ?? 0) > 0
+      ? ['compiled']
+      : []),
+    ...(report['editor'] === undefined ? [] : ['editor']),
+  ];
+  return fields.length === 0 ? 'told in the rest of this note' : `reported under ${fields.join(' and ')}`;
 }
 
 export function noteOfASettling(

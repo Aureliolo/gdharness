@@ -342,6 +342,22 @@ export class ProjectScripts {
     return declaring === undefined ? { name: extendsAs } : { path: declaring, via };
   }
 
+  // Only what --script runs: a script whose own chain ends at another class. One not read is left to
+  // the engine to judge.
+  nativeBaseNoMainLoop(path: string): string | null {
+    const seen = new Set<string>();
+    let at = this.spelled(path);
+    while (this.script(at) !== undefined && !seen.has(at)) {
+      seen.add(at);
+      const base = this.base(at) ?? { name: 'RefCounted' };
+      if ('name' in base) {
+        return base.name === 'SceneTree' || base.name === 'MainLoop' ? null : base.name;
+      }
+      at = this.spelled(base.path);
+    }
+    return null;
+  }
+
   suitesUnder(roots: readonly string[]): DeclaredSuite[] {
     const names = this.runner === 'gut' ? gutFileNames(this.projectPath) : null;
     return this.searched(roots)

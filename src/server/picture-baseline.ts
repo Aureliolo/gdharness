@@ -33,7 +33,7 @@ export function comparisonAsked(args: OperationParams): Comparison | null {
 function savingRefusal(server: GodotServer, baseline: string, projects: readonly string[]): string | null {
   const { readOnly } = server.access;
   if (readOnly !== null) {
-    return `createMissing saves a picture, and this server is read-only, as ${readOnly} says. Name a baseline that exists, or take ${readOnly} out of where this server is configured and reconnect.`;
+    return `createMissing saves a picture, and this server is read-only, as ${readOnly} says. Name a baseline that exists, or ask the user to take ${readOnly} out of where this server is configured and reconnect.`;
   }
   return (
     [...projects, ...(server.ownProject === null ? [] : [server.ownProject])]

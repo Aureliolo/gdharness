@@ -502,7 +502,17 @@ func declaration(target: Object, property: String) -> Dictionary:
 	var declared: Dictionary = GdhPropertyPaths.declared_on(target, property)
 	if declared.is_empty() and target is Theme:
 		return _theme_item(property)
+	if declared.is_empty() and _names_a_library(target, property):
+		return {
+			"name": property, "type": TYPE_OBJECT, "usage": PROPERTY_USAGE_DEFAULT,
+			"hint": PROPERTY_HINT_RESOURCE_TYPE, "hint_string": "AnimationLibrary",
+		}
 	return declared
+
+
+static func _names_a_library(target: Object, property: String) -> bool:
+	var parts: PackedStringArray = property.split("/")
+	return target is AnimationMixer and parts.size() == 2 and parts[0] == "libraries"
 
 
 static func _theme_item(property: String) -> Dictionary:

@@ -10,6 +10,7 @@ import { SERVER_VERSION } from '../../src/server-version.js';
 import { shippedRuntimeDigest } from '../../src/setup.js';
 import type { ChildProcess } from '../../src/spawn.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
+import { bridgeKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { asNumber, asObject, get, text } from '../support/json.js';
 import { parseTextContent, textOf } from '../support/json-rpc.js';
@@ -336,7 +337,7 @@ export async function testAStopByNumberNamingAnotherProjectSaysWhoseGameItIs(): 
         await server.initialize('regression-test');
         if (one.editor !== undefined) {
           const editor = one.editor;
-          socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+          socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(one.own ?? editor));
           const open = socket;
           await new Promise<void>((settle, reject) => {
             open.once('open', () => {

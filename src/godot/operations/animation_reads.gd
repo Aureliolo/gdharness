@@ -1,6 +1,8 @@
 extends RefCounted
 
+const GdhAnimationTracks = preload("animation_tracks.gd")
 const GdhSceneFileReads = preload("scene_file_reads.gd")
+const GdhSceneLaying = preload("scene_laying.gd")
 const GdhRead = preload("reading.gd")
 const GdhSerialisation = preload("serialisation.gd")
 const LOOP_MODE_NAMES: Dictionary[int, String] = {
@@ -57,9 +59,31 @@ static func scene_animations(
 	if made[0] == null:
 		return made[1]
 	var player: AnimationPlayer = made[0]
-	var answer: Dictionary = animations(player, animation_name)
+	var nodes: Dictionary = GdhSceneLaying.laid(scene_path)["nodes"]
+	var at: String = str(GdhSceneFileReads.node_in(nodes, player_path)["path"])
+	var bare: Dictionary = {}
+	var answer: Dictionary = animations(player, animation_name, at, _bare_in.bind(nodes, bare))
+	for held: Array in bare.values():
+		var node: Object = held[0]
+		if node != null:
+			node.free()
 	player.free()
 	return answer
+
+
+static func _bare_in(path: String, nodes: Dictionary, made: Dictionary) -> Array:
+	if made.has(path):
+		return made[path]
+	var read: Dictionary = GdhSceneFileReads.node_in(nodes, path)
+	if read.is_empty():
+		return []
+	var held: Array = [null, null]
+	var type: String = str(read["type"])
+	if type != "InstancePlaceholder" and ClassDB.can_instantiate(type):
+		var given: Dictionary = read["properties"]
+		held = [_given(type, str(read["name"]), given), given.get("script")]
+	made[path] = held
+	return held
 
 
 static func scene_states(
@@ -94,16 +118,24 @@ static func _bare(scene_path: String, node_path: String, kind: String) -> Array:
 	var read: Dictionary = GdhSceneFileReads.scene_node_of_kind(scene_path, node_path, kind)
 	if not read.get("ok", false):
 		return [null, read]
-	var bare: Node = ClassDB.instantiate(str(read["type"]))
-	bare.name = str(read["name"])
 	var given: Dictionary = read["properties"]
+	return [_given(str(read["type"]), str(read["name"]), given), null]
+
+
+static func _given(type: String, called: String, given: Dictionary) -> Node:
+	var bare: Node = ClassDB.instantiate(type)
+	bare.name = called
 	for property: Variant in given:
 		if str(property) != "script":
 			bare.set(str(property), given[property])
-	return [bare, null]
+	return bare
 
 
-static func animations(player: AnimationPlayer, animation_name: String) -> Dictionary:
+# found takes a path from the scene's root and answers [node, script], [] for no node there, or
+# [null, null] for one that cannot be judged.
+static func animations(
+	player: AnimationPlayer, animation_name: String, player_at: String, found: Callable
+) -> Dictionary:
 	if animation_name.is_empty():
 		var listed: Array[Dictionary] = []
 		for called: String in player.get_animation_list():
@@ -122,7 +154,16 @@ static func animations(player: AnimationPlayer, animation_name: String) -> Dicti
 	var tracks: Array[Dictionary] = []
 	var values: GdhSerialisation = GdhSerialisation.new()
 	for track: int in anim.get_track_count():
-		tracks.append(_track(anim, track, values))
+		var shaped: Dictionary = _track(anim, track, values)
+		var missing: String = GdhAnimationTracks.missing(
+			anim,
+			track,
+			[player_at, str(player.root_node)],
+			found,
+		)
+		if not missing.is_empty():
+			shaped["missing"] = missing
+		tracks.append(shaped)
 	answer["tracks"] = tracks
 	return answer
 

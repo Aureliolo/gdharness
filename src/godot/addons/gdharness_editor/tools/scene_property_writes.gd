@@ -304,7 +304,8 @@ func _unset_on(
 		var leaf: String = place[1]
 		if place[0] == node:
 			var here: Dictionary = scene.set_here(node)
-			if here.has(leaf):
+			# Godot before 4.8 writes every library in one "libraries" line.
+			if here.has(leaf) or (leaf.begins_with("libraries/") and here.has("libraries")):
 				places.append([node, leaf, scene.unset_value(node, leaf)])
 				followed.append(path)
 				continue

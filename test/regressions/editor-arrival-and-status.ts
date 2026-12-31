@@ -15,6 +15,7 @@ import { delimiter, join } from 'node:path';
 import { WebSocket } from 'ws';
 import { greetingFaults } from '../../src/bridge-messages.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
+import { bridgeKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
 import { asArray, get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
@@ -320,8 +321,8 @@ interface StatusArrival {
   readonly shimCalls: () => string;
 }
 
-async function dialAsAnEditorThatAnswersStatus(port: number): Promise<WebSocket> {
-  const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`);
+async function dialAsAnEditorThatAnswersStatus(project: string, port: number): Promise<WebSocket> {
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/godot`, bridgeKeyHeaders(project));
   await new Promise<void>((settle, reject) => {
     socket.once('open', () => {
       settle();
@@ -376,7 +377,7 @@ async function waitForTheEditorToReadAsGone(server: ServerProcess): Promise<void
 async function attemptAStatusDuringArrival(arrival: StatusArrival, attempts: number): Promise<boolean> {
   const { project, port, held, server, lspPort, dapPort, mark, marked, shimCalls } = arrival;
   mark(`attempt ${String(attempts + 1)}`);
-  const socket = await dialAsAnEditorThatAnswersStatus(port);
+  const socket = await dialAsAnEditorThatAnswersStatus(project, port);
   const before = marked();
   if (held !== null) {
     rmSync(join(held, 'first'), { recursive: true, force: true });

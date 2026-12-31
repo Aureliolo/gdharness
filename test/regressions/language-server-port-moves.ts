@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { WebSocket } from 'ws';
-import { get } from '../support/json.js';
+import { assertHolds, get } from '../support/json.js';
 import { type JsonRpcMessage, parseTextContent, textOf } from '../support/json-rpc.js';
 import { languageServerPeer } from '../support/regression/client-requests.js';
 import {
@@ -168,7 +168,7 @@ const CALLS_IN_FLIGHT_END: readonly [LanguageServerEnd, (port: number) => RegExp
         'u',
       ),
   ],
-  ['answers', () => /^\{[\s\S]*"errors": 2,[\s\S]*"checkedBy": "language server"/u],
+  ['answers', () => /^\{[\s\S]*"errors":2,[\s\S]*"checkedBy":"language server"/u],
   ['stays silent', () => /^Diagnostics unavailable: Disconnected from Godot LSP(?! )/u],
 ];
 
@@ -176,7 +176,7 @@ export async function testACallInFlightOverAPortMoveEndsAsTheOldServerDoes(): Pr
   for (const [end, expected] of CALLS_IN_FLIGHT_END) {
     const { said, port, again } = await aCallInFlightWhenItsEditorGoes(end, true);
     assert.match(said, expected(port), `with an old server that ${end}: ${said}`);
-    assert.match(again, /"errors": 1,/u, `calling again is answered on the moved port: ${again}`);
+    assertHolds(again, { errors: 1 }, 'calling again is answered on the moved port');
   }
 }
 

@@ -11,6 +11,9 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { EngineUsageError } from '../../src/errors.js';
+import { connect, entryBlock } from '../../src/harness-connect.js';
+import { launchFor } from '../../src/harness-entry.js';
+import { harnessById } from '../../src/harnesses.js';
 import { DEFAULT_LSP_PORT } from '../../src/lsp_client.js';
 import {
   editorRecordsIn,
@@ -684,4 +687,36 @@ export function testTheWrittenConfigNamesAProgramThatStarts(): void {
   } finally {
     sweep(projectDir);
   }
+}
+
+export function testAHarnessIsToldHowLongACallRunsAndKeepsTheUsersOwn(): void {
+  const launch = launchFor('9.9.9', '/opt/godot/godot', '/game', 'npx');
+  const expected = {
+    codex: ['tool_timeout_sec = 600', 'tool_timeout_sec = 45'],
+    'mistral-vibe': ['tool_timeout_sec = 600', 'tool_timeout_sec = 45'],
+    goose: ['timeout: 600', 'timeout: 45'],
+    hermes: ['timeout: 600', 'timeout: 45'],
+    'amazon-q': ['"timeout": 600000', '"timeout": 45'],
+  };
+  for (const [id, [fresh = '', theirs = '']] of Object.entries(expected)) {
+    const harness = harnessById(id);
+    assert.ok(harness, id);
+    const root = mkdtempSync(join(tmpdir(), 'gdharness-timeout-'));
+    const local = { ...harness, scope: 'project' as const, file: 'config' };
+    const path = join(root, 'config');
+    try {
+      connect(local, root, launch);
+      const written = readFileSync(path, 'utf8');
+      assert.ok(written.includes(fresh), `${id}: ${written}`);
+      writeFileSync(path, written.replace(fresh, theirs), 'utf8');
+      connect(local, root, launch);
+      const again = readFileSync(path, 'utf8');
+      assert.ok(again.includes(theirs) && !again.includes(fresh), `${id}: ${again}`);
+    } finally {
+      sweep(root);
+    }
+  }
+  const nanobot = harnessById('nanobot');
+  assert.ok(nanobot);
+  assert.match(entryBlock(nanobot, launch), /"toolTimeout": 600/);
 }

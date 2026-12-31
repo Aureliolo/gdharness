@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { get } from '../support/json.js';
+import { assertHolds, get } from '../support/json.js';
 import { parseTextContent, textOf } from '../support/json-rpc.js';
 import {
   ENGINE_CALL_TIMEOUT_MS,
@@ -65,7 +65,7 @@ export async function testAClickThatDoesNotProcessSaysWhy(): Promise<void> {
       headless: true,
       runtimeWaitMs: 30_000,
     });
-    assert.match(started, /"listening": true/, started);
+    assertHolds(started, { listening: true });
 
     assert.match(
       await call('runtime_input', { op: 'click', nodePath: '/root/Main/Screen/Go' }),
@@ -80,10 +80,9 @@ export async function testAClickThatDoesNotProcessSaysWhy(): Promise<void> {
     );
     assert.doesNotMatch(solo, /drawn over it/, `and nothing is said to be over it: ${solo}`);
 
-    assert.match(
-      await call('runtime_input', { op: 'click', nodePath: '/root/Main/Later' }),
-      /"type": "clicked"/,
-    );
+    assertHolds(await call('runtime_input', { op: 'click', nodePath: '/root/Main/Later' }), {
+      type: 'clicked',
+    });
     await call('runtime_invoke', { op: 'call', nodePath: '/root/Main', method: 'pause_now' });
     assert.match(
       await call('runtime_input', { op: 'click', nodePath: '/root/Main/Later' }),

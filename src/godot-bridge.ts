@@ -13,6 +13,7 @@ import {
   greetingFaults,
   type IncomingMessage,
   isIncomingMessage,
+  KEYLESS_CLOSE_CODE,
   ONE_SHOT_CLOSE_CODE,
   OTHER_PROJECT_CLOSE_CODE,
   type OutgoingMessage,
@@ -34,7 +35,7 @@ import { isSameDirectory } from './paths.js';
 import { PendingRequests } from './pending-requests.js';
 import { portFromEnv } from './ports.js';
 import { isRecord } from './records.js';
-import { addonMismatch, SERVER_VERSION } from './server-version.js';
+import { addonMismatch, SERVER_VERSION, staleAddon } from './server-version.js';
 import { installedEditorDigest, shippedEditorDigest } from './setup.js';
 import { Turns } from './turns.js';
 
@@ -93,6 +94,7 @@ export class GodotBridge extends EventEmitter {
   private httpServer: http.Server | null = null;
   private godotWss: WebSocketServer | null = null;
   private socket: WebSocket | null = null;
+  private keyed = false;
   private pingInterval: NodeJS.Timeout | null = null;
   private connectionInfo: GodotConnectionInfo | null = null;
   private oneShotReader: OneShotReader | null = null;
@@ -174,8 +176,8 @@ export class GodotBridge extends EventEmitter {
 
   private listenOn(port: number): Promise<void> {
     return listenOn(this.host, port, {
-      connection: (socket) => {
-        this.handleConnection(socket);
+      connection: (socket, keyed) => {
+        this.handleConnection(socket, keyed);
       },
       listening: (server, sockets, bound) => {
         this.listeningSince = new Date();
@@ -352,7 +354,7 @@ export class GodotBridge extends EventEmitter {
     }
   }
 
-  private handleConnection(nextSocket: WebSocket): void {
+  private handleConnection(nextSocket: WebSocket, keyed: boolean): void {
     if (this.socket && this.socket.readyState !== WebSocket.CLOSED) {
       this.log('warn', 'Rejecting second Godot connection');
       this.refuseSecondConnection(nextSocket);
@@ -360,6 +362,7 @@ export class GodotBridge extends EventEmitter {
     }
 
     this.socket = nextSocket;
+    this.keyed = keyed;
     this.connectionInfo = {
       connectedAt: new Date(),
     };
@@ -484,6 +487,16 @@ export class GodotBridge extends EventEmitter {
       info.editorPid = typeof message.editor_pid === 'number' ? message.editor_pid : undefined;
       info.greeted = true;
       this.emit('godot_connected');
+      return;
+    }
+    // A server with no project of its own announces no key, and an editor on another release is let
+    // in so that the calls it can take, quit and restart, bring it into step.
+    if (this.mayMove && !this.keyed && !staleAddon(message.addon_digest, shippedEditorDigest())) {
+      this.log('warn', 'Turning away an editor that sent no key');
+      this.releaseEditor()?.close(
+        KEYLESS_CLOSE_CODE,
+        'that editor did not send the key in .godot/gdharness-bridge.json',
+      );
       return;
     }
     info.addonVersion = message.addon_version;
@@ -636,13 +649,19 @@ export class GodotBridge extends EventEmitter {
     return !this.serves(theirProject);
   }
 
-  private sendElsewhere(theirProject: string): void {
-    const said = `this server serves ${this.ownProject ?? ''}, and that editor has ${theirProject} open`;
-    this.log('warn', `Turning away an editor from another project: ${said}`);
-    const stranger = this.socket;
+  // A close is not done until the other end answers, and the next editor is taken before that.
+  private releaseEditor(): WebSocket | null {
+    const socket = this.socket;
     this.socket = null;
     this.connectionInfo = null;
     this.stopKeepalive();
+    return socket;
+  }
+
+  private sendElsewhere(theirProject: string): void {
+    const said = `this server serves ${this.ownProject ?? ''}, and that editor has ${theirProject} open`;
+    this.log('warn', `Turning away an editor from another project: ${said}`);
+    const stranger = this.releaseEditor();
     const fits = closeReason(said, 'start') === said;
     stranger?.close(
       OTHER_PROJECT_CLOSE_CODE,
@@ -712,10 +731,7 @@ export class GodotBridge extends EventEmitter {
     const said = `pid ${pid} was started with ${option}, which does one job and quits, so it is not an editor`;
     this.log('info', `Turning away an engine run: ${said}`);
     this.turnedAway = { pid, option, at: new Date() };
-    const run = this.socket;
-    this.socket = null;
-    this.connectionInfo = null;
-    this.stopKeepalive();
+    const run = this.releaseEditor();
     run?.close(ONE_SHOT_CLOSE_CODE, closeReason(said, 'start'));
   }
 

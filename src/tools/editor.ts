@@ -59,7 +59,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       scriptPath: { ...SCRIPT_PATH, ops: ['open_script'] },
       line: { type: 'integer', minimum: 1, ops: ['open_script'], description: 'Counted from 1.' },
       column: { type: 'integer', minimum: 1, ops: ['open_script'], description: 'With line. Default 1.' },
-      message: { type: 'string', ops: ['message'], description: 'The text to show.' },
+      message: { type: 'string', ops: ['message'], description: 'Text to show.' },
       severity: {
         type: 'string',
         enum: ['info', 'warning', 'error'],
@@ -70,7 +70,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         type: 'string',
         enum: ['2D', '3D', 'Script', 'Game', 'AssetLib'],
         ops: ['main_screen'],
-        description: 'The view to switch to.',
+        description: 'View to switch to.',
       },
       hidden: {
         type: 'boolean',
@@ -168,12 +168,13 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       projectPath: {
         ...PROJECT_PATH,
         ops: ['start', 'check', 'save_damage', 'stop', 'wait', 'profile', 'explore'],
-        description: 'Absolute project path. stop, wait, profile: optional, picks the run.',
+        description: 'Absolute path. stop, wait, profile: optional, picks the run.',
       },
       scene: {
         type: 'string',
         ops: ['start', 'check', 'save_damage', 'explore'],
-        description: "Instead of the main scene. A script is no scene: put it on a scene's root.",
+        description:
+          "Instead of the main scene, or for check and start a SceneTree or MainLoop .gd. Put other scripts on a scene's root.",
       },
       suites: {
         type: ['string', 'array'],
@@ -260,19 +261,20 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         type: 'integer',
         minimum: 1,
         ops: ['check', 'save_damage', 'explore'],
-        description: 'check, save_damage: default 3. explore: physics frames each game plays, default 1800.',
+        description:
+          'check, save_damage: default 3, none for a .gd. explore: physics frames each game plays, default 1800.',
       },
       seed: {
         type: 'integer',
         ops: ['explore'],
-        description: 'The same seed on the same build sends the same input. Default 1.',
+        description: 'Same seed and build send the same input. Default 1.',
       },
       runs: {
         type: 'integer',
         minimum: 1,
         maximum: 20,
         ops: ['explore'],
-        description: 'Games to play, on seed, seed+1 and so on. Default 1.',
+        description: 'Games to play, on seed, seed+1 and up. Default 1.',
       },
       shrinkRuns: {
         type: 'integer',
@@ -421,7 +423,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       ].join('\n'),
       'A start that ends the run before it says how under endedPreviousRunThrough, with the same values. One that refused to signal that run names the property it failed on under previousRunLeftBecause. notClosedBecause (previousRunNotClosedBecause on a start) says why a graceful close did not end the game. It has no runtime listening, refuses the close, does not answer it within ten seconds, as a game held at a breakpoint does not, or does not exit within ten seconds after. GDHARNESS_CLOSE_WAIT_MS sets another ten seconds for both.',
       "andChildren ends processes announced as games of this project, or this project's engine run with --path on it, and identifiedBy says which. Any other process under the run is left and named under childrenLeft. childrenUnknown is true when nothing could be listed. A pid is ended only when it announced itself for this project, and the operating system describes it as this project's engine run. That is --path on the project and no editor flag, started before it announced.",
-      "check answers hung for a run killed at timeoutMs. errors and warnings count what it printed, which comes back under entries with repeats folded together. printed holds the ordinary lines the run printed, the newest 50 kept, and printedLinesNotShown counts those left out. arguments is the engine command line the check ran, and durationMs runs from that engine's start to the check's answer. A check keeps no run for editor_output to read afterwards, so editor_run start then editor_output reads everything.",
+      "check and start run a .gd scene with --script, until it quits or, for check, timeoutMs or the frames given. check answers hung for a run killed at timeoutMs. errors and warnings count what it printed, which comes back under entries with repeats folded together. printed holds the ordinary lines the run printed, the newest 50 kept, and printedLinesNotShown counts those left out. arguments is the engine command line the check ran, and durationMs runs from that engine's start to the check's answer. A check keeps no run for editor_output to read afterwards, so editor_run start then editor_output reads everything.",
       "check calls an engine crash an error whatever it prints after. The crash handler's report is the entry, and the engine version and the native and GDScript backtraces are its detail. So a crashed run is never booted or clean. A crash that printed no report is an error entry, read off its exit code or signal.",
       "save_damage boots headless once per case, each on a fresh copy of the user:// folder, so the player's own saves are only read. cases has intact, the save as it is, then truncated (the first half), empty, flipped (up to eight bytes inverted) and older when given. outcome is hung (killed at timeoutMs), crashed (a non-zero exit or a signal), errors (it printed some, under entries) or started. Read a case against intact. A save read later than the first frames needs more frames.",
       'start and check wait first for a scan the open editor is running, and for the class cache it writes just after, since a game booted in between resolves no global class. waitedForEditorScanMs and scanNote say how long, and when a scan ran past thirty seconds. They are left out when no scan was waited for.',
@@ -550,7 +552,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         type: ['string', 'array'],
         items: { type: 'string' },
         description:
-          'Script or list to recompile after the scan, in order. A @tool script or one that does not compile is not reloaded. One with unsaved edits in a script tab is reloaded from the file, and saving the tab writes them back over it.',
+          'Script or list to recompile after the scan, in order. A @tool script or one that does not compile is skipped. One with unsaved edits in a script tab is recompiled from the file. The tab keeps its edits, and saving it overwrites the file.',
       },
       listMembers: {
         type: 'boolean',
@@ -616,7 +618,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       "The project's classes are read from the scripts on disk, so one written a moment ago is there before any scan. query and inheritance answer them under project_classes, project_children and project_descendants, each with its path, what it extends and whether it is abstract. filtered_count, direct_children_count and all_descendants_count count the engine classes in the lists beside them. instantiableOnly leaves out an engine class that cannot be instantiated and a project class that is @abstract or built on one that cannot be, and keeps a class extending an @abstract one. info gives each property of a class that can be made its default, the value a new one holds. includeInherited gives one entry per ancestor, nearest first, with the names of what it declares, and member reads any inherited member in full, looked for on the class and every ancestor. The whole of Control is about a hundred thousand characters. page answers the manual of the project's Godot version as plain text, from docs.godotengine.org, and keeps what it read. With words it lists pages whose title, path or headings have them all. A long page comes in parts, and headings says which part holds each.",
     parameters: {
       projectPath: PROJECT_PATH,
-      filter: { type: 'string', ops: ['query'], description: 'Substring of the class name.' },
+      filter: { type: 'string', ops: ['query'], description: 'Substring of the name.' },
       category: {
         type: 'string',
         ops: ['query'],

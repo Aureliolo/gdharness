@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
+import { BRIDGE_KEY, BRIDGE_KEY_HEADER } from './bridge-announce.js';
 
 const CLOSE_GRACE_MS = 1000;
 const EDITOR_ANSWER_BYTES = 64 * 1024 * 1024;
@@ -7,7 +8,7 @@ const EDITOR_ANSWER_BYTES = 64 * 1024 * 1024;
 type BridgeLog = (level: 'debug' | 'info' | 'warn' | 'error', message: string) => void;
 
 interface ListenerEvents {
-  readonly connection: (socket: WebSocket) => void;
+  readonly connection: (socket: WebSocket, keyed: boolean) => void;
   readonly listening: (server: http.Server, sockets: WebSocketServer, port: number) => void;
   readonly log: BridgeLog;
 }
@@ -63,7 +64,8 @@ export function listenOn(host: string, port: number, heard: ListenerEvents): Pro
     let settled = false;
 
     server.on('upgrade', (request, socket, head) => {
-      if (requestPathname(request.url) !== '/godot') {
+      // A browser names the page's origin on every upgrade and Godot sends none.
+      if (requestPathname(request.url) !== '/godot' || request.headers.origin !== undefined) {
         socket.destroy();
         return;
       }
@@ -72,8 +74,8 @@ export function listenOn(host: string, port: number, heard: ListenerEvents): Pro
       });
     });
 
-    godotWss.on('connection', (socket) => {
-      heard.connection(socket);
+    godotWss.on('connection', (socket, request: http.IncomingMessage) => {
+      heard.connection(socket, request.headers[BRIDGE_KEY_HEADER] === BRIDGE_KEY);
     });
 
     server.once('listening', () => {

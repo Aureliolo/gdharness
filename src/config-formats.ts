@@ -289,7 +289,12 @@ export function tomlHas(existing: string, entry: TomlEntry): boolean {
   return findBlocks(scanToml(lines), entry).length > 0;
 }
 
-export function writeToml(existing: string, entry: TomlEntry, launch: TomlLaunch): string {
+export function writeToml(
+  existing: string,
+  entry: TomlEntry,
+  launch: TomlLaunch,
+  timeout?: { readonly key: string; readonly value: number },
+): string {
   const text = splitText(existing);
   const lines = linesOf(text);
   const infos = scanToml(lines);
@@ -298,10 +303,27 @@ export function writeToml(existing: string, entry: TomlEntry, launch: TomlLaunch
   }
   const found = findBlocks(infos, entry);
   const block = entry.block(launch).split('\n');
+  if (timeout !== undefined) {
+    block.push(...timeoutLines(lines, found[0], timeout));
+  }
 
   const next = withBlock(lines, found, block);
   addEnableTable(next, entry.enable);
   return joinText(text, next);
+}
+
+function timeoutLines(
+  lines: readonly string[],
+  held: Range | undefined,
+  timeout: { readonly key: string; readonly value: number },
+): readonly string[] {
+  if (held === undefined) {
+    return [`${timeout.key} = ${timeout.value}`];
+  }
+  const body = lines.slice(held.from + 1, held.to);
+  const sub = body.findIndex((line) => line.trimStart().startsWith('['));
+  const own = sub < 0 ? body : body.slice(0, sub);
+  return own.filter((line) => line.trimStart().split(/[\s=]/)[0] === timeout.key);
 }
 
 function withBlock(lines: readonly string[], found: readonly Range[], block: readonly string[]): string[] {

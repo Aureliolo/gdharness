@@ -11,6 +11,7 @@ interface OperationSpec {
   readonly effect: Effect;
   readonly requires: readonly string[];
   readonly requiresOneOf?: readonly (readonly string[])[];
+  readonly spares?: readonly string[];
   readonly unmet?: { readonly said?: string; readonly next?: readonly string[] };
 }
 
@@ -42,7 +43,7 @@ export const RUNNING_PID: JsonSchema = {
 };
 export const SCENE_PATH: JsonSchema = {
   type: 'string',
-  description: 'Such as "scenes/main.tscn".',
+  description: 'In the project.',
 };
 export const PICTURE_CHECK: Readonly<Record<'baseline' | 'tolerance' | 'createMissing', JsonSchema>> = {
   baseline: {

@@ -16,6 +16,7 @@ things worth reporting:
 
 - The runtime bridge or the editor bridge reachable from outside the machine, or from a
   release build rather than a debug one.
+- A web page, or a program without the key, getting a call through either bridge.
 - A tool doing something the caller did not ask for. Path traversal out of the project directory,
   argument injection into the Godot command line and a file written outside the project all count.
 - Anything that makes the release archive differ from what was built and attested.
@@ -23,8 +24,8 @@ things worth reporting:
 
 ## What is not
 
-- The bridge being reachable from the same machine. It binds loopback and refuses to serve a
-  release build, since a local process is inside the trust boundary by design.
+- A program running as you that reads the key and connects. The bridges bind loopback and refuse to
+  serve a release build, and what runs as you is inside the trust boundary by design.
 - An MCP client sending hostile arguments. The client is the operator here.
 
 ## Releases
