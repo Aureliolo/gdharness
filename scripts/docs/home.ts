@@ -84,7 +84,7 @@ const FIRST_STEPS = [
 ];
 
 const FORK =
-  '<p class="small">Fork of <a href="https://github.com/HaD0Yun/Doyunha-Gopeak">GoPeak</a> v2.3.9, September 2026, MIT: the original MCP server <a href="https://github.com/Coding-Solo/godot-mcp">godot-mcp</a> by <a href="https://github.com/Coding-Solo">Solomon Elias</a>, GoPeak by <a href="https://github.com/HaD0Yun">HaD0Yun</a>. Not affiliated with GoPeak or the Godot Foundation.</p>';
+  '<p class="small">Fork of <a href="https://github.com/HaD0Yun/Doyunha-Gopeak">GoPeak</a> v2.3.9, MIT: the original MCP server <a href="https://github.com/Coding-Solo/godot-mcp">godot-mcp</a> by <a href="https://github.com/Coding-Solo">Solomon Elias</a>, GoPeak by <a href="https://github.com/HaD0Yun">HaD0Yun</a>. Not affiliated with GoPeak or the Godot Foundation.</p>';
 
 function inline(text: string): string {
   return marked.parseInline(text, { async: false });
@@ -95,7 +95,7 @@ function isTable(token: Token): token is Tokens.Table {
 }
 
 function differencesOf(compare: string): string {
-  const section = compare.split('## What gdharness does differently')[1]?.split('\n## ')[0] ?? '';
+  const section = compare.split('## Why gdharness')[1]?.split('\n## ')[0] ?? '';
   const items = [...section.matchAll(/^- \*\*([\s\S]*?)\*\*([\s\S]*?)(?=^- |\n\n|(?![\s\S]))/gm)];
   return items
     .slice(0, DIFFERENCES)
@@ -136,9 +136,9 @@ function renderVersus(): string {
     '<section class="band versus"><div class="wrap"><h2>How it compares</h2>',
     `<p class="sum">${inline(filled(SUM, false))}</p>`,
     renderMatrix(commonOf(matrix, COMMON, RIVALS), 'How gdharness compares'),
-    `<p class="more"><a href="compare.html">All ${matrix.columns.length} servers, and when to pick another one</a></p>`,
+    `<p class="more"><a href="compare.html">All ${matrix.columns.length} servers, feature by feature</a></p>`,
     read === undefined ? '' : `<p class="read">${inline(read)}</p>`,
-    `<dl class="differs">${differencesOf(compare)}</dl></div></section>`,
+    `<dl class="differs">${differencesOf(filled(compare, false))}</dl></div></section>`,
   ].join('');
 }
 
@@ -235,12 +235,12 @@ export function renderHomeText(): string {
     '- [Failed runs](test-failures.md): what fails a run, and what a failed run prints.',
     '- [Engine slots](engine-slots.md): the limit on engines every tool on the machine shares.',
     '- [Spread benches](spread.md): `gdharness spread`, a bench over several engines gathered back whole.',
-    '- [Compare](compare.md): which Godot MCP server to pick, and when another one fits better.',
+    '- [Compare](compare.md): how gdharness compares with other Godot MCP servers, feature by feature.',
     '- [Tools](tools.md): every tool, op and argument.',
     '',
     '## Project',
     '',
-    'Fork of [GoPeak](https://github.com/HaD0Yun/Doyunha-Gopeak) v2.3.9, September 2026, MIT: the',
+    'Fork of [GoPeak](https://github.com/HaD0Yun/Doyunha-Gopeak) v2.3.9, MIT: the',
     'original MCP server [godot-mcp](https://github.com/Coding-Solo/godot-mcp) by',
     '[Solomon Elias](https://github.com/Coding-Solo), GoPeak by [HaD0Yun](https://github.com/HaD0Yun).',
     'Not affiliated with GoPeak or the Godot Foundation.',

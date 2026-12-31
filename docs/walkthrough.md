@@ -200,4 +200,4 @@ running game before it changes any code, and to show you what the screen said be
 That one habit is worth keeping with any tool.
 
 [Install](install.md) has every step of the setup, [Tools](tools.md) lists every tool, and
-[Compare](compare.md) says when another server fits better.
+[Compare](compare.md) sets it beside other servers, feature by feature.

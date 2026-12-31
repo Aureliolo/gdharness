@@ -1,33 +1,32 @@
 # Godot MCP servers compared
 
-**Of {{servers}} Godot MCP servers compared, only gdharness splits one test run over several
-engines, from its command line. It has both a full debugger and a gdUnit4 runner, which most of
-the others do not.**
-
-This page helps you or your agent pick an MCP server for Godot. The author of gdharness wrote it.
-The
+This page helps you or your agent pick an MCP server for Godot. The author of gdharness wrote it. The
 facts about the others come from their own source and documentation.
 
-## Which one to pick
+gdharness is free and open source under MIT, with no telemetry and no account. It needs Godot 4.7 or
+newer, and Node 22 or Bun 1.4. It playtests the game, simulates input, clicks buttons and takes
+screenshots. It works in the live editor through an editor plugin, or with the editor closed. It
+edits C# and can undo what a call changed.
 
-**Pick gdharness when the agent has to check its own work.** It plays the running game, steps
-through it in the debugger, runs your gdUnit4 and GUT suites and saves a play as a test. It needs
-Node 22 or newer, or Bun 1.4, and Godot 4.7 or newer. CI runs 4.7 and 4.8.
+## Why gdharness
 
-**Where gdharness is weaker.**
-
-- It does not work with Godot 4.6 or older.
-- It needs Node or Bun. No server over HTTP runs inside the editor.
-- Its full tool list, {{tools}} tools, is longer than some. Lean mode is the short way.
-- Editing through an open editor, saved play tests and test suites need its addons in your project.
-- Its C# lookups and renames need Microsoft's C# language server, installed beside it and still a
-  prerelease.
-- Its undo does not keep every file. It misses one over 8 MB, and the earlier content of one a call
-  wrote without naming it.
-- `gdharness test` splits gdUnit4 suites over several engines, not GUT suites.
-- Android deploy and device logs have never run on a real phone.
-- It has no chat panel in the editor and no code review rules of its own.
-- It has few GitHub stars, so fewer people have tried it.
+- **It plays by the words on screen.** `runtime_input click` presses the button that says it, so the
+  agent needs no coordinates. {{short:Click a button by its text}} of the {{others}} others do not
+  do this in one call.
+- **A play becomes a test.** Freeze and step the game, record the input, replay it and save it with
+  what to expect. You stop clicking through menus after every change.
+  {{short:Freeze and step the clock}} of the {{others}} others do not freeze and step the game in full.
+- **It has a full debugger.** Breakpoints, stepping, the stack and the variables show the cause of a
+  fault, not only its error line. {{short:Stack and variables}} of the {{others}} others do not read
+  both stack and variables in full.
+- **It runs your suites and judges all they print.** Your gdUnit4 and GUT suites run from one tool, and a
+  crash or a hang fails the run. {{short:A broken test run fails}} of the {{others}} others do not
+  fail every broken run.
+- **Its changes can be taken back.** It edits with the editor open or closed. Ctrl+Z works in the
+  open editor, and changed files can be restored.
+  {{short:Undo the agent's edits}} of the {{others}} others do not undo in full.
+- **Free, and it leaves cleanly.** MIT, no telemetry, and one command takes it out of your project.
+  {{short:Comes out in one command}} of the {{others}} others do not do that in full.
 
 ## Side by side
 
@@ -205,46 +204,6 @@ gdharness was forked from GoPeak.
 - **CI runs a real Godot.** CI runs a real Godot on Linux, macOS and Windows. Partly: on one or two
   of them, or not on the Godot it claims.
 - **Setup writes client configs.** One command or button writes the config of several AI clients.
-
-## Pick another one when
-
-- **Your project is on Godot 4.6 or older.** gdharness does not work there. For breakpoints there,
-  take Godot MCP Native. GoPeak has part of a debugger, with no step into or out and no variables.
-- **You want C# support that is itself written in C#.** gdharness asks Microsoft's C# language
-  server, a prerelease you install beside it, for lookups and renames.
-  [IvanMurzak's Godot-MCP](https://github.com/IvanMurzak/Godot-MCP) is written in C# and works with
-  C# projects.
-- **You want nothing added to the project, even for editor work.** gdharness plays a game without
-  its addon, but editing through the open editor needs it. Coding-Solo's godot-mcp puts nothing in it.
-  Godot MCP Runtime adds its bridge when the game starts and takes it out afterwards.
-- **You do not want to install Node.js.** Godot MCP Native and DaxianLee's godot-mcp are written in
-  GDScript and run inside the editor. Your client reaches them over HTTP.
-- **You want to chat with a model inside the editor.** Fennara has a chat dock for that, which uses
-  your own provider or a local model.
-- **You want the shortest tool list as it comes.**
-  [Coding-Solo's godot-mcp](https://github.com/Coding-Solo/godot-mcp) has far fewer tools, and
-  cannot play your game.
-
-## What gdharness does differently
-
-- **It finds things by what a player sees.** `runtime_inspect find` takes the word on a button, and
-  `runtime_input click` presses it. The agent needs no coordinates. Fennara also clicks a button by
-  its text.
-- **Breakpoints hold from the first frame.** Set one, start the game, and read the stack and the
-  variables when it stops. `debug_control` then steps through the code.
-- **Tests are judged on everything they print**, not on the exit code alone. A suite that crashed,
-  hung or never ran counts as a failure. See [Failed runs](test-failures.md).
-- **Writes are read back.** A change answers with what the engine holds afterwards.
-- **It has {{tools}} tools, not hundreds.** Each covers one area and takes an `op`, so the list
-  stays short.
-- **Every tool is tested against a real Godot** in CI, on Windows, Linux and macOS.
-- **It sends no telemetry.** It asks npm whether a newer release exists, and reaches further only
-  when you ask it to. See [What leaves the machine](connections.md#what-leaves-the-machine).
-- **You can check what you install.** Every release is signed, lists what it contains and proves
-  which build made it. [How to verify
-  one](https://github.com/Aureliolo/gdharness/blob/main/.github/release-process.md#verifying-a-release).
-- **It comes out again with one command.** `npx -y gdharness@{{version}} uninstall` removes
-  the addons, the settings and its own config entries.
 
 ## Try it
 

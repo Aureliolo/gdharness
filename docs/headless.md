@@ -240,6 +240,7 @@ engine of its own, which reads the file.
 `ANDROID_HOME`, `ANDROID_SDK_ROOT`, `PATH` and the standard SDK folder. The package name is the
 preset's `package/unique_name`. Only lines logged by that app's user id are read, which takes a
 device whose `logcat` has `--uid`. The first call starts adb's own server, which keeps running.
+Neither has run on a real phone.
 
 ### Export templates
 
