@@ -170,6 +170,96 @@ cannot answer says which state it is in and what would change it.
 
 Godot before 4.7 is not tested. CI runs 4.7 and 4.8.
 
+## Tools
+
+<!-- tools:start -->
+
+32 tools with 184 ops. Every argument and answer is in the
+[full tool reference](https://aureliolo.github.io/gdharness/tools.md).
+
+### Project tools
+
+- `project_info`: A project's name, main scene, Godot version and file counts.
+- `project_settings`: project.godot, the input map, autoloads, plugins, audio buses and new
+  projects. Ops: get, create project, set, unset, add autoload, remove autoload, set main scene, add
+  input action, remove input action, enable plugin, disable plugin, add audio bus, remove audio bus,
+  set audio bus effect, set audio bus volume, rename audio bus, set audio bus send.
+- `project_search`: Searches and lists project files.
+- `project_dependencies`: What depends on what, unused files and a map of the scripts. Ops: list,
+  unused, map.
+- `project_import`: Asset import settings, UID repair, the class list and free CC0 assets. Ops:
+  status, options, set options, reimport, uid, refresh uids, refresh classes, search assets, fetch
+  asset.
+- `project_export`: Exports builds, keeps export presets, deploys to Android and reads its logs.
+  Ops: list, run, deploy, device log, add preset, set preset, remove preset.
+- `project_test`: Runs gdUnit4 and GUT test suites.
+
+### Scene tools
+
+- `scene_create`: Creates and saves scene files. Ops: create, save, save as.
+- `scene_tree`: Reads a scene file's node hierarchy.
+- `scene_node`: Nodes and properties, TileMapLayer tilemaps, GridMap, CSG, navigation, physics
+  collision shapes, MultiMesh and particle presets. Ops: add, get, set, measure, duplicate,
+  reparent, delete, change type, save branch, batch, set tilemap cells, set gridmap cells, add
+  collision, bake csg, set multimesh, bake navigation, run.
+- `scene_signal`: Connects and lists signals. Ops: connect, disconnect, list.
+- `scene_animation`: AnimationPlayer animations and AnimationTree state machines and blend trees.
+  Ops: read, read states, create, add track, remove track, set, rename, remove, add state, add blend
+  node, add blend point, connect blend, remove state, connect states, disconnect states.
+
+### Script tools
+
+- `script_edit`: Creates and changes GDScript and C#, renames across the project. Ops: create,
+  modify, rename, fix warnings.
+- `script_info`: Structure, completion, hover, definitions and references in GDScript and C#. Ops:
+  structure, symbols, completion, hover, definition, references.
+- `script_diagnostics`: Errors and warnings in GDScript, C# and shaders, without running the game.
+
+### Resource tools
+
+- `resource_edit`: Resources, shaders, materials, TileSets, themes for UI, file moves, reference
+  repair and undo. Ops: repair, read, create, modify, create shader, create tileset, create mesh
+  library, set theme color, set theme font size, remove theme item, move, copy, delete, replace,
+  history, restore, write text.
+
+### Editor tools
+
+- `editor_launch`: The live editor: opens, restarts and closes it, selects nodes, opens scenes. Ops:
+  open, restart, close, rebind, selection, select, scenes, open scene, close scene, script, open
+  script, message, main screen.
+- `editor_run`: Runs and playtests the game, checks that it boots and profiles it. Ops: start, stop,
+  check, save damage, wait, explore, profile.
+- `editor_output`: Errors, warnings and logs from the game and the editor. Ops: run, editor.
+- `editor_status`: Whether the editor addon is connected and which games are running.
+- `editor_rescan`: Makes the editor pick up files written outside it.
+- `editor_capture`: Screenshots of the editor's 2D or 3D view.
+- `editor_classes`: The Godot class reference and manual. Ops: query, info, inheritance, page.
+
+### Runtime tools
+
+- `runtime_inspect`: The running node tree, on-screen text, properties and performance. Ops: tree,
+  text, find, rect, property, metrics, accessibility.
+- `runtime_invoke`: Sets, calls and runs GDScript in the running game, freezes and steps it. Ops:
+  set, call, freeze, step, resume, run, commands, command, result.
+- `runtime_capture`: Screenshots and clips of the running game. Ops: screenshot, viewport, clip,
+  collect.
+- `runtime_input`: Simulates input: clicks, keys, mouse, touch, gamepad, recordings and play tests.
+  Ops: click, choose, action, key, text, mouse click, mouse motion, mouse drag, touch, touch drag,
+  joypad button, joypad motion, record, save recording, replay, sequence.
+- `runtime_wait`: Waits for frames, time, signals, values or words on screen. Ops: frames, seconds,
+  signal, watch, recorded, until.
+
+### Debug tools
+
+- `debug_breakpoint`: Debugger breakpoints. Ops: set, remove, list.
+- `debug_control`: Pauses, steps and resumes the debugged game. Ops: pause, continue, step over,
+  step into, step out.
+- `debug_state`: Stack, variables and expressions where the game stopped. Ops: stack, variables,
+  evaluate, output, messages.
+- `debug_objects`: Object snapshots that show what stays alive. Ops: snapshot, diff.
+
+<!-- tools:end -->
+
 ## Documentation
 
 [aureliolo.github.io/gdharness](https://aureliolo.github.io/gdharness): installing it, how the
