@@ -675,9 +675,10 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
     name: 'runtime_wait',
     title: 'Wait in the running game',
     description:
-      'Waits on the running game. Arm a watch before the call that causes the change, since a change can be over before your next call. A call sent beside a wait can run during it, noted in ranAlongside. A game held by its debugger answers nothing until it resumes.',
+      'Waits on the running game. Arm a watch before the causing call, since a change can be over before your next one. A call sent beside a wait can run during it, noted in ranAlongside. A game held by its debugger answers nothing until resumed.',
     answer: [
       'until answers met, and value, the last reading of the property when the wait answered, whatever the wait asked for. A wait that was not met also answers waited_for, the value it compared against. elapsed_ms and frames say how long it waited.',
+      'until with nodePath "Performance" compares a figure runtime_inspect metrics answers, property being its name, such as fps, memory_static, object_orphan_node_count or render_total_draw_calls. A runtime_input sequence expect takes the same. A node at /root/Performance keeps the path.',
       'until with == or != answers outside_declared when the value waited for is not one the property declares. A number no value of an enum has, or one past an export range, is waited for all the same. A game may store one.',
       'until with says counts the frames the wait spanned and the looks it took. looking_ms and longest_hold_ms say how long the looks took. A wait that runs out while a hidden node holds the words says so under unseen_note. What is drawn over a node is not looked at, so words under a dialog or a panel count either way.',
       'signal with a watch answers at once, with fired_before_wait, when the signal fired after the watch was armed, and otherwise waits for it. times counts how often it fired, and args is what the first carried. fired_after_ms is the milliseconds from the arming to the first, and elapsed_ms how long the wait itself took. A watch that never fired says that one fired before the arming is not counted. The watch goes with the answer either way.',
@@ -706,7 +707,8 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       nodePath: {
         type: 'string',
         ops: ['signal', 'watch', 'until'],
-        description: 'Such as "/root/Main/Player" or "%Player". until with says defaults to /root.',
+        description:
+          'Such as "/root/Main/Player" or "%Player". says: default /root. "Performance": property names a metric.',
       },
       signal: {
         type: 'string',
@@ -718,7 +720,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         minimum: 1,
         ops: ['signal', 'recorded'],
         description:
-          'From an earlier watch, used up by the answer. signal takes it instead of nodePath and signal.',
+          'From an earlier watch, used up by the answer. With signal it replaces nodePath and signal.',
       },
       property: {
         type: 'string',
@@ -735,7 +737,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         type: 'string',
         enum: ['==', '!=', '>=', '<=', '>', '<'],
         ops: ['until'],
-        description: 'Default ==. Use >= or <= for a counter that steps.',
+        description: 'Default ==. Use >= or <= for counters that step.',
       },
       says: {
         type: 'string',
@@ -766,7 +768,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       },
       signal: {
         effect: 'read',
-        summary: 'wait for the signal and answer with what it carried, at once if the watch saw it fire',
+        summary: 'wait for the signal, answering what it carried, at once if the watch saw it fire',
         requires: [],
         requiresOneOf: [['nodePath', 'signal'], ['watch']],
         unmet: {
