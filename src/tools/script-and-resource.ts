@@ -4,6 +4,7 @@ import {
   type JsonSchema,
   PROJECT_PATH,
   PROPERTIES,
+  READ_ONLY_REBUILT,
   RESOURCE_FILE,
   RESOURCE_PATH,
   SCRIPT_PATH,
@@ -161,7 +162,7 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
       preview: {
         type: 'boolean',
         ops: ['rename'],
-        description: 'Report what would change and be left alone, writing nothing. Default false.',
+        description: 'Report what would change and be left alone, writing nothing.',
       },
     },
     requires: ['projectPath', 'scriptPath'],
@@ -254,7 +255,7 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
     name: 'script_diagnostics',
     title: 'Script diagnostics',
     effect: 'read',
-    description: `Checks scripts for errors and warnings with the editor's language server. Use after every script edit. With no editor, a headless engine compiles and checkedBy says engine. C# is checked by dotnet build. Lines and columns count from 1. content checks text not yet written. If staleAnalysis appears, run editor_rescan. ${CLASSES_REBUILT}`,
+    description: `Checks scripts for errors and warnings with the editor's language server. Use after every script edit. With no editor, a headless engine compiles and checkedBy says engine. C# is checked by dotnet build. Lines and columns count from 1. content checks text not yet written. If staleAnalysis appears, run editor_rescan. ${READ_ONLY_REBUILT}`,
     answer:
       'With content, a headless engine compiles that text as the .gd or .gdshader at scriptPath, which need not exist, and writes nothing to it. Errors and warnings come with lines and no columns. ' +
       'A .cs script is checked by dotnet build on the .csproj beside project.godot, which needs the .NET SDK and no engine. Its diagnostics carry severity, code, message, line and column. errorsElsewhere lists the errors the build found outside the scripts asked for, each with its file. A folder takes in .cs files where the project has a .csproj. ' +
@@ -424,7 +425,7 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
       preview: {
         type: 'boolean',
         ops: ['move'],
-        description: 'Report what would move and change, writing nothing. Default false.',
+        description: 'Report what would move and change, writing nothing.',
       },
       controlType: {
         type: 'string',
@@ -487,12 +488,12 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
       },
       set_theme_color: {
         effect: 'destructive',
-        summary: 'Theme colour',
+        summary: '',
         requires: ['resourcePath', 'controlType', 'colorName', 'color'],
       },
       set_theme_font_size: {
         effect: 'destructive',
-        summary: 'Theme font size',
+        summary: '',
         requires: ['resourcePath', 'controlType', 'fontSizeName', 'size'],
       },
       remove_theme_item: {

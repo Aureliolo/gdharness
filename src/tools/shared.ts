@@ -58,12 +58,13 @@ export const PICTURE_CHECK: Readonly<Record<'baseline' | 'tolerance' | 'createMi
   },
   createMissing: {
     type: 'boolean',
-    description: 'Save a missing baseline, outside the project, instead of failing. Default false.',
+    description: 'Save a missing baseline, outside the project, instead of failing.',
   },
 };
 export const WITHOUT_AN_EDITOR =
   'Goes through the editor when one serves the project, and otherwise through a headless engine. writtenBy (readBy for a read) says which.';
-export const CLASSES_REBUILT = "Headless, it updates .godot's class list and starts autoloads.";
+export const CLASSES_REBUILT = "Headless, it refreshes .godot's cache and starts autoloads.";
+export const READ_ONLY_REBUILT = `Writes no project file. ${CLASSES_REBUILT}`;
 export const IMPORTED_FIRST =
   "importedFirst names the files imported before the run because their import was behind, and uidsWrittenFirst the scripts given a .uid. importTookMs is outside the run's time limit.";
 export const SCRIPT_PATH: JsonSchema = {

@@ -1,10 +1,10 @@
 import { IDLE_CLOSE_MINUTES, IDLE_CLOSE_SETTING } from '../idle-close.js';
 import { HIDDEN_WINDOW_FPS } from '../launch.js';
 import {
-  CLASSES_REBUILT,
   IMPORTED_FIRST,
   PICTURE_CHECK,
   PROJECT_PATH,
+  READ_ONLY_REBUILT,
   RUNNING_PID,
   SCENE_PATH,
   SCRIPT_PATH,
@@ -16,7 +16,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
     name: 'editor_launch',
     title: 'The editor: open, restart, close, and what it has open',
     description:
-      "Opens, restarts or closes a project's editor, and works with its selection, scene tabs, script editor and main screen without raising its window. Most tools need none. open and close save project.godot, dropping keys set to their default. close and restart save the open scenes. Restarting an editor this server opened quits and relaunches it, so ending this server between them, as a reconnect does, leaves no editor. close also ends an unconnected editor this server opened. Games a visible editor plays open a window.",
+      "Opens, restarts or closes a project's editor, and drives its UI without raising its window. Most tools need none. open and close save project.godot, dropping keys set to their default. close and restart save the open scenes. Restarting an editor this server opened quits and relaunches it, so ending this server between them, as a reconnect does, leaves no editor. close also ends an unconnected editor this server opened. Games a visible editor plays open a window.",
     answer: [
       'close answers settingsDropped, what its save took out of project.godot. It is left out when the save took nothing. settingsNote says when the file could not be read to tell. An editor stopped before it connected is answered with beforeConnecting.',
       'close and restart name under savedScenes the open scenes that had unsaved changes and were saved on the way out. The list is empty when none had. A scene that would not save refuses the close or restart and leaves the editor running. Both answer tookMs, how long the editor took to go or to come back.',
@@ -54,7 +54,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       discardUnsaved: {
         type: 'boolean',
         ops: ['close_scene'],
-        description: 'Close a scene with unsaved changes and lose them. Default false.',
+        description: 'Close a scene with unsaved changes and lose them.',
       },
       scriptPath: { ...SCRIPT_PATH, ops: ['open_script'] },
       line: { type: 'integer', minimum: 1, ops: ['open_script'], description: 'Counted from 1.' },
@@ -148,12 +148,12 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       },
       message: {
         effect: 'additive',
-        summary: 'show a short message in the editor',
+        summary: '',
         requires: ['projectPath', 'message'],
       },
       main_screen: {
         effect: 'additive',
-        summary: 'switch the main screen',
+        summary: '',
         requires: ['projectPath', 'screen'],
       },
     },
@@ -468,7 +468,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       cpu: {
         ops: ['run'],
         type: 'boolean',
-        description: 'Also cpuSeconds, the processor time used. Costs a subprocess.',
+        description: 'Also cpuSeconds. Costs a subprocess.',
       },
       contains: {
         type: 'string',
@@ -506,7 +506,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
     title: 'Editor status',
     effect: 'read',
     description:
-      'Says whether the editor addon is connected, which Godot answers, whether it is playing, and which games with the runtime addon are reachable on this machine. connected false with mayYetConnect true can mean not reached yet.',
+      'Says whether the editor addon is connected, which Godot it uses, whether it is playing, the runs, open scenes, version mismatches and reachable runtime games on this machine. connected false with mayYetConnect true can mean not reached yet. Logs: editor_output.',
     answer: [
       'When connected is false, mayYetConnect false is an editor that is not there, and true one that may yet dial in. editorCannotConnect is a project without the gdharness editor addon installed or enabled, and its remedies say how to fix that. restartInterrupted means an earlier server quit the editor and never relaunched it, and editor_launch open finishes it. restartUnderway is a restart in progress, so open no other editor.',
       'closedHere says this server closed the editor, and quitUnused that a hidden editor quit after its idle minutes. Each comes with the scenes the next call reopens. awaitingLaunchedEditor names the pid of an editor this server opened that has not connected yet. editorsNotYetConnected names any other editor of the project running and not yet connected.',
@@ -556,7 +556,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       },
       listMembers: {
         type: 'boolean',
-        description: 'With reloadScript: answer full member lists. Default false.',
+        description: 'With reloadScript: answer full member lists.',
       },
     },
     requires: ['projectPath'],
@@ -566,7 +566,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
     title: "Capture the editor's view of a scene",
     effect: 'read',
     description:
-      "Pictures a scene in the editor's 2D or 3D view, with what @tool scripts draw, which runtime_capture cannot show, or a 3D scene or model from chosen angles. Needs a visible editor, or a hidden one with draws: true.",
+      "Pictures a scene in the editor's 2D or 3D view, with what @tool scripts draw there, or a 3D scene or model from chosen angles. Answers the picture, or a baseline comparison. For a running game, runtime_capture. Needs a visible editor, or a hidden one from editor_launch draws: true.",
     answer:
       "angles answers one sheet of the saved file, each cell labelled, orthographic, the whole scene or frame fitted, lit by its own lights or a neutral one. width and height then size a cell, 512 square by default. baseline answers MATCHES, DIFFERS with each changed area in pixels and the picture that marks them, or NOT COMPARED for another size. A view's picture depends on the editor's zoom and scroll, so an angles sheet compares more reliably. The picture, with its size in pixels and which view drew it. When width or height scaled the picture, it also gives the size the view drew at. A scene with unsaved changes in the editor is captured as the editor holds it and says so. Other calls to the editor wait for the capture. The view is the editor's own, at its zoom and scroll for that scene, and in 3D with its grid and gizmos.",
     parameters: {
@@ -613,7 +613,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
     name: 'editor_classes',
     title: 'Engine classes',
     openWorld: true,
-    description: `Looks up engine and project classes. Check an API before coding against it. info reads engine classes only, script_info structure reads project ones. ${CLASSES_REBUILT}`,
+    description: `Looks up engine and project classes. Check an API before coding against it. info reads engine classes only, script_info structure reads project ones. ${READ_ONLY_REBUILT}`,
     answer:
       "The project's classes are read from the scripts on disk, so one written a moment ago is there before any scan. query and inheritance answer them under project_classes, project_children and project_descendants, each with its path, what it extends and whether it is abstract. filtered_count, direct_children_count and all_descendants_count count the engine classes in the lists beside them. instantiableOnly leaves out an engine class that cannot be instantiated and a project class that is @abstract or built on one that cannot be, and keeps a class extending an @abstract one. info gives each property of a class that can be made its default, the value a new one holds. includeInherited gives one entry per ancestor, nearest first, with the names of what it declares, and member reads any inherited member in full, looked for on the class and every ancestor. The whole of Control is about a hundred thousand characters. page answers the manual of the project's Godot version as plain text, from docs.godotengine.org, and keeps what it read. With words it lists pages whose title, path or headings have them all. A long page comes in parts, and headings says which part holds each.",
     parameters: {
@@ -641,7 +641,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
       instantiableOnly: {
         type: 'boolean',
         ops: ['query'],
-        description: 'No abstract classes. Default false.',
+        description: 'No abstract classes.',
       },
       className: {
         type: 'string',
