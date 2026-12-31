@@ -21,9 +21,15 @@ const ELSEWHERE_CLOSE_CODE: int = 4001
 const ONE_SHOT_CLOSE_CODE: int = 4002
 const TAKEN_CLOSE_CODE: int = 4000
 const KEYLESS_CLOSE_CODE: int = 4003
-const UNPROVEN: String = (
-	"The server did not show this project's key, so %s was not run. Reconnect the MCP server so it"
-	+ " runs the same gdharness release as the addon."
+const UNPROVEN_REMEDY: String = (
+	" Reconnect the MCP server, and if it already runs the same gdharness release as the addon,"
+	+ " restart the editor too."
+)
+const UNPROVEN_CALL: String = (
+	"The server did not show this project's key, so %s was not run." + UNPROVEN_REMEDY
+)
+const UNPROVEN_SERVER: String = (
+	"The server did not show this project's key, so nothing it asks is run." + UNPROVEN_REMEDY
 )
 const LSP_SETTING: String = "network/language_server/remote_port"
 const DAP_SETTING: String = "network/debug_adapter/remote_port"
@@ -515,12 +521,17 @@ func _handle_disconnect() -> void:
 	_said_elsewhere()
 	if socket.get_close_code() in [ELSEWHERE_CLOSE_CODE, TAKEN_CLOSE_CODE, KEYLESS_CLOSE_CODE]:
 		last_heard = _heard_before
-	if socket.get_close_code() == ONE_SHOT_CLOSE_CODE:
+	if socket.get_close_code() == ONE_SHOT_CLOSE_CODE and _closed_with_the_proof():
 		_should_reconnect = false
 	disconnected.emit()
 
 	if _should_reconnect:
 		_schedule_reconnect()
+
+
+# The proof comes in the close reason: Godot drops messages that arrive with a close unread.
+func _closed_with_the_proof() -> bool:
+	return socket.get_close_reason().get_slice(" ", 0) in _server_proofs
 
 
 func _said_elsewhere() -> void:
@@ -607,7 +618,7 @@ func _take_call(message: Dictionary) -> void:
 	var tool_name: String = message.get("tool", "")
 	if not _proven:
 		_warn_unproven()
-		send_tool_result(request_id, false, null, UNPROVEN % tool_name)
+		send_tool_result(request_id, false, null, UNPROVEN_CALL % tool_name)
 		return
 	last_heard = Time.get_unix_time_from_system()
 	var args: Dictionary = message.get("args", {})
@@ -619,7 +630,7 @@ func _warn_unproven() -> void:
 	if _told_unproven == server_url:
 		return
 	_told_unproven = server_url
-	push_warning("[gdharness] %s: %s" % [server_url, UNPROVEN % "nothing it asks"])
+	push_warning("[gdharness] %s: %s" % [server_url, UNPROVEN_SERVER])
 
 
 func send_busy(request_id: String, tool_name: String, doing: String, mark: String) -> void:

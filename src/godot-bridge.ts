@@ -109,6 +109,13 @@ function answerWaitMs(): number {
   return waitFromEnv('GDHARNESS_ANSWER_WAIT_MS', 30_000);
 }
 
+// The editor addon stops dialling on this code only for a reason that begins with the server's proof.
+// It is not sent as a message, since Godot drops one that arrives with the close.
+function closeOneShot(socket: WebSocket, proof: string | null, said: string): void {
+  const shown = proof === null ? said : `${proof} ${said}`;
+  socket.close(ONE_SHOT_CLOSE_CODE, closeReason(shown, 'start'));
+}
+
 export class GodotBridge extends EventEmitter {
   private listeningSince: Date | null = null;
   private httpServer: http.Server | null = null;
@@ -389,7 +396,7 @@ export class GodotBridge extends EventEmitter {
     if (this.socket && this.socket.readyState !== WebSocket.CLOSED) {
       if (this.keyed || !keyed) {
         this.log('warn', 'Rejecting second Godot connection');
-        this.refuseSecondConnection(nextSocket);
+        this.refuseSecondConnection(nextSocket, proof);
         return;
       }
       this.giveWayToTheKey(this.socket);
@@ -436,7 +443,7 @@ export class GodotBridge extends EventEmitter {
     closeWithin(unkeyed);
   }
 
-  private refuseSecondConnection(second: WebSocket): void {
+  private refuseSecondConnection(second: WebSocket, proof: string | null): void {
     const reader = this.oneShotReader;
     if (reader === null) {
       second.close(SECOND_CONNECTION_CLOSE_CODE, 'Godot already connected');
@@ -460,7 +467,7 @@ export class GodotBridge extends EventEmitter {
       const said = `pid ${pid} was started with ${option}, which does one job and quits, so it is not an editor`;
       this.log('info', `Turning away an engine run: ${said}`);
       this.turnedAway = { pid, option, at: new Date() };
-      second.close(ONE_SHOT_CLOSE_CODE, closeReason(said, 'start'));
+      closeOneShot(second, proof, said);
     };
     const giveUp = setTimeout(() => {
       decide(null);
@@ -821,8 +828,11 @@ export class GodotBridge extends EventEmitter {
     const said = `pid ${pid} was started with ${option}, which does one job and quits, so it is not an editor`;
     this.log('info', `Turning away an engine run: ${said}`);
     this.turnedAway = { pid, option, at: new Date() };
+    const proof = this.serverProof;
     const run = this.releaseEditor();
-    run?.close(ONE_SHOT_CLOSE_CODE, closeReason(said, 'start'));
+    if (run !== null) {
+      closeOneShot(run, proof, said);
+    }
   }
 
   private handleDisconnect(disconnectedSocket: WebSocket, reason: Error): void {

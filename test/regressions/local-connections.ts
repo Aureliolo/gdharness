@@ -342,7 +342,7 @@ export async function testAnEditorWithTheKeyTakesOverFromOneWithout(): Promise<v
   }
 }
 
-async function aPretender(port: number, readyWith: Record<string, string>) {
+async function aPretender(port: number, readyWith: Record<string, string>, closesWith?: number) {
   const server = createServer();
   const sockets = new WebSocketServer({ server });
   const heard: Record<string, unknown>[] = [];
@@ -353,7 +353,9 @@ async function aPretender(port: number, readyWith: Record<string, string>) {
       const message: unknown = JSON.parse(String(raw));
       assert.ok(isRecord(message));
       heard.push(message);
-      if (message['type'] === 'godot_ready') {
+      if (message['type'] === 'godot_ready' && closesWith !== undefined) {
+        socket.close(closesWith);
+      } else if (message['type'] === 'godot_ready') {
         socket.send(JSON.stringify({ type: 'server_ready', ...readyWith }));
         socket.send(JSON.stringify({ type: 'tool_invoke', id: '1', tool: 'edit_script', args: {} }));
       }
@@ -459,9 +461,14 @@ export async function testTheEditorAddonNamesItsVersionToAServerWithoutProofsAnd
     await until(() => older.answer() !== undefined, 'the addon answers the call');
     assert.equal(older.heard[0]?.['addon_version'], SERVER_VERSION);
     assert.match(text(older.answer()?.['error']), /Reconnect the MCP server/);
-    await until(
-      () => said().includes("did not show this project's key"),
-      `the editor log says why: ${said()}`,
+    const warned = (): string | undefined =>
+      said()
+        .split(/\r?\n/)
+        .find((line) => line.includes("did not show this project's key"));
+    await until(() => warned() !== undefined, `the editor log says why: ${said()}`);
+    assert.equal(
+      warned(),
+      `WARNING: [gdharness] ws://127.0.0.1:${port}/godot: The server did not show this project's key, so nothing it asks is run. Reconnect the MCP server, and if it already runs the same gdharness release as the addon, restart the editor too.`,
     );
     assert.equal(older.headers[0]?.['x-gdharness-key'], undefined, 'the key itself is not sent');
     assert.match(text(older.headers[0]?.['x-gdharness-proof']), /^[0-9a-f]{64}$/);
@@ -475,10 +482,26 @@ export async function testTheEditorAddonNamesItsVersionToAServerWithoutProofsAnd
   }
 }
 
+function aHandshake(key: string, port: number) {
+  const nonce = randomBytes(32).toString('hex');
+  const proofOf = (side: string): string =>
+    createHmac('sha256', key).update(`gdharness-${side}\n${nonce}\n${port}`).digest('hex');
+  return {
+    handshake: {
+      'x-gdharness-nonce': nonce,
+      'x-gdharness-proof': `${'0'.repeat(64)}, ${proofOf('editor')}`,
+    },
+    serverProof: proofOf('server'),
+  };
+}
+
+function keyOf(project: string): string {
+  return text(get(JSON.parse(readFileSync(announcementPath(project), 'utf8')), 'key'));
+}
+
 export async function testAProofOfTheKeyHoldsOnlyForThePortItWasMadeFor(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-bridge-proof-'));
   mkdirSync(join(project, '.godot'));
-  const nonce = randomBytes(32).toString('hex');
   const opened: WebSocket[] = [];
   const bridges: ReturnType<typeof createBridge>[] = [];
   try {
@@ -488,12 +511,7 @@ export async function testAProofOfTheKeyHoldsOnlyForThePortItWasMadeFor(): Promi
       await bridge.start();
       await announceBridge(project, { host, port: bridge.port, version: SERVER_VERSION });
       const key = text(get(JSON.parse(readFileSync(announcementPath(project), 'utf8')), 'key'));
-      const proofOf = (side: string): string =>
-        createHmac('sha256', key).update(`gdharness-${side}\n${nonce}\n${bridge.port}`).digest('hex');
-      const handshake = {
-        'x-gdharness-nonce': nonce,
-        'x-gdharness-proof': `${'0'.repeat(64)}, ${proofOf('editor')}`,
-      };
+      const { handshake, serverProof } = aHandshake(key, bridge.port);
 
       const editor = await anEditorAt(bridge.port, handshake);
       opened.push(editor.socket);
@@ -503,12 +521,12 @@ export async function testAProofOfTheKeyHoldsOnlyForThePortItWasMadeFor(): Promi
         });
       });
       editor.socket.send(JSON.stringify(greeting(project)));
-      assert.equal(get(await answered, 'proof'), proofOf('server'), host);
+      assert.equal(get(await answered, 'proof'), serverProof, host);
 
       const elsewhere = createBridge(0, 1000, '127.0.0.1', project);
       bridges.push(elsewhere);
       await elsewhere.start();
-      const replayed = await anEditorAt(elsewhere.port, handshake);
+      const replayed = await anEditorAt(elsewhere.port, aHandshake(key, bridge.port).handshake);
       opened.push(replayed.socket);
       replayed.socket.send(JSON.stringify(greeting(project)));
       assert.equal(await replayed.closed, 4003, 'a handshake made for another port is not keyed');
@@ -521,5 +539,123 @@ export async function testAProofOfTheKeyHoldsOnlyForThePortItWasMadeFor(): Promi
       await bridge.stop();
     }
     sweep(project);
+  }
+}
+
+export async function testAHandshakeSentAgainIsNotKeyed(): Promise<void> {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-bridge-again-'));
+  mkdirSync(join(project, '.godot'));
+  const bridge = createBridge(0, 1000, '127.0.0.1', project);
+  const opened: WebSocket[] = [];
+  try {
+    await bridge.start();
+    await announceBridge(project, { host: '127.0.0.1', port: bridge.port, version: SERVER_VERSION });
+    const { handshake } = aHandshake(keyOf(project), bridge.port);
+
+    const editor = await anEditorAt(bridge.port, handshake);
+    opened.push(editor.socket);
+    editor.socket.send(JSON.stringify(greeting(project)));
+    await until(() => bridge.isConnected(), 'the handshake is accepted the first time');
+    editor.socket.close();
+    await until(() => !bridge.isConnected(), 'the editor leaves');
+
+    const again = await anEditorAt(bridge.port, handshake);
+    opened.push(again.socket);
+    again.socket.send(JSON.stringify(greeting(project)));
+    assert.equal(await again.closed, 4003, 'the same handshake is not keyed twice');
+  } finally {
+    for (const socket of opened) {
+      socket.terminate();
+    }
+    await bridge.stop();
+    sweep(project);
+  }
+}
+
+export async function testTheServerShowsItsProofAsItTurnsASecondEngineRunAway(): Promise<void> {
+  const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-bridge-one-shot-'));
+  mkdirSync(join(project, '.godot'));
+  const bridge = createBridge(0, 1000, '127.0.0.1', project);
+  bridge.identifyEditorsWith((pid) => Promise.resolve(pid === 2 ? '--import' : null));
+  const opened: WebSocket[] = [];
+  try {
+    await bridge.start();
+    await announceBridge(project, { host: '127.0.0.1', port: bridge.port, version: SERVER_VERSION });
+    const editor = await anEditorAt(bridge.port, bridgeKeyHeaders(project).headers);
+    opened.push(editor.socket);
+    editor.socket.send(JSON.stringify(greeting(project, { editor_pid: 1 })));
+    await until(() => bridge.isConnected(), 'an editor holds the server');
+
+    const { handshake, serverProof } = aHandshake(keyOf(project), bridge.port);
+    const run = await anEditorAt(bridge.port, handshake);
+    opened.push(run.socket);
+    let reason = '';
+    run.socket.on('close', (_code: number, said: Buffer) => {
+      reason = String(said);
+    });
+    run.socket.send(JSON.stringify(greeting(project, { editor_pid: 2 })));
+    assert.equal(await run.closed, 4002);
+    assert.equal(reason.split(' ')[0], serverProof, reason);
+  } finally {
+    for (const socket of opened) {
+      socket.terminate();
+    }
+    await bridge.stop();
+    sweep(project);
+  }
+}
+
+export async function testAServerWithTheKeyStopsAnEngineRunFromDialling(): Promise<void> {
+  const godotPath = engineOr('engine run turned away by the server with the key');
+  if (godotPath === undefined) {
+    return;
+  }
+  const project = anEditorProject('gdharness-turned-away-');
+  const served = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-served-'));
+  const { home, env } = aHome();
+  const bridge = createBridge(0, 1000, '127.0.0.1', served);
+  bridge.identifyEditorsWith(() => Promise.resolve('--script'));
+  let editor: ReturnType<typeof dialFrom>['editor'] | null = null;
+  try {
+    await bridge.start();
+    await announceBridge(project, { host: '127.0.0.1', port: bridge.port, version: SERVER_VERSION });
+    editor = dialFrom(godotPath, project, env, bridge.port).editor;
+    await until(() => bridge.getStatus().turnedAway !== undefined, 'the run is turned away');
+    const first = bridge.getStatus().turnedAway?.at;
+    // Longer than the addon's first two waits before it dials again.
+    await delay(12_000);
+    assert.equal(bridge.getStatus().turnedAway?.at, first, 'and does not dial again');
+  } finally {
+    editor?.kill();
+    await bridge.stop();
+    sweep(project);
+    sweep(served);
+    sweep(home);
+  }
+}
+
+export async function testAListenerWithoutTheKeyCannotStopTheEditorDialling(): Promise<void> {
+  const godotPath = engineOr('editor closed as a one-shot by a listener without the key');
+  if (godotPath === undefined) {
+    return;
+  }
+  const project = anEditorProject('gdharness-closed-');
+  const { home, env } = aHome();
+  const port = await reservePort();
+  const pretender = await aPretender(port, {}, 4002);
+  const bridge = createBridge(port, 1000, '127.0.0.1', project);
+  const { editor } = dialFrom(godotPath, project, env, port);
+  try {
+    await until(() => pretender.heard.length > 0, 'the addon dials the listener');
+    pretender.close();
+    await bridge.start();
+    await announceBridge(project, { host: '127.0.0.1', port: bridge.port, version: SERVER_VERSION });
+    await until(() => bridge.isConnected(), 'the addon reaches the server that has the key');
+  } finally {
+    editor.kill();
+    pretender.close();
+    await bridge.stop();
+    sweep(project);
+    sweep(home);
   }
 }

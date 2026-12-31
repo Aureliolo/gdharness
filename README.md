@@ -136,7 +136,8 @@ Then tell me what is left for me to do.
   PowerShell that is `$env:GODOT_PATH = "C:\path\to\godot.exe"`, on macOS or Linux
   `export GODOT_PATH=/path/to/godot`.
 - **An addon fails to load, or the editor's is on another version.** Run
-  `npx -y gdharness@1.4.79 upgrade` in the project, then restart the editor.
+  `npx -y gdharness@1.4.79 upgrade` in the project, reconnect the MCP server, then restart the
+  editor.
 - **Script tools answer for another project.** Two editors opened by hand share Godot's ports. Close
   one, or let the agent open it with `editor_launch`.
   [Why](docs/connections.md#godots-three-editor-ports-are-per-machine).

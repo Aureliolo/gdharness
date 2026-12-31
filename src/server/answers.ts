@@ -187,7 +187,8 @@ function withUpdateNotice(server: GodotServer, answer: ToolResponse): ToolRespon
         what_to_do:
           'The project was upgraded while this server has been running, so it is still answering ' +
           'as the version it was started as. Tell the user to reconnect the MCP server, which is ' +
-          'the only thing that replaces it: a server cannot restart itself.',
+          'the only thing that replaces it: a server cannot restart itself. Restart an open ' +
+          'editor after that reconnect, not before.',
       },
     });
   }
@@ -222,8 +223,8 @@ function withUpdateNotice(server: GodotServer, answer: ToolResponse): ToolRespon
         'only with their agreement: a yes now, or a standing instruction of theirs, such as one ' +
         'in their AGENTS.md or CLAUDE.md, to upgrade on every release. Without either, offer it ' +
         'and wait, since it replaces the addons in their project. Afterwards reconnect the MCP ' +
-        'server. Restart an open editor with editor_launch restart only when the upgrade output ' +
-        'asks for it.',
+        'server first. Then restart an open editor with editor_launch restart, only when the ' +
+        'upgrade output asks for it.',
     },
   });
 }

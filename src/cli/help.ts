@@ -34,8 +34,8 @@ Usage:
                                      --dry-run prints what it would write, and writes nothing.
   gdharness upgrade [project]        Reinstall the addons at this version and re-pin every config
                                      that already names gdharness. Asks nothing, and touches no
-                                     other config. Then reconnect the MCP server, and restart an
-                                     open editor when the upgrade output asks for it.
+                                     other config. Then reconnect the MCP server, and after that
+                                     restart an open editor when the upgrade output asks for it.
   gdharness uninstall [project] [--<harness>]
                                      Remove the addons, the editor plugins, the runtime
                                      autoload, the skill, the merge driver and gdharness's entry in every config

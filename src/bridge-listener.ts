@@ -11,6 +11,8 @@ import {
 
 const CLOSE_GRACE_MS = 1000;
 const EDITOR_ANSWER_BYTES = 64 * 1024 * 1024;
+const NONCES_KEPT = 4096;
+const acceptedNonces = new Set<string>();
 
 type BridgeLog = (level: 'debug' | 'info' | 'warn' | 'error', message: string) => void;
 
@@ -33,7 +35,8 @@ function listed(request: http.IncomingMessage, header: string): string[] {
   return typeof sent === 'string' ? sent.split(', ') : [];
 }
 
-// The answering proof is null unless the editor proved this server's key for the port it reached.
+// The answering proof is null unless the editor proved this server's key, for the port it reached,
+// with a nonce no earlier handshake was accepted with.
 function serverProofFor(request: http.IncomingMessage): string | null {
   const nonce = request.headers[BRIDGE_NONCE_HEADER];
   const port = request.socket.localPort;
@@ -45,7 +48,15 @@ function serverProofFor(request: http.IncomingMessage): string | null {
     const sent = Buffer.from(proof);
     return sent.length === wanted.length && timingSafeEqual(sent, wanted);
   });
-  return proven ? bridgeProof('server', nonce, port) : null;
+  if (!proven || acceptedNonces.has(nonce)) {
+    return null;
+  }
+  acceptedNonces.add(nonce);
+  if (acceptedNonces.size > NONCES_KEPT) {
+    const [oldest] = acceptedNonces;
+    acceptedNonces.delete(oldest ?? nonce);
+  }
+  return bridgeProof('server', nonce, port);
 }
 
 export function closeWithin(socket: WebSocket): void {

@@ -92,7 +92,7 @@ export function testTheUpgradeNoteSeparatesTheThreeWaysNothingMoved(): void {
   assert.match(none, /No harness config here names gdharness/, 'nothing found says nothing was found');
   assert.equal(
     none,
-    '  2. No harness config here names gdharness, so nothing was re-pinned and there is no\n' +
+    '  1. No harness config here names gdharness, so nothing was re-pinned and there is no\n' +
       '     config for a reconnect to read. Run the command below to write one, or point your\n' +
       `     harness at  ${now}  yourself, then restart it.\n     ${ownLine('setup')}`,
     'and offers the command that writes one, naming the line to point at',
