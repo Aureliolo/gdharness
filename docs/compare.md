@@ -8,25 +8,30 @@ newer, and Node 22 or Bun 1.4. It playtests the game, simulates input, clicks bu
 screenshots. It works in the live editor through an editor plugin, or with the editor closed. It
 edits C# and can undo what a call changed.
 
+It covers scenes, signals, the input map, autoloads, physics, navigation, particles, AnimationTree,
+lights, cameras, gdUnit4 and GUT tests with assertions on nodes and text, a GDScript profiler, memory
+leak checks, several instances with network delay and loss, exports including web and Android,
+headless commands for CI and a read-only mode.
+
 ## Why gdharness
 
 - **It plays by the words on screen.** `runtime_input click` presses the button that says it, so the
-  agent needs no coordinates. {{short:Click a button by its text}} of the {{others}} others do not
+  agent needs no coordinates. 11 of the 12 others do not
   do this in one call.
 - **A play becomes a test.** Freeze and step the game, record the input, replay it and save it with
   what to expect. You stop clicking through menus after every change.
-  {{short:Freeze and step the clock}} of the {{others}} others do not freeze and step the game in full.
+  9 of the 12 others do not freeze and step the game in full.
 - **It has a full debugger.** Breakpoints, stepping, the stack and the variables show the cause of a
-  fault, not only its error line. {{short:Stack and variables}} of the {{others}} others do not read
+  fault, not only its error line. 11 of the 12 others do not read
   both stack and variables in full.
 - **It runs your suites and judges all they print.** Your gdUnit4 and GUT suites run from one
   tool, and a crash or a hang fails the run.
-  {{short:A broken test run fails}} of the {{others}} others do not fail every broken run.
+  10 of the 12 others do not fail every broken run.
 - **Its changes can be taken back.** It edits with the editor open or closed. Ctrl+Z works in the
   open editor, and changed files can be restored.
-  {{short:Undo the agent's edits}} of the {{others}} others do not undo in full.
+  10 of the 12 others do not undo in full.
 - **Free, and it leaves cleanly.** MIT, no telemetry, and one command takes it out of your project.
-  {{short:Comes out in one command}} of the {{others}} others do not do that in full.
+  10 of the 12 others do not do that in full.
 
 ## Side by side
 

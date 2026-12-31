@@ -31,9 +31,10 @@ With gdharness and its four Godot addons, two of them editor plugins, the agent 
 - **Debug it.** Set breakpoints, step through code, read the variables in scope, and get every error
   with its file, line and backtrace. Run a snippet in the running game, or stop at the first script
   error.
-- **Test it.** Run the project's gdUnit4 or GUT suites and get back every case that failed. From
-  the command line, `gdharness test` splits the gdUnit4 suites over several engines, and
-  `gdharness playtest` runs the plays you saved.
+- **Test it.** Run the project's gdUnit4 or GUT suites and get back every case that failed, and
+  assert on nodes and text in a play. From the command line, `gdharness test` splits the gdUnit4
+  suites over several engines, and `gdharness playtest` runs the plays you saved. Run several
+  instances with network delay and loss, check for memory leaks and profile GDScript.
 - **Build it.** Edit scenes, GDScript, C#, themes, UI layout, shaders, particles and settings, in
   the live editor or with it closed. Paint TileMapLayer and GridMap cells, make TileSets, bake CSG
   and navigation, edit animations and blend trees, set audio buses, fetch CC0 assets, check the
@@ -63,7 +64,7 @@ run, with Godot MCP Pro in its free edition.
 
 - Free and open source under MIT. It needs Godot 4.7 or newer, and Node 22 or Bun 1.4.
 - No telemetry, no account and no key. It asks npm whether a newer release exists.
-- It listens on your own machine only, unless you set another address.
+- It has a read-only mode, and headless commands for CI.
 - Every release is signed with Sigstore and says how it was built.
 - CI drives every tool against Godot 4.8 on Windows, Linux and macOS, and 4.7 on Windows.
 - It works with the editor open or closed.
@@ -187,19 +188,20 @@ Godot before 4.7 is not tested. CI runs 4.7 and 4.8.
 - `project_search`: Searches and lists project files.
 - `project_dependencies`: What depends on what, unused files and a map of the scripts. Ops: list,
   unused, map.
-- `project_import`: Asset import settings, UID repair, the class list and free CC0 assets. Ops:
-  status, options, set options, reimport, uid, refresh uids, refresh classes, search assets, fetch
-  asset.
-- `project_export`: Exports builds, keeps export presets, deploys to Android and reads its logs.
-  Ops: list, run, deploy, device log, add preset, set preset, remove preset.
+- `project_import`: Asset import settings, UID repair, the class list and free CC0 textures, skies
+  and models. Ops: status, options, set options, reimport, uid, refresh uids, refresh classes,
+  search assets, fetch asset.
+- `project_export`: Exports builds, web included, keeps export presets, deploys to Android and reads
+  its logs. Ops: list, run, deploy, device log, add preset, set preset, remove preset.
 - `project_test`: Runs gdUnit4 and GUT test suites.
 
 ### Scene tools
 
 - `scene_create`: Creates and saves scene files. Ops: create, save, save as.
 - `scene_tree`: Reads a scene file's node hierarchy.
-- `scene_node`: Nodes and properties, TileMapLayer tilemaps, GridMap, CSG, navigation, physics
-  collision shapes, MultiMesh and particle presets. Ops: add, get, set, measure, duplicate,
+- `scene_node`: Nodes, properties, groups, scene instancing, lights, cameras, environment,
+  TileMapLayer tilemaps, GridMap, CSG, navigation regions and baking, physics bodies, collision
+  shapes and layers, MultiMesh and particle presets. Ops: add, get, set, measure, duplicate,
   reparent, delete, change type, save branch, batch, set tilemap cells, set gridmap cells, add
   collision, bake csg, set multimesh, bake navigation, run.
 - `scene_signal`: Connects and lists signals. Ops: connect, disconnect, list.
@@ -213,22 +215,23 @@ Godot before 4.7 is not tested. CI runs 4.7 and 4.8.
   modify, rename, fix warnings.
 - `script_info`: Structure, completion, hover, definitions and references in GDScript and C#. Ops:
   structure, symbols, completion, hover, definition, references.
-- `script_diagnostics`: Errors and warnings in GDScript, C# and shaders, without running the game.
+- `script_diagnostics`: Errors and warnings in GDScript and shaders, and C# build errors, without
+  running the game.
 
 ### Resource tools
 
 - `resource_edit`: Resources, shaders, materials, TileSets, themes for UI, file moves, reference
-  repair and undo. Ops: repair, read, create, modify, create shader, create tileset, create mesh
-  library, set theme color, set theme font size, remove theme item, move, copy, delete, replace,
-  history, restore, write text.
+  repair and undo history for changed files. Ops: repair, read, create, modify, create shader,
+  create tileset, create mesh library, set theme color, set theme font size, remove theme item,
+  move, copy, delete, replace, history, restore, write text.
 
 ### Editor tools
 
 - `editor_launch`: The live editor: opens, restarts and closes it, selects nodes, opens scenes. Ops:
   open, restart, close, rebind, selection, select, scenes, open scene, close scene, script, open
   script, message, main screen.
-- `editor_run`: Runs and playtests the game, checks that it boots and profiles it. Ops: start, stop,
-  check, save damage, wait, explore, profile.
+- `editor_run`: Runs and playtests the game, checks that it boots and profiles its GDScript. Ops:
+  start, stop, check, save damage, wait, explore, profile.
 - `editor_output`: Errors, warnings and logs from the game and the editor. Ops: run, editor.
 - `editor_status`: Whether the editor addon is connected and which games are running.
 - `editor_rescan`: Makes the editor pick up files written outside it.
@@ -237,10 +240,10 @@ Godot before 4.7 is not tested. CI runs 4.7 and 4.8.
 
 ### Runtime tools
 
-- `runtime_inspect`: The running node tree, on-screen text, properties and performance. Ops: tree,
-  text, find, rect, property, metrics, accessibility.
-- `runtime_invoke`: Sets, calls and runs GDScript in the running game, freezes and steps it. Ops:
-  set, call, freeze, step, resume, run, commands, command, result.
+- `runtime_inspect`: The live node tree of the running game, its text, properties and performance.
+  Ops: tree, text, find, rect, property, metrics, accessibility.
+- `runtime_invoke`: Sets properties, calls methods and runs GDScript in the running game, freezes
+  and steps it. Ops: set, call, freeze, step, resume, run, commands, command, result.
 - `runtime_capture`: Screenshots and clips of the running game. Ops: screenshot, viewport, clip,
   collect.
 - `runtime_input`: Simulates input: clicks, keys, mouse, touch, gamepad, recordings and play tests.
@@ -256,7 +259,8 @@ Godot before 4.7 is not tested. CI runs 4.7 and 4.8.
   step into, step out.
 - `debug_state`: Stack, variables and expressions where the game stopped. Ops: stack, variables,
   evaluate, output, messages.
-- `debug_objects`: Object snapshots that show what stays alive. Ops: snapshot, diff.
+- `debug_objects`: Memory leak checks: object snapshots that show what stays alive. Ops: snapshot,
+  diff.
 
 <!-- tools:end -->
 
