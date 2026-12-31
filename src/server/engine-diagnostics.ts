@@ -121,9 +121,15 @@ export async function engineDiagnostics(
   const unavailable = `Diagnostics unavailable: ${why.reason.replace(/\.?$/, '.')} No headless engine could compile the scripts instead: `;
   const engine = await chosenEngine(server, projectPath);
   if (!engine.ok) {
-    const [said, ...next] = engine.response.content;
+    const [said, next] = engine.response.content;
     return {
-      refusal: { ...engine.response, content: [{ type: 'text', text: unavailable + said?.text }, ...next] },
+      refusal: {
+        ...engine.response,
+        content: [
+          { type: 'text', text: unavailable + said?.text },
+          { type: 'text', text: [next?.text ?? 'Next:', ...why.solutions].join('\n- ') },
+        ],
+      },
     };
   }
   const checked = await compileScripts(server, projectPath, resPaths, unwritten);
