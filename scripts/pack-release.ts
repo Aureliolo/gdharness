@@ -7,6 +7,7 @@ import path from 'node:path';
 import sourcePackage from '../package.json' with { type: 'json' };
 import { PREBUILDS_FOLDER } from '../src/os-lock.js';
 import { spawnSyncHidden } from '../src/spawn.js';
+import { packAddons } from './pack-addons.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const outputDirectory = path.join(root, 'dist');
@@ -14,6 +15,7 @@ const archiveName = `${sourcePackage.name}-${sourcePackage.version}.tgz`;
 const archivePath = path.join(outputDirectory, archiveName);
 const checksumPath = `${archivePath}.sha256`;
 const bundleName = `${sourcePackage.name}-${sourcePackage.version}.mcpb`;
+const addonZipName = `${sourcePackage.name}-addons-${sourcePackage.version}.zip`;
 const stagingRoot = await mkdtemp(path.join(os.tmpdir(), `${sourcePackage.name}-release-pack-`));
 
 const releasePackage = {
@@ -122,6 +124,11 @@ try {
   if (zip.status !== 0) {
     throw new Error(`zip failed:\n${zip.error?.message ?? zip.stderr.toString().trim()}`);
   }
+  await packAddons(
+    path.join(stagingRoot, 'build', 'godot', 'addons'),
+    path.join(stagingRoot, 'LICENSE'),
+    path.join(outputDirectory, addonZipName),
+  );
   const archive = await readFile(archivePath);
   const checksum = createHash('sha256').update(archive).digest('hex');
   await writeFile(checksumPath, `${checksum}  ${archiveName}\n`, 'utf8');
@@ -132,3 +139,5 @@ try {
 console.log(path.relative(root, archivePath));
 console.log(path.relative(root, checksumPath));
 console.log(path.relative(root, path.join(outputDirectory, bundleName)));
+console.log(path.relative(root, path.join(outputDirectory, addonZipName)));
+console.log(path.relative(root, path.join(outputDirectory, `${addonZipName}.sha256`)));
