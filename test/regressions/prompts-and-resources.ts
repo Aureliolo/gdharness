@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { Client } from '@modelcontextprotocol/client';
+import { InMemoryTransport, McpServer } from '@modelcontextprotocol/server';
 import type { SearchResult } from '../../src/project-scan.js';
 import { PROMPT_SPECS } from '../../src/prompts.js';
+import { setupResourceHandlers } from '../../src/resources.js';
 import { SERVER_VERSION } from '../../src/server-version.js';
 import { skillFiles } from '../../src/skill.js';
 import { argumentsOf, toolSpec } from '../../src/tool-definitions.js';
@@ -439,6 +442,35 @@ export async function testAnUnknownResourceAddressIsAnInvalidParam(): Promise<vo
   });
 }
 
+export async function testAGameTreeReadNamesItsProjectInAJsonAnswerOnly(): Promise<void> {
+  const project = resolve(tmpdir(), 'gdharness-tree');
+  let answer = '';
+  const server = new McpServer({ name: 'test', version: '1' }).server;
+  server.registerCapabilities({ resources: {}, completions: {} });
+  setupResourceHandlers(server, {
+    projectPath: () => project,
+    guide: () => '',
+    call: () => Promise.resolve(answer),
+  });
+  const client = new Client({ name: 'test', version: '1' });
+  const [near, far] = InMemoryTransport.createLinkedPair();
+  await server.connect(far);
+  await client.connect(near);
+  const named = JSON.stringify(project);
+  for (const [said, read] of [
+    ['{"root":{"id":9223372036854775807}}', `{"projectPath":${named},"root":{"id":9223372036854775807}}`],
+    ['{}', `{"projectPath":${named}}`],
+    ['{"projectPath":"theirs"}', '{"projectPath":"theirs"}'],
+    ['{"root":{}}\nA note.', '{"root":{}}\nA note.'],
+  ] as const) {
+    answer = said;
+    const result = await client.readResource({ uri: 'godot://game/tree' });
+    assert.equal(get(result, 'contents', 0, 'text'), read);
+    assert.equal(get(result, 'contents', 0, '_meta', 'gdharness/project'), project);
+  }
+  await client.close();
+}
+
 export async function testTheGuidesAndLiveResourcesAreRead(): Promise<void> {
   const files = skillFiles(SERVER_VERSION);
   const project = mkdtempSync(join(tmpdir(), 'gdharness-live-'));
@@ -452,6 +484,19 @@ export async function testTheGuidesAndLiveResourcesAreRead(): Promise<void> {
       assert.equal(await read('godot://guide/gdharness'), files.get('SKILL.md'));
       assert.equal(await read('godot://guide/tools'), files.get(join('references', 'tools.md')));
       assert.equal(await read('godot://guide/pitfalls'), files.get(join('references', 'pitfalls.md')));
+      assert.equal(
+        await read('godot://project/info'),
+        JSON.stringify({ projectPath: resolve(project), '': { config_version: 5 } }),
+      );
+      const listed = await request('resources/templates/list', {});
+      assert.deepEqual(
+        asArray(get(listed.result, 'resourceTemplates')).map((one) => get(one, 'description')),
+        [
+          'Read a Godot scene (.tscn) file from the current project. project_search lists the scenes: leave query out, pass path "res://" and fileTypes ["tscn"].',
+          'Read a GDScript (.gd) file from the current project. project_search lists the scripts: leave query out, pass path "res://" and fileTypes ["gd"].',
+          'Read a project resource file (.tres, .tscn, .gd). project_search lists them: leave query out, pass path "res://" and fileTypes ["tres", "tscn", "gd"].',
+        ],
+      );
       const status = await read('godot://editor/status');
       assert.ok(isRecord(JSON.parse(status)), status);
       const output = await read('godot://editor/output');

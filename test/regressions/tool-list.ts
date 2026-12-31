@@ -123,6 +123,9 @@ export async function testTheServerTellsAClientHowToStart(): Promise<void> {
         assert.ok(toolSpec(whole) !== undefined, `${whole} is a tool there is`);
       }
     }
+    const last =
+      "The resource godot://guide/tools (the gdharness skill's tool reference) and the site say what each answer field means.";
+    assert.ok(said.endsWith(` ${last}`), `the answers are explained where any client can read: ${said}`);
     assert.ok(said.length < 1600, `short enough to cost little: ${said.length} characters`);
   } finally {
     await server.stop();

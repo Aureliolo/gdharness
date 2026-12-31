@@ -130,6 +130,9 @@ Then tell me what is left for me to do.
 
 `npx -y gdharness@1.4.79 doctor` checks the install and names each problem.
 
+For a shorter tool list, set `GDHARNESS_TOOLS` in the server's `env` to `lean` or to family names:
+[listing fewer tools](docs/install.md#listing-fewer-tools).
+
 ## Troubleshooting
 
 - **`setup` finds no Godot.** Set `GODOT_PATH` to the program's full path and run it again. In
