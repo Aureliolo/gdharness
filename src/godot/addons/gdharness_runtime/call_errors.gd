@@ -32,7 +32,7 @@ static func reads_only() -> bool:
 	return _bound != null and _bound.reads_only
 
 
-static func collector() -> GdhCollected:
+static func new_collected() -> GdhCollected:
 	var made: GdhCollected = GdhCollected.new()
 	made.reads_only = reads_only()
 	return made

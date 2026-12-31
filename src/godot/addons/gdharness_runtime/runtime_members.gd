@@ -50,7 +50,7 @@ static func call_refused(
 	if not scripted.is_empty() and GdhCallErrors.reads_only():
 		var held: String = "this server is read-only or paused, so a path does not call it"
 		return "%s.%s is the game's own and nothing marks it as only reading, and %s" % [
-			called_as, method, held
+			called_as, method, held,
 		]
 	if not scripted.is_empty() and (given > 0 or least > 0):
 		var why: String = (

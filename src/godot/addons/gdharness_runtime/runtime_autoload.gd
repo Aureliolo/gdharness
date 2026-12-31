@@ -783,7 +783,7 @@ func _execute_command(command: String, params: Dictionary) -> Dictionary:
 	if recorder != null:
 		var _passed: Variant = recorder.call(&"saw_call", command, params)
 	var errors: GdhCallErrors.GdhCollected = GdhCallErrors.GdhCollected.new()
-	errors.reads_only = bool(params.get("reads_only", false))
+	errors.reads_only = params.get("reads_only", false) == true
 	var before: GdhCallErrors.GdhCollected = GdhCallErrors.bind(errors)
 	# Through the object's callv: the engine refuses a Callable's call of a function that awaits
 	# when not awaited.

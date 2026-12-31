@@ -249,7 +249,7 @@ func _found(node: Node, wanted_property: String) -> Dictionary:
 	if wanted_property.is_empty():
 		return entry
 	entry["property"] = wanted_property
-	var made: GdhCallErrors.GdhCollected = GdhCallErrors.collector()
+	var made: GdhCallErrors.GdhCollected = GdhCallErrors.new_collected()
 	var before: GdhCallErrors.GdhCollected = GdhCallErrors.bind(made)
 	_read_found(entry, node, wanted_property)
 	var _rebound: GdhCallErrors.GdhCollected = GdhCallErrors.bind(before)
@@ -331,7 +331,7 @@ func _serialize_node_tree(
 ) -> Dictionary:
 	var result: Dictionary = _serialize_node(node, include_properties)
 	if not named.is_empty():
-		var made: GdhCallErrors.GdhCollected = GdhCallErrors.collector()
+		var made: GdhCallErrors.GdhCollected = GdhCallErrors.new_collected()
 		var before: GdhCallErrors.GdhCollected = GdhCallErrors.bind(made)
 		result["properties"] = _named_properties_of(node, str(result["path"]), named)
 		var _rebound: GdhCallErrors.GdhCollected = GdhCallErrors.bind(before)
