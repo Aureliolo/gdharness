@@ -14,6 +14,7 @@ const READ_ONLY_VARIABLE = 'GDHARNESS_READ_ONLY';
 const PROTECT_VARIABLE = 'GDHARNESS_PROTECT';
 export const READ_ONLY_FLAG = '--read-only';
 export const PROTECT_FLAG = '--protect';
+const PAUSED_FILE = join('.godot', 'gdharness', 'paused');
 
 export interface Access {
   readonly readOnly: string | null;
@@ -174,6 +175,7 @@ export async function accessRefusal(
   spec: ToolSpec,
   op: string | null,
   args: OperationParams,
+  project: string | null,
 ): Promise<string | null> {
   const access = accessSettings();
   const effect = op === null ? spec.effect : spec.operations?.[op]?.effect;
@@ -183,6 +185,9 @@ export async function accessRefusal(
   const called = op === null ? spec.name : `${spec.name} ${op}`;
   if (access.readOnly !== null) {
     return `${called} changes something, and this server is read-only, as ${access.readOnly} says. Ops that only read work. To run this one, take ${access.readOnly} out of where this server is configured and reconnect.`;
+  }
+  if (project !== null && existsSync(join(project, PAUSED_FILE))) {
+    return `${called} changes or runs something, and the user paused the agent in the editor. Ops that only read work. Wait for the user to turn off Pause agent in the gdharness dock.`;
   }
   const projectPath = readNonEmptyString(args, 'projectPath');
   if (access.folders.length === 0 || readBoolean(args, 'preview') === true) {

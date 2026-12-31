@@ -2,6 +2,7 @@
 extends EditorDock
 
 const KEPT: int = 20
+const PAUSED: String = "res://.godot/gdharness/paused"
 const POLLS: Array[String] = ["scan_status", "playing_status", "editor_servers", "error_breaks"]
 
 var _status: Label = Label.new()
@@ -10,6 +11,7 @@ var _calls: Array[Dictionary] = []
 var _addon: String = ""
 var _connected: bool = false
 var _server: String = ""
+var _pause: CheckButton = CheckButton.new()
 
 
 func _init() -> void:
@@ -26,6 +28,12 @@ func _init() -> void:
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	top.add_child(_status)
+	_pause.text = "Pause agent"
+	_pause.tooltip_text = "The agent can still read, but changes and runs nothing."
+	_pause.set_pressed_no_signal(FileAccess.file_exists(PAUSED))
+	if _pause.toggled.connect(_on_pause) != OK:
+		push_error("gdharness: could not listen to the pause switch")
+	top.add_child(_pause)
 	var copy: Button = Button.new()
 	copy.text = "Copy report"
 	copy.tooltip_text = "Versions and last calls for an issue, without local paths."
@@ -117,6 +125,20 @@ func _show_calls() -> void:
 		_list.set_item_tooltip(at, str(entry["error"]))
 		if not str(entry["error"]).is_empty():
 			_list.set_item_custom_fg_color(at, get_theme_color("error_color", "Editor"))
+
+
+func _on_pause(paused: bool) -> void:
+	var failed: Error = OK
+	if paused:
+		var _made: Error = DirAccess.make_dir_recursive_absolute(PAUSED.get_base_dir())
+		var file: FileAccess = FileAccess.open(PAUSED, FileAccess.WRITE)
+		if file == null:
+			failed = FileAccess.get_open_error()
+	elif FileAccess.file_exists(PAUSED):
+		failed = DirAccess.remove_absolute(PAUSED)
+	if failed != OK:
+		_pause.set_pressed_no_signal(not paused)
+		push_error("gdharness: could not change %s: %s" % [PAUSED, error_string(failed)])
 
 
 func _on_copy() -> void:

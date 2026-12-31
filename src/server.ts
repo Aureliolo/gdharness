@@ -459,6 +459,10 @@ export class GodotServer {
     }
   }
 
+  private projectAskedOf(args: OperationParams): string | null {
+    return projectOfCall(args) ?? ourProject(this) ?? this.lastProjectPath;
+  }
+
   private setupToolHandlers(protocol: ProtocolServer): void {
     const clientOf = (envelope: object | undefined): { name: string; version: string } | undefined => {
       const client = isRecord(envelope) ? envelope['io.modelcontextprotocol/clientInfo'] : undefined;
@@ -500,7 +504,7 @@ export class GodotServer {
       if (!checked.ok) {
         return checked.response;
       }
-      const refused = await accessRefusal(spec, checked.op, args);
+      const refused = await accessRefusal(spec, checked.op, args, this.projectAskedOf(args));
       if (refused !== null) {
         return this.createErrorResponse(refused);
       }
