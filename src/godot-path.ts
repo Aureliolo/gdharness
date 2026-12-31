@@ -8,6 +8,8 @@ import { plainEngineOf } from './process-children.js';
 import { runHidden as run } from './spawn.js';
 import { engineSaid } from './suite-passes.js';
 
+const STILL_WORKS = 'project_search still works without it';
+
 export type Judged =
   | { readonly ok: true; readonly path: string; readonly version: string }
   | { readonly ok: false; readonly named: string; readonly reason: string };
@@ -293,8 +295,9 @@ export class GodotLocator {
       return {
         message: 'No Godot executable found.',
         advice: [
-          `Set GODOT_PATH to a Godot 4.7 or newer executable, ${godotPathExample(process.platform)}`,
-          'Or install Godot where it is usually found, such as /usr/bin/godot or C:\\Program Files\\Godot',
+          `Ask the user to set GODOT_PATH to a Godot 4.7 or newer executable, ${godotPathExample(process.platform)}`,
+          'Or ask the user to install Godot where it is usually found, such as /usr/bin/godot or C:\\Program Files\\Godot',
+          STILL_WORKS,
         ],
       };
     }
@@ -311,16 +314,18 @@ export class GodotLocator {
       return {
         message: `The harness config of ${by.config} names ${failed.named} under GODOT_PATH, which ${failed.reason}.`,
         advice: [
-          'Point GODOT_PATH in that config at a Godot 4.7 or newer executable that answers --version',
-          'Or remove it from the config, and the engine gdharness finds is used',
+          'Ask the user to point GODOT_PATH in that config at a Godot 4.7 or newer executable that answers --version',
+          'Or ask the user to remove it from the config, and the engine gdharness finds is used',
+          STILL_WORKS,
         ],
       };
     }
     return {
       message: `GODOT_PATH is set to ${failed.named}, which ${failed.reason}.`,
       advice: [
-        'Point GODOT_PATH at a Godot 4.7 or newer executable that answers --version',
-        'Or unset it, and the usual install locations are searched instead',
+        'Ask the user to point GODOT_PATH at a Godot 4.7 or newer executable that answers --version',
+        'Or ask the user to unset it, and the usual install locations are searched instead',
+        STILL_WORKS,
       ],
     };
   }

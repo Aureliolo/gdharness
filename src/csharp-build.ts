@@ -132,7 +132,7 @@ export async function buildCsharp(projectPath: string, signal: AbortSignal | und
     return {
       ok: false,
       reason: 'C# is checked by dotnet build, and no dotnet is on PATH or under DOTNET_ROOT.',
-      next: 'Install the .NET SDK from https://dotnet.microsoft.com/download',
+      next: 'Ask the user to install the .NET SDK from https://dotnet.microsoft.com/download',
       missing: true,
     };
   }
@@ -143,7 +143,7 @@ export async function buildCsharp(projectPath: string, signal: AbortSignal | und
     return {
       ok: false,
       reason: 'C# is checked by dotnet build, and the dotnet found has no .NET SDK.',
-      next: 'Install the .NET SDK from https://dotnet.microsoft.com/download',
+      next: 'Ask the user to install the .NET SDK from https://dotnet.microsoft.com/download',
       missing: true,
     };
   }
