@@ -60,7 +60,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
     name: 'project_info',
     title: 'Project info',
     effect: 'read',
-    description: `Reads a project's name, main scene, Godot version and file counts. Call it first in an unfamiliar project. ${CLASSES_REBUILT}`,
+    description: `Reads a project's name, main scene, Godot version and file counts. findProjects lists the projects under a folder instead. Call it first in an unfamiliar project. ${CLASSES_REBUILT}`,
     answer:
       'Assets are images, fonts, sound, models, video and shaders, and other counts every remaining file. No count includes the .import and .uid files beside others, or the addons gdharness installed. Nor does one include a file in a folder holding a .gdignore or its own project.godot, or one behind a link out of the project. ' +
       "classes lists each class_name with its script, read from the files. Those an addon declares are counted per addon under inAddons, unless addonClasses names the addon. input_actions lists the project's actions with their events, and an engine ui_ action only when the project rebinds it, as engineAction. export_presets marks as runnable the one preset of its platform the editor's one-click deploy uses. " +
@@ -74,10 +74,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         description:
           'Extra sections. health and validation compile every script and report broken scripts, files and connections, unknown input actions and export problems.',
       },
-      findProjects: {
-        type: 'boolean',
-        description: 'List the projects under projectPath instead.',
-      },
+      findProjects: { type: 'boolean', description: 'Not the summary.' },
       addonClasses: {
         type: 'array',
         items: { type: 'string' },
@@ -335,7 +332,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
   {
     name: 'project_dependencies',
     title: 'Project dependencies',
-    description: `Lists what a resource depends on, or what depends on it, and reports on the whole project's references. Use it before moving or deleting a file. ${CLASSES_REBUILT}`,
+    description: `Lists what a resource depends on, or what depends on it, and reports on the whole project's references. Use it before resource_edit move or delete. ${CLASSES_REBUILT}`,
     answer: [
       "forward lists each file this one loads or names by its path. Its kind is ext_resource, extends, preload, load or include. It is path for a path only written in a string, which the file may never load. A reference closing a cycle is marked circular, with the cycle under circular_references. A script's dependencies include every script whose class_name it uses, marked by_class, and the script of every autoload it names, marked by_autoload.",
       "forward follows an ext_resource whose uid names another file than its path to that file, as the engine loads it, with the path under stale_path. One whose uid names no file is followed by its path, with the uid under unknown_uid. A load or preload of an unknown uid is listed under that uid as missing. A shader's #include is followed relative to the shader.",

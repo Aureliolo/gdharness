@@ -115,7 +115,7 @@ export function testTheLaunchAndRunWarningsAreInTheToolList(): void {
 
 const SAID_BEFORE_THE_CALL: readonly (readonly [string, string | undefined, RegExp])[] = [
   ['editor_rescan', undefined, /A scan rewrites the class list in \.godot, writes missing \.uid files/],
-  ['editor_rescan', 'reloadScript', /One with unsaved edits in a script tab is reloaded from the file/],
+  ['editor_rescan', 'reloadScript', /One with unsaved edits in a script tab is recompiled from the file\. The tab keeps its edits/],
   ['script_edit', undefined, /ok false after a write leaves the files changed\./],
   [
     'script_edit',

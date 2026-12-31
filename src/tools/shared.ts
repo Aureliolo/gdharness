@@ -43,7 +43,7 @@ export const RUNNING_PID: JsonSchema = {
 };
 export const SCENE_PATH: JsonSchema = {
   type: 'string',
-  description: 'Such as "scenes/main.tscn".',
+  description: 'In the project.',
 };
 export const PICTURE_CHECK: Readonly<Record<'baseline' | 'tolerance' | 'createMissing', JsonSchema>> = {
   baseline: {

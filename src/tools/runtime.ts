@@ -683,7 +683,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
     name: 'runtime_wait',
     title: 'Wait in the running game',
     description:
-      'Waits on the running game. Arm a watch before the causing call, since a change can be over before your next one. A call sent beside a wait can run during it, noted in ranAlongside. A game held by its debugger answers nothing until it resumes.',
+      'Waits for frames, time, a signal, a value or words on screen in the running game. Arm a watch before the causing call, since a change can be over before your next one. A call sent beside a wait can run during it, noted in ranAlongside. A game held by its debugger answers nothing until it resumes.',
     answer: [
       'until answers met, and value, the last reading of the property when the wait answered, whatever the wait asked for. A wait that was not met also answers waited_for, the value it compared against. elapsed_ms and frames say how long it waited.',
       'until with nodePath "Performance" compares a figure runtime_inspect metrics answers, property being its name, such as fps, memory_static, object_orphan_node_count or render_total_draw_calls. A runtime_input sequence expect takes the same. A node at /root/Performance keeps the path.',

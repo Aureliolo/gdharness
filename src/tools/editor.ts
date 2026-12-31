@@ -552,7 +552,7 @@ export const EDITOR_TOOLS: readonly ToolSpec[] = [
         type: ['string', 'array'],
         items: { type: 'string' },
         description:
-          'Script or list to recompile after the scan, in order. A @tool script or one that does not compile is not reloaded. One with unsaved edits in a script tab is reloaded from the file, and saving the tab writes them back over it.',
+          'Script or list to recompile after the scan, in order. A @tool script or one that does not compile is skipped. One with unsaved edits in a script tab is recompiled from the file. The tab keeps its edits, and saving it overwrites the file.',
       },
       listMembers: {
         type: 'boolean',

@@ -280,7 +280,7 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
   {
     name: 'resource_edit',
     title: 'Edit resources',
-    description: `Reads, creates and changes resources, and works on project files. repair mends paths broken by a move made outside gdharness. create makes a .tres of any resource class (a Material class for a material). read answers in modify's form. Theme items are properties like \`Button/colors/font_color\`. A modify drops the lines read lists under notLoaded. move with no editor writes .uid and .import files, and leaves paths in .scn and .res files (leftAlone). ${PATHS_LEFT} ${CLASSES_REBUILT}`,
+    description: `Moves, renames, copies and deletes project files and rewrites references. Reads, creates and changes resources. create makes a .tres of any resource class (a Material class for a material). read answers in modify's form. Theme items are properties like \`Button/colors/font_color\`. A modify drops the lines read lists under notLoaded. move with no editor writes .uid and .import files, and leaves paths in .scn and .res files (leftAlone). ${PATHS_LEFT} ${CLASSES_REBUILT}`,
     answer: [
       WITHOUT_AN_EDITOR,
       'create and modify answer each property given under properties as the file holds it once saved. modify answers each one unset under unset. A property given its default is left out of a .tres file and named under notStored. alsoChanged names what the engine changed in step with a given property. alsoSaved names what the save changed, added or dropped in the main resource, as {property, was, saved}.',
@@ -457,7 +457,7 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
     },
     requires: ['projectPath'],
     operations: {
-      repair: { effect: 'destructive', summary: 'mend broken references', requires: [] },
+      repair: { effect: 'destructive', summary: 'mend paths broken by an outside move', requires: [] },
       read: { effect: 'read', summary: 'the properties a file sets', requires: ['resourcePath'] },
       create: {
         effect: 'destructive',
@@ -502,7 +502,7 @@ export const SCRIPT_AND_RESOURCE_TOOLS: readonly ToolSpec[] = [
       },
       move: {
         effect: 'destructive',
-        summary: 'file or directory, rewriting paths naming it',
+        summary: 'file or directory',
         requires: ['resourcePath', 'newPath'],
       },
       copy: {
