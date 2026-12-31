@@ -268,12 +268,12 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
     operations: {
       set: {
         effect: 'destructive',
-        summary: 'set a property',
+        summary: '',
         requires: ['nodePath', 'property', 'value'],
       },
       call: {
         effect: 'destructive',
-        summary: 'call a method',
+        summary: '',
         requires: ['nodePath', 'method'],
       },
       freeze: { effect: 'additive', summary: 'pause the tree', requires: [] },
@@ -286,7 +286,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       resume: { effect: 'additive', summary: 'unfreeze', requires: [] },
       run: {
         effect: 'destructive',
-        summary: 'run GDScript',
+        summary: '',
         requires: ['code'],
       },
       commands: {
@@ -398,7 +398,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
     },
     requires: [],
     operations: {
-      screenshot: { effect: 'read', summary: 'the screen', requires: [] },
+      screenshot: { effect: 'read', summary: '', requires: [] },
       viewport: { effect: 'read', summary: "one viewport's texture", requires: [] },
       clip: { effect: 'read', summary: 'sheets of timed frames of movement', requires: ['seconds'] },
       collect: {
@@ -414,7 +414,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
     title: 'Send input to the game',
     changes: 'Acts on the running game. Writes no file but a recording.',
     description:
-      'Sends input to the running game, headless too. A control hidden in a ScrollContainer is scrolled to first. After a lone wheel press, every click lands on the control that took it.',
+      'Sends input to the running game, headless too. Answers what was sent, and what a click or key reached. To set or call, runtime_invoke. A control hidden in a ScrollContainer is scrolled to first. After a lone wheel press, every click lands on the control that took it.',
     answer: [
       "On the hidden desktop the run's first pointer_note says why that matters. A native window no real pointer has entered gets no hover from Godot, so the runtime supplies it and the answers say hover_supplied.",
       'click answers what was under the pointer, and what became of the control: in_tree, removed or freed. A button answers pressed_signal, whether its pressed signal fired during the click. A control is scrolled into view first, each container out from it a frame after the one inside. scrolled_into_view says whether a scroll value changed.',

@@ -4,6 +4,7 @@ import {
   type JsonSchema,
   PROJECT_PATH,
   PROPERTIES,
+  READ_ONLY_REBUILT,
   SCENE_PATH,
   type ToolSpec,
   WITHOUT_AN_EDITOR,
@@ -234,7 +235,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
     name: 'scene_tree',
     title: 'Scene tree',
     effect: 'read',
-    description: `Lists a scene file's nodes with names and classes, nested as in the scene. Needs Godot or an editor. For a running game, runtime_inspect tree. ${CLASSES_REBUILT}`,
+    description: `Lists a scene file's nodes with names and classes, nested as in the scene. Needs Godot or an editor. For a running game, runtime_inspect tree. ${READ_ONLY_REBUILT}`,
     answer:
       'type is the engine class, and a node whose script declares a class_name names it under scriptClass. The nodes listed under an instance come from its file. Its editableChildren says whether this scene, or one it inherits, keeps values of its own for them. One saved as a placeholder answers placeholder true, with InstancePlaceholder as its type. The root of an inheriting scene names the scene under inherits. Every node that scene or one further down makes names its file under inheritedFrom. A node in any group answers groups, sorted, from this file and every scene it comes from. The engine stops reading at a node instancing a scene it cannot load, and notRead lists that node and every one after it. A node at the last level that has children says how many under childrenNotListed. With properties, defaultsLeftOut counts the defaults left out, and on a node another scene makes setHere names the properties this file sets. A TileMapLayer or TileMap whose cells the file sets answers cellCount and cellsListedBy, the scene_node get call that lists them. An editor serving the project answers and says whether it holds unsaved changes to the scene. With none, a headless engine reads the file without making its nodes, so no script of theirs runs. readFrom says editor or file. With from editor the scene has to be open there. The tree is what a save would write, and notSaved lists the nodes a save leaves out, as {path, type}. className, namePattern and group answer matches, a flat list in tree order, in place of tree, with matchCount. matches and notSaved hold 100 at most, and matchesNotListed and notSavedNotListed count the rest.',
     parameters: {
@@ -247,7 +248,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       },
       includeProperties: {
         type: 'boolean',
-        description: "Properties that differ from a new node's. Default false.",
+        description: "Properties that differ from a new node's.",
       },
       includeDefaults: {
         type: 'boolean',
@@ -443,7 +444,7 @@ export const SCENE_TOOLS: readonly ToolSpec[] = [
       save: {
         type: 'boolean',
         ops: ['run'],
-        description: 'Write the scene as the code left it. Default false.',
+        description: 'Write the scene as the code left it.',
       },
       timeoutMs: {
         type: 'integer',

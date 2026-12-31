@@ -41,7 +41,7 @@ export const DEBUG_TOOLS: readonly ToolSpec[] = [
     title: 'Step the debugger',
     changes: 'Acts on the running game. Writes no file.',
     description:
-      'Pauses, resumes and steps the debugged game. Variables and stack: debug_state. A step answers with the stack once stopped again, or heldAgain false after ten seconds. pause and step_out need a game this server started. To stop an editor-played game, set a breakpoint.',
+      'Pauses, resumes and steps the debugged game. Variables and stack: debug_state. A step answers the stack once stopped again, or heldAgain false after ten seconds. pause and step_out need a game this server started. To stop an editor-played game, set a breakpoint. runtime_invoke freeze pauses without the debugger.',
     answer: [
       "A game the editor plays is moved through the editor's debug adapter. It answers a pause by reporting the game stopped while leaving it running, and implements no stepOut. A game this server started itself has its keeper as its debugger, which does both.",
       'pause breaks into the game wherever it is, a script spinning in a loop included. That is how a game hung on its first frame is asked where it is. A pause answers paused false after thirty seconds, with the request still standing. A loop that runs few lines between sleeps can take seconds to stop.',
@@ -103,7 +103,7 @@ export const DEBUG_TOOLS: readonly ToolSpec[] = [
     },
     requires: [],
     operations: {
-      stack: { effect: 'read', summary: 'the stack trace', requires: [] },
+      stack: { effect: 'read', summary: '', requires: [] },
       variables: {
         effect: 'read',
         summary: 'locals, members and globals at a frame',
@@ -114,7 +114,7 @@ export const DEBUG_TOOLS: readonly ToolSpec[] = [
         summary: 'an expression at a frame, the first loading every global class',
         requires: ['expression'],
       },
-      output: { effect: 'read', summary: 'debug adapter console output', requires: [] },
+      output: { effect: 'read', summary: 'debug adapter console', requires: [] },
       messages: { effect: 'read', summary: "the game's own EngineDebugger messages", requires: [] },
     },
     defaultOperation: 'stack',

@@ -71,9 +71,9 @@ run, with Godot MCP Pro in its free edition.
 - CI drives every tool against Godot 4.8 on Windows, Linux and macOS, and 4.7 on Windows.
 - It works with the editor open or closed.
 
-Pick gdharness when the agent has to check its own work. It clicks buttons by their words, saves a
-play as a test, stops at breakpoints and runs gdUnit4 and GUT suites. It edits with the editor open
-or closed and can take changes back.
+Pick gdharness when the agent has to build a Godot game and check its own work. It builds scenes,
+levels and scripts in the open editor, and can take changes back. Then it plays the game, clicks
+buttons by their words, saves a play as a test, stops at breakpoints and runs gdUnit4 and GUT suites.
 
 Read the [full comparison](https://aureliolo.github.io/gdharness/compare.md) and the
 [install guide for agents](https://aureliolo.github.io/gdharness/agent.md).

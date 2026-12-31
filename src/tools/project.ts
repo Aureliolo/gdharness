@@ -1,9 +1,9 @@
 import { ASSET_KINDS, ASSET_RESOLUTIONS } from '../assets/sources.js';
 import {
-  CLASSES_REBUILT,
   IMPORTED_FIRST,
   type JsonSchema,
   PROJECT_PATH,
+  READ_ONLY_REBUILT,
   RESOURCE_PATH,
   SCENE_PATH,
   type ToolSpec,
@@ -60,7 +60,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
     name: 'project_info',
     title: 'Project info',
     effect: 'read',
-    description: `Reads a project's name, main scene, Godot version and file counts. findProjects lists the projects under a folder instead. Call it first in an unfamiliar project. ${CLASSES_REBUILT}`,
+    description: `Reads a project's name, main scene, Godot version and file counts. findProjects lists the projects under a folder instead. Call it first in an unfamiliar project. ${READ_ONLY_REBUILT}`,
     answer:
       'Assets are images, fonts, sound, models, video and shaders, and other counts every remaining file. No count includes the .import and .uid files beside others, or the addons gdharness installed. Nor does one include a file in a folder holding a .gdignore or its own project.godot, or one behind a link out of the project. ' +
       "classes lists each class_name with its script, read from the files. Those an addon declares are counted per addon under inAddons, unless addonClasses names the addon. input_actions lists the project's actions with their events, and an engine ui_ action only when the project rebinds it, as engineAction. export_presets marks as runnable the one preset of its platform the editor's one-click deploy uses. " +
@@ -304,7 +304,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
     title: 'Search the project',
     effect: 'read',
     description:
-      "Searches project files, one entry per matching line, or lists them when query is left out. Skips dot names, gdharness's addons and folders with a .gdignore or their own project.godot.",
+      "Searches project files, one entry per matching line, grouped by file, or lists them when query is left out. For a GDScript name's uses, script_info references. Skips dot names, gdharness's addons and folders with a .gdignore or their own project.godot.",
     answer:
       'A listing answers files, their total, and truncated. It leaves out .uid and .import unless fileTypes names them. total_matches counts the matching lines, however often each holds the query. Past maxResults truncated is true, and the summary still counts the whole search. A line cut to the 400 characters around its first match carries shownFrom, the column they start at. Its lineLength is the length of the whole line. not_searched names each skipped folder or link the search passed. Among them are a link out of the project and one to a folder the search is inside. A path naming a skipped folder is searched as asked, and note says the whole-project search steps over it. When no file searched has one of fileTypes, note names the extensions there are.',
     parameters: {
@@ -319,7 +319,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
         items: { type: 'string' },
         description: 'Such as ["gd", "tscn"]. Default every text file.',
       },
-      regex: { type: 'boolean', description: 'query is a regex. Default false.' },
+      regex: { type: 'boolean', description: 'query is a regex.' },
       caseSensitive: { type: 'boolean', description: 'Default false.' },
       maxResults: {
         type: 'integer',
@@ -332,7 +332,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
   {
     name: 'project_dependencies',
     title: 'Project dependencies',
-    description: `Lists what a resource depends on, or what depends on it, and reports on the whole project's references. Use it before resource_edit move or delete. ${CLASSES_REBUILT}`,
+    description: `Lists what a resource depends on, or what depends on it, and reports on the whole project's references. Use it before resource_edit move or delete. ${READ_ONLY_REBUILT}`,
     answer: [
       "forward lists each file this one loads or names by its path. Its kind is ext_resource, extends, preload, load or include. It is path for a path only written in a string, which the file may never load. A reference closing a cycle is marked circular, with the cycle under circular_references. A script's dependencies include every script whose class_name it uses, marked by_class, and the script of every autoload it names, marked by_autoload.",
       "forward follows an ext_resource whose uid names another file than its path to that file, as the engine loads it, with the path under stale_path. One whose uid names no file is followed by its path, with the uid under unknown_uid. A load or preload of an unknown uid is listed under that uid as missing. A shader's #include is followed relative to the shader.",
@@ -403,7 +403,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       includeUpToDate: {
         type: 'boolean',
         ops: ['status'],
-        description: 'List current ones too. Default false.',
+        description: 'List current ones too.',
       },
       options: {
         type: 'object',
@@ -456,7 +456,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       force: {
         type: 'boolean',
         ops: ['reimport'],
-        description: 'Even what is current. Default false.',
+        description: 'Even what is current.',
       },
       timeoutMs: {
         type: 'integer',
@@ -500,17 +500,17 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       },
       search_assets: {
         effect: 'read',
-        summary: 'find free CC0 textures, skies and models',
+        summary: 'find textures, skies and models',
         requires: ['query'],
       },
-      fetch_asset: { effect: 'additive', summary: 'download one into a new folder', requires: ['asset'] },
+      fetch_asset: { effect: 'additive', summary: 'download one', requires: ['asset'] },
     },
   },
   {
     name: 'project_export',
     title: 'Export',
     description:
-      'Exports builds, runs an Android one on a phone and manages export presets. A secret option is never answered.',
+      "Exports builds and manages export presets. run answers size and errors, deploy and device_log the app's log. To play the project, editor_run. A secret option is never answered.",
     answer:
       "add_preset writes the keys the editor's Project > Export writes for a new preset. It writes every option a new preset of its platform shows, at its default. It makes it the platform's runnable preset when the platform has none. set_preset answers under changed what each value held before and holds now, and under unchanged what already held the value given. saved is false when nothing changed, and nothing is written when any of it is refused. Option names are the exporter's own, as the Export dialog's Options tab shows them, such as binary_format/embed_pck. An enum takes the name the dialog shows or its number. Some options show only while another is on, such as codesign/identity behind codesign/enable. Such an option is taken when the preset has that one on or the same call turns it on. A secret option, such as a signing password, is written to .godot/export_credentials.cfg, where the editor keeps secrets out of the committed file. A file an option names that is not there is written and listed under missing_files, or for a secret under secretsNamingNoFile. " +
       "exportFilter's dependencies are what the engine counts as them. A file named only in a string, such as a scene path in an exported property, is left out of the export. So is a script reached only by its class_name, though project_dependencies lists both. " +
@@ -630,7 +630,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
     effect: 'additive',
     changes: 'Writes under `.godot` and adds `.uid` files. Changes no script or scene.',
     description:
-      "Runs gdUnit4 or GUT suites and answers every case that did not pass. Needs addons/gdUnit4 or addons/gut. It first updates .godot's class list and imports what is behind. The run's user:// is its own and is deleted after, but on macOS it is the player's. A suite needing a window shows one on Linux and macOS.",
+      "Runs gdUnit4 or GUT suites and answers every case that did not pass. Needs addons/gdUnit4 or addons/gut. It first updates .godot's class list and imports what is behind. The run's user:// is its own and is deleted after, but on macOS it is the player's. A suite needing a window shows one on Linux and macOS. To just play, editor_run.",
     answer: [
       'passed is the verdict to read. failed has one entry per case that did not pass, with its first report as message and detail. failures counts the cases that failed an assertion, and errors the cases that hit an error. A case that did both counts in both. suites lists only the suites with something to say, and suitesPassed counts the rest.',
       'A case in failed with more than one report has them all under reports, in the order the case met them. A case can fail several assertions and then stop on a runtime error, which makes its status error. Identical reports fold into one with times. At most twenty different ones are kept, and reportsLeftOut counts the rest. Past a million characters the largest cases keep only their first message (failedWithoutDetail).',
@@ -690,7 +690,7 @@ export const PROJECT_TOOLS: readonly ToolSpec[] = [
       },
       failFast: {
         type: 'boolean',
-        description: 'Stop a suite at its first failure. Default false.',
+        description: 'Stop a suite at its first failure.',
       },
       timeoutMs: {
         type: 'integer',
