@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
+  parsedYaml,
   parsedYamlHas,
   removeToml,
   removeYaml,
@@ -15,7 +16,7 @@ import { Refusal } from './errors.js';
 import { configPath } from './harness-detection.js';
 import { entryFor, type Launch, SERVER_KEY } from './harness-entry.js';
 import { reach } from './harness-recorded.js';
-import { type Harness, jsonSnippet } from './harnesses.js';
+import { type Harness, jsonSnippet, newEntry } from './harnesses.js';
 import { isSameDirectory } from './paths.js';
 import { isRecord } from './records.js';
 
@@ -23,7 +24,11 @@ function merged(existing: unknown, harness: Harness, launch: Launch): Record<str
   const root: Record<string, unknown> = isRecord(existing) ? { ...existing } : {};
   const held = root[harness.container];
   const servers: Record<string, unknown> = isRecord(held) ? { ...held } : {};
-  servers[SERVER_KEY] = entryFor(harness.shape, launch, servers[SERVER_KEY]);
+  servers[SERVER_KEY] = entryFor(
+    harness.shape,
+    launch,
+    servers[SERVER_KEY] ?? newEntry(harness.callTimeout),
+  );
   root[harness.container] = servers;
   return root;
 }
@@ -159,12 +164,13 @@ export function entryBlock(harness: Harness, launch: Launch): string {
     return harness.snippet(launch);
   }
   if (harness.toml !== undefined) {
-    return writeToml('', harness.toml, launch).trim();
+    return writeToml('', harness.toml, launch, harness.callTimeout).trim();
   }
   if (harness.yaml !== undefined) {
-    return writeYaml('', harness.yaml.path, harness.yaml.entry(launch)).trim();
+    const entry = { ...harness.yaml.entry(launch), ...newEntry(harness.callTimeout) };
+    return writeYaml('', harness.yaml.path, entry).trim();
   }
-  return jsonSnippet(launch, harness.container, harness.shape);
+  return jsonSnippet(launch, harness.container, harness.shape, newEntry(harness.callTimeout));
 }
 
 export function connect(harness: Harness, projectPath: string, launch: Launch): Written {
@@ -178,7 +184,8 @@ export function connect(harness: Harness, projectPath: string, launch: Launch): 
   if (harness.toml !== undefined) {
     const already = tomlHas(held, harness.toml);
     const former = formerEntry(harness, projectPath);
-    const written = put(harness, path, writeToml(held, harness.toml, launch), already);
+    const next = writeToml(held, harness.toml, launch, harness.callTimeout);
+    const written = put(harness, path, next, already);
     if (former === null) {
       return written;
     }
@@ -187,7 +194,11 @@ export function connect(harness: Harness, projectPath: string, launch: Launch): 
   }
   if (harness.yaml !== undefined) {
     const already = parsedYamlHas(held, harness.yaml.path);
-    return put(harness, path, writeYaml(held, harness.yaml.path, harness.yaml.entry(launch)), already);
+    const entry = {
+      ...harness.yaml.entry(launch),
+      ...(already ? heldTimeout(held, harness) : newEntry(harness.callTimeout)),
+    };
+    return put(harness, path, writeYaml(held, harness.yaml.path, entry), already);
   }
 
   let existing: unknown = {};
@@ -213,6 +224,15 @@ export function connect(harness: Harness, projectPath: string, launch: Launch): 
   const was = launchedBy(reach(container, SERVER_KEY));
   const now = launchedBy(entryFor(harness.shape, launch));
   return was === undefined || was === now ? written : { ...written, wasLaunchedBy: was };
+}
+
+function heldTimeout(text: string, harness: Harness): Record<string, unknown> {
+  const key = harness.callTimeout?.key;
+  let held: unknown = parsedYaml(text);
+  for (const step of harness.yaml?.path ?? []) {
+    held = isRecord(held) ? held[step] : undefined;
+  }
+  return key !== undefined && isRecord(held) && key in held ? { [key]: held[key] } : {};
 }
 
 function put(harness: Harness, path: string, contents: string, already: boolean): Written {

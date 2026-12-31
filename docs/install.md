@@ -98,6 +98,10 @@ file, because they read no other.
 Codex reads `.codex/config.toml` once you trust the project. `setup --codex` also removes
 gdharness's own old entry from `~/.codex/config.toml`.
 
+A call can run for ten minutes, longer than some harnesses wait. For Codex CLI, Mistral Vibe,
+Goose, Hermes, Amazon Q Developer CLI and nanobot, a new entry sets the harness's tool timeout to
+ten minutes. `setup` keeps a value you set.
+
 ```text
 Claude Code, Copilot CLI, Qoder, Command Code: written /home/you/game/.mcp.json
 skill: written /home/you/game/.agents/skills/gdharness
