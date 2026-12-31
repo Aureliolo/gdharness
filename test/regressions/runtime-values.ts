@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { asNumber, get, text } from '../support/json.js';
+import { asNumber, assertHolds, get, holds, text } from '../support/json.js';
 import { parseTextContent, textOf } from '../support/json-rpc.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { withAPlayingEditor } from '../support/regression/playing-editor.js';
@@ -206,7 +206,7 @@ export async function testAPathStepsIntoAVectorsComponents(): Promise<void> {
         engineArgs: ['--max-fps', '60'],
         runtimeWaitMs: 30_000,
       });
-      assert.match(started, /"listening": true/, started);
+      assertHolds(started, { listening: true });
 
       assert.equal(await value('/root/Main/Room', 'size:x'), 300, 'a Control is as wide as its size says');
       assert.equal(
@@ -283,7 +283,8 @@ export async function testAPathStepsIntoAVectorsComponents(): Promise<void> {
         property: 'position:x',
         value: 77,
       });
-      assert.doesNotMatch(moved, /"type": "error"|isError/, moved);
+      assert.ok(!holds(moved, { type: 'error' }), moved);
+      assert.doesNotMatch(moved, /isError/, moved);
       assert.deepEqual(
         get(JSON.parse(await read('/root/Main/Room', 'position')), 'value'),
         { _type: 'Vector2', x: 77, y: 20 },
@@ -444,7 +445,7 @@ export async function testAnEngineSingletonIsReachedAndOSIsNot(): Promise<void> 
         args: ['--stay'],
         runtimeWaitMs: 30_000,
       });
-      assert.match(started, /"listening": true/, started);
+      assertHolds(started, { listening: true });
 
       const frames = async (): Promise<number> => {
         const answered = await call('runtime_invoke', {
@@ -485,7 +486,7 @@ export async function testAnEngineSingletonIsReachedAndOSIsNot(): Promise<void> 
         property: 'max_fps',
         value: 7,
       });
-      assert.match(written, /"new_value": 7|"value": 7/, written);
+      assert.ok(holds(written, { new_value: 7 }) || holds(written, { value: 7 }), written);
       const readBack = JSON.parse(
         await call('runtime_inspect', { op: 'property', nodePath: 'Engine', property: 'max_fps' }),
       ) as unknown;

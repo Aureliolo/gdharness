@@ -72,10 +72,7 @@ async function evaluateAnswer(client: GodotDAPClient, args: ToolArgs): Promise<T
 }
 
 const DAP_TOOL_HANDLERS = new Map<string, DAPToolHandler>([
-  [
-    'dap_get_output',
-    (client) => Promise.resolve(textResponse(JSON.stringify(client.outputSoFar(), null, 2))),
-  ],
+  ['dap_get_output', (client) => Promise.resolve(textResponse(answerJson(client.outputSoFar())))],
   [
     'dap_set_breakpoint',
     async (client, args, toolName) => {
@@ -94,7 +91,7 @@ const DAP_TOOL_HANDLERS = new Map<string, DAPToolHandler>([
     'dap_continue',
     async (client) => {
       await client.continue();
-      return textResponse(JSON.stringify({ continued: true }, null, 2));
+      return textResponse(answerJson({ continued: true }));
     },
   ],
   ['dap_step_over', (client, _args, toolName) => stepAnswer(client, toolName)],

@@ -10,7 +10,7 @@ import { SERVER_VERSION } from '../../src/server-version.js';
 import { shippedEditorDigest, shippedRuntimeDigest } from '../../src/setup.js';
 import { bridgeKeyHeaders } from '../support/bridge-key.js';
 import { greeting } from '../support/greeting.js';
-import { get, text } from '../support/json.js';
+import { assertHolds, get, text } from '../support/json.js';
 import { isRecord, parseTextContent, textOf } from '../support/json-rpc.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
@@ -141,7 +141,7 @@ export async function testACurrentAddonLackingAnOpSaysAScriptFailedToLoad(): Pro
     assert.doesNotMatch(read, /older than|editor_launch restart/, read);
     assert.ok(invoked.includes('read_resource'), `the editor was asked: ${invoked.join(', ')}`);
     const modified = await call({ op: 'modify', properties: {} });
-    assert.match(modified, /"ok": true/, modified);
+    assertHolds(modified, { ok: true });
     const refused = await call({ op: 'modify', properties: { nonesuch: 1 } });
     assert.match(
       refused,

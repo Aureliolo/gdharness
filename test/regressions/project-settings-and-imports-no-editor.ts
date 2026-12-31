@@ -88,7 +88,7 @@ export async function testAProjectsFilesAndLayersAreNamedWithNoEditor(): Promise
     );
     assert.match(
       textOf(checked) ?? '',
-      /"details": \[[^\]]*No loader found/,
+      /"details":\s*\[[^\]]*No loader found/,
       'and health counts it under its configuration',
     );
     await setting('internationalization/locale/translations', [

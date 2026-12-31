@@ -55,10 +55,8 @@ export async function stopItsRun(server: ServerProcess): Promise<void> {
       ? `pid ${stillGoing} was still running a minute after the stop answered`
       : `pid ${stillGoing} went ${Date.now() - asked} ms after the stop answered`;
   }
-  const logged = (textOf(await server.request('tools/call', { name: 'editor_output', arguments: {} })) ?? '')
-    .split('\n')
-    .filter((line) => line.includes('"text": "gdharness'))
-    .join(' | ');
+  const output = textOf(await server.request('tools/call', { name: 'editor_output', arguments: {} })) ?? '';
+  const logged = (output.match(/"text":"gdharness(?:[^"\\]|\\.)*"/g) ?? []).join(' | ');
   assert.fail(`the stop should end the game this case started: ${said}\n${outlived}\nlogged: ${logged}`);
 }
 

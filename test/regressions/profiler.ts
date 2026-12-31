@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writ
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { frameFunctionsFor, queuedMessagesOf } from '../../src/profile-capture.js';
-import { asArray, asNumber, get } from '../support/json.js';
+import { asArray, asNumber, assertHolds, get, holds } from '../support/json.js';
 import { textOf } from '../support/json-rpc.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
@@ -274,10 +274,10 @@ function profiledRunsOn(server: ServerProcess, project: string): ProfiledRuns {
         profile,
         runtimeWaitMs: 0,
       });
-      assert.match(answer, /"started": true/, answer);
+      assertHolds(answer, { started: true });
       runs.started = JSON.parse(answer) as unknown;
       const waited = await call({ op: 'wait', timeoutMs: 60_000 });
-      assert.match(waited, /"running": false/, `the run ended: ${waited}`);
+      assertHolds(waited, { running: false }, `the run ended: ${waited}`);
       const answered = await call({ op: 'profile', limit: 10, ...asked });
       return answered.trimStart().startsWith('{') ? (JSON.parse(answered) as unknown) : answered;
     },
@@ -529,7 +529,7 @@ async function checksAStoppedRunsProfile({ project, call }: ProfiledRuns): Promi
     profile: true,
     runtimeWaitMs: 0,
   });
-  assert.match(kept, /"started": true/, kept);
+  assertHolds(kept, { started: true });
   const framesBy = Date.now() + 60_000;
   let going: string;
   for (;;) {
@@ -542,7 +542,10 @@ async function checksAStoppedRunsProfile({ project, call }: ProfiledRuns): Promi
     await delay(250);
   }
   const stopped = await call({ op: 'stop', graceful: false });
-  assert.match(stopped, /"endedThrough": "(keeper|signal)"/, stopped);
+  assert.ok(
+    holds(stopped, { endedThrough: 'keeper' }) || holds(stopped, { endedThrough: 'signal' }),
+    stopped,
+  );
   const after = await call({ op: 'profile', limit: 100, callersOf: '@pace_getter' });
   assert.ok(after.trimStart().startsWith('{'), `the stopped run's profile: ${after}`);
   const afterRead = JSON.parse(after) as unknown;

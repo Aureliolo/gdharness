@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { get } from '../support/json.js';
+import { assertHolds, get } from '../support/json.js';
 import { textOf } from '../support/json-rpc.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { withAPlayingEditor } from '../support/regression/playing-editor.js';
@@ -104,7 +104,7 @@ export async function testAPausedGamesMethodsAreNotCalledByAPath(): Promise<void
         engineArgs: ['--max-fps', '60'],
         runtimeWaitMs: 30_000,
       });
-      assert.match(started, /"listening": true/, started);
+      assertHolds(started, { listening: true });
 
       const marker = join(project, '.godot', 'gdharness', 'paused');
       mkdirSync(join(project, '.godot', 'gdharness'), { recursive: true });

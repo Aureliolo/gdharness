@@ -226,20 +226,16 @@ export async function testALargeRenameAnswerPutsItsGroupedLinesInAFile(): Promis
   }
 }
 
-export function testAnAnswerKeepsNumberListsOnOneLine(): void {
+export function testAnAnswerIsWrittenWithoutIndentation(): void {
   const value = {
     lines: [1, 22, 333],
     nested: [{ file: 'a.gd', lines: [4, 5] }],
-    flags: [true, false, null],
     words: ['one', 'two'],
     tricky: '[\n  1,\n  2\n]',
     empty: [],
   };
   const written = answerJson(value);
   assert.deepEqual(JSON.parse(written), value, 'the same value');
-  assert.match(written, /"lines": \[1, 22, 333\]/);
-  assert.match(written, /"lines": \[4, 5\]/);
-  assert.match(written, /"flags": \[true, false, null\]/);
-  assert.match(written, /"words": \[\n {4}"one",\n {4}"two"\n {2}\]/, 'a list of strings keeps its lines');
-  assert.match(written, /"file": "a\.gd"/);
+  assert.doesNotMatch(written, /\n/, 'on one line');
+  assert.match(written, /^\{"lines":\[1,22,333\],"nested":/, 'with no spaces, in the order given');
 }

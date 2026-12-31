@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ProfileTotals } from '../../src/profile-totals.js';
 import { totalsSince } from '../../src/profile-totals.js';
-import { asArray, get } from '../support/json.js';
+import { asArray, assertHolds, get } from '../support/json.js';
 import { textOf } from '../support/json-rpc.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { resolveGodotPath } from '../support/regression/scene-projects.js';
@@ -176,7 +176,7 @@ export async function testAProfileSinceAMarkAnswersForOneAction(): Promise<void>
       profile: true,
       runtimeWaitMs: 30_000,
     });
-    assert.match(started.said, /"started": true/, started.said);
+    assertHolds(started.said, { started: true });
     await until(
       () => call('editor_run', { op: 'profile' }),
       (parsed) => callsOf(parsed, 'boot') === 1,

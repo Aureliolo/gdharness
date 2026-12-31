@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { get } from '../support/json.js';
+import { assertHolds, get } from '../support/json.js';
 import { textOf } from '../support/json-rpc.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { withAPlayingEditor } from '../support/regression/playing-editor.js';
@@ -141,20 +141,20 @@ export async function testAPressIsHeldForTheFramesAsked(): Promise<void> {
         engineArgs: ['--max-fps', '60'],
         runtimeWaitMs: 30_000,
       });
-      assert.match(started, /"listening": true/, started);
+      assertHolds(started, { listening: true });
 
       const clicked = await call('runtime_input', { op: 'mouse_click', x: 10, y: 10, holdFrames: 30 });
-      assert.match(clicked, /"held_frames": 30/, clicked);
+      assertHolds(clicked, { held_frames: 30 });
       assert.equal(await read('mouse_held'), 30, `the button was down for the 30 frames asked: ${clicked}`);
 
       const keyed = await call('runtime_input', { op: 'key', keycode: 'Space', holdFrames: 12 });
-      assert.match(keyed, /"held_frames": 12/, keyed);
+      assertHolds(keyed, { held_frames: 12 });
       assert.equal(await read('key_held'), 12, `the key was down for the 12 frames asked: ${keyed}`);
       const acted = await call('runtime_input', { op: 'action', action: 'ui_accept', holdFrames: 7 });
-      assert.match(acted, /"held_frames": 7/, acted);
+      assertHolds(acted, { held_frames: 7 });
       assert.equal(await read('action_held'), 7, `the action was down for the 7 frames asked: ${acted}`);
       const padded = await call('runtime_input', { op: 'joypad_button', button: 'a', holdFrames: 9 });
-      assert.match(padded, /"held_frames": 9/, padded);
+      assertHolds(padded, { held_frames: 9 });
       assert.equal(await read('pad_held'), 9, `the pad button was down for the 9 frames asked: ${padded}`);
       const stuck = await call('runtime_input', {
         op: 'joypad_motion',
@@ -162,7 +162,7 @@ export async function testAPressIsHeldForTheFramesAsked(): Promise<void> {
         value: -1,
         holdFrames: 11,
       });
-      assert.match(stuck, /"held_frames": 11/, stuck);
+      assertHolds(stuck, { held_frames: 11 });
       assert.equal(await read('stick_held'), 11, `the stick was over for the 11 frames asked: ${stuck}`);
       assert.equal(await read('stick_value'), 0, `and let go back to 0: ${stuck}`);
       const centred = await call('runtime_input', {
@@ -305,7 +305,7 @@ export async function testAWholePressIsSeenByAPhysicsTick(): Promise<void> {
         args: ['--stay'],
         runtimeWaitMs: 30_000,
       });
-      assert.match(started, /"listening": true/, started);
+      assertHolds(started, { listening: true });
       const presses = 8;
       for (let press = 0; press < presses; press += 1) {
         const answer = await call('runtime_input', { op: 'action', action: 'ui_accept' });

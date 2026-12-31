@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { asArray, asNumber, get } from '../support/json.js';
+import { asArray, asNumber, assertHolds, get } from '../support/json.js';
 import type { JsonRpcMessage } from '../support/json-rpc.js';
 import { textOf } from '../support/json-rpc.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
@@ -162,9 +162,9 @@ export async function testACallThroughAnEngineMethodLeavesTheCallersSelfTime(): 
         engineCalls: true,
         runtimeWaitMs: 0,
       });
-      assert.match(started, /"started": true/, started);
+      assertHolds(started, { started: true });
       const waited = await call({ op: 'wait', timeoutMs: 60_000 });
-      assert.match(waited, /"running": false/, `the run ended: ${waited}`);
+      assertHolds(waited, { running: false }, `the run ended: ${waited}`);
       const answered = await call({ op: 'profile', limit: 100 });
       assert.equal(get(JSON.parse(answered), 'complete'), true, answered);
       judged(answered, 10);
@@ -178,7 +178,7 @@ export async function testACallThroughAnEngineMethodLeavesTheCallersSelfTime(): 
         engineCalls: true,
         runtimeWaitMs: 60_000,
       });
-      assert.match(looped, /"started": true/, looped);
+      assertHolds(looped, { started: true });
       let playing = '';
       const deadline = Date.now() + 60_000;
       while (Date.now() < deadline) {
@@ -191,7 +191,7 @@ export async function testACallThroughAnEngineMethodLeavesTheCallersSelfTime(): 
       assert.equal(get(JSON.parse(playing), 'complete'), false, `read while it plays: ${playing}`);
       judged(playing, null);
       const stopped = await call({ op: 'stop' });
-      assert.match(stopped, /"stopped": true/, stopped);
+      assertHolds(stopped, { stopped: true });
 
       const relayedStart = await call({
         op: 'start',
@@ -202,9 +202,9 @@ export async function testACallThroughAnEngineMethodLeavesTheCallersSelfTime(): 
         engineCalls: true,
         runtimeWaitMs: 0,
       });
-      assert.match(relayedStart, /"started": true/, relayedStart);
+      assertHolds(relayedStart, { started: true });
       const relayedWait = await call({ op: 'wait', timeoutMs: 60_000 });
-      assert.match(relayedWait, /"running": false/, `the run ended: ${relayedWait}`);
+      assertHolds(relayedWait, { running: false }, `the run ended: ${relayedWait}`);
       const relayed = await call({ op: 'profile', limit: 100 });
       const relayedRows = asArray(get(JSON.parse(relayed), 'functions'));
       const relayedInner = asNumber(
@@ -317,9 +317,9 @@ export async function testAProfiledRunTimesNoNativeCallsUnlessAsked(): Promise<v
         profile: true,
         runtimeWaitMs: 0,
       });
-      assert.match(started, /"started": true/, started);
+      assertHolds(started, { started: true });
       const waited = await call({ op: 'wait', timeoutMs: 60_000 });
-      assert.match(waited, /"running": false/, `the run ended: ${waited}`);
+      assertHolds(waited, { running: false }, `the run ended: ${waited}`);
       const answered = await call({ op: 'profile', limit: 100 });
       const profile: unknown = JSON.parse(answered);
       assert.equal(get(profile, 'complete'), true, answered);
@@ -344,9 +344,9 @@ export async function testAProfiledRunTimesNoNativeCallsUnlessAsked(): Promise<v
         profile: true,
         runtimeWaitMs: 0,
       });
-      assert.match(freed, /"started": true/, freed);
+      assertHolds(freed, { started: true });
       const freedWait = await call({ op: 'wait', timeoutMs: 60_000 });
-      assert.match(freedWait, /"running": false/, `the run ended: ${freedWait}`);
+      assertHolds(freedWait, { running: false }, `the run ended: ${freedWait}`);
       assert.equal(get(JSON.parse(freedWait), 'exitCode'), 0, `it ended cleanly: ${freedWait}`);
       assert.match(freedWait, /freed/, `the script reached its end: ${freedWait}`);
     } finally {

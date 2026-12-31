@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EngineSlots, SLOT_COUNT_VARIABLE, SLOTS_VARIABLE } from '../../src/engine-slots.js';
 import { tryOsLock } from '../../src/os-lock.js';
+import { assertHolds } from '../support/json.js';
 import { textOf } from '../support/json-rpc.js';
 import { operationStandIn, standInEntries } from '../support/regression/operation-stand-in.js';
 import { cameTrue, isHeld } from '../support/regression/stand-in-engines.js';
@@ -168,7 +169,7 @@ export async function testDiagnosticsJoiningAClassRebuildBothAnswerWithEverySlot
         .map((entry) => entry.operation);
       assert.ok(engines.includes('refresh_class_cache'), `the class cache is rebuilt: ${engines.join(', ')}`);
       assert.match(firstSaid ?? '', /Parse Error: stand-in/, `the first call answers: ${engines.join(', ')}`);
-      assert.match(secondSaid ?? '', /"clean": true/, `the second call answers: ${engines.join(', ')}`);
+      assertHolds(secondSaid ?? '', { clean: true }, `the second call answers: ${engines.join(', ')}`);
     } finally {
       await server.stop();
       holder.releaseAll();

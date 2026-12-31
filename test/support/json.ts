@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import { isRecord } from './json-rpc.js';
 
 export function get(value: unknown, ...path: (string | number)[]): unknown {
@@ -14,6 +15,20 @@ export function get(value: unknown, ...path: (string | number)[]): unknown {
     }
   }
   return current;
+}
+
+/** Whether an object anywhere in a JSON answer has all these fields with these values. */
+export function holds(answer: string, fields: Record<string, unknown>): boolean {
+  const within = (value: unknown): boolean => {
+    if (!isRecord(value)) return false;
+    const here = Object.entries(fields).every(([name, field]) => isDeepStrictEqual(value[name], field));
+    return here || Object.values(value).some(within);
+  };
+  return within(JSON.parse(answer));
+}
+
+export function assertHolds(answer: string, fields: Record<string, unknown>, why?: string): void {
+  assert.ok(holds(answer, fields), why === undefined ? answer : `${why}: ${answer}`);
 }
 
 export function plainFloats(value: unknown): unknown {

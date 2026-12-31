@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { spawnSyncHidden } from '../../src/spawn.js';
 import { crashingEngine } from '../support/crashing-engine.js';
-import { asArray, get } from '../support/json.js';
+import { asArray, assertHolds, get } from '../support/json.js';
 import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
 import { commandTestEngines } from '../support/regression/run-results.js';
 import { writeTree } from '../support/regression/scene-trees.js';
@@ -154,7 +154,7 @@ export async function testAHelperThatCannotBeRunLeavesNoScratchFolder(): Promise
           { projectPath: project, op: 'check', frames: 10 },
           ENGINE_CALL_TIMEOUT_MS,
         );
-        assert.match(first, /"booted": true/u, `the first start runs, and compiles the helper: ${first}`);
+        assertHolds(first, { booted: true }, `the first start runs, and compiles the helper: ${first}`);
         const program = helper();
         assert.ok(
           program !== undefined,
@@ -178,7 +178,7 @@ export async function testAHelperThatCannotBeRunLeavesNoScratchFolder(): Promise
           /the desktop helper could not be run: .*gdharness-desktop-[0-9a-f]+\.exe/u,
           `the helper's path and the system's reason: ${refused}`,
         );
-        assert.match(refused, /"exitCode": null/u, `and no exit code: ${refused}`);
+        assertHolds(refused, { exitCode: null }, `and no exit code: ${refused}`);
         for (let again = 0; again < 2; again += 1) {
           await check();
         }
