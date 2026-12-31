@@ -171,6 +171,10 @@ function makesTheEditorImport(spec: ToolSpec, op: string): boolean {
   );
 }
 
+export function onlyReads(project: string): boolean {
+  return accessSettings().readOnly !== null || existsSync(join(project, PAUSED_FILE));
+}
+
 export async function accessRefusal(
   spec: ToolSpec,
   op: string | null,

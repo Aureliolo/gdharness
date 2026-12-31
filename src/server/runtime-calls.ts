@@ -1,5 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { onlyReads } from '../access.js';
 import type { ToolResponse } from '../answer-json.js';
 import { MAIN_SCENE, readBootNoteAsync, waitSizedTo } from '../boot-note.js';
 import { exitCodeText } from '../engine-run.js';
@@ -189,7 +190,7 @@ export async function handleRuntimeCommand(
   }
   return await askTheGame(server, command, {
     endpoint: choice.endpoint,
-    params,
+    params: onlyReads(choice.endpoint.project.path) ? { ...params, reads_only: true } : params,
     callArgs,
     outputPath,
     timeoutMs,

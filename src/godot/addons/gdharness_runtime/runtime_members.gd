@@ -1,5 +1,6 @@
 extends RefCounted
 
+const GdhCallErrors = preload("call_errors.gd")
 const GdhRead = preload("reading.gd")
 const GdhValues = preload("runtime_values.gd")
 const READS_ONLY: String = (
@@ -46,6 +47,11 @@ static func call_refused(
 	var most: int = arity["most"]
 	var any_more: bool = arity["any_more"]
 	var scripted: Dictionary = _script_method(object, method)
+	if not scripted.is_empty() and GdhCallErrors.reads_only():
+		var held: String = "this server is read-only or paused, so a path does not call it"
+		return "%s.%s is the game's own and nothing marks it as only reading, and %s" % [
+			called_as, method, held
+		]
 	if not scripted.is_empty() and (given > 0 or least > 0):
 		var why: String = (
 			"since nothing marks one as only reading%s. runtime_invoke call takes them" % READS_ONLY

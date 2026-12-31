@@ -201,7 +201,7 @@ class GdhTrace:
 	var elapsed_ms: int = 0
 	var ended: String = ""
 	var collected: bool = false
-	var errors: GdhCallErrors.GdhCollected = GdhCallErrors.GdhCollected.new()
+	var errors: GdhCallErrors.GdhCollected = GdhCallErrors.collector()
 	var _last: Variant = null
 	var _seen: bool = false
 

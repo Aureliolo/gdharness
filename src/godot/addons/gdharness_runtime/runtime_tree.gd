@@ -249,7 +249,7 @@ func _found(node: Node, wanted_property: String) -> Dictionary:
 	if wanted_property.is_empty():
 		return entry
 	entry["property"] = wanted_property
-	var made: GdhCallErrors.GdhCollected = GdhCallErrors.GdhCollected.new()
+	var made: GdhCallErrors.GdhCollected = GdhCallErrors.collector()
 	var before: GdhCallErrors.GdhCollected = GdhCallErrors.bind(made)
 	_read_found(entry, node, wanted_property)
 	var _rebound: GdhCallErrors.GdhCollected = GdhCallErrors.bind(before)
@@ -268,6 +268,8 @@ func _read_found(entry: Dictionary, node: Node, wanted_property: String) -> void
 	entry["has_property"] = has
 	if has:
 		entry["value"] = _values.serialize(GdhPaths.read_under(holder, named))
+	elif GdhCallErrors.reads_only():
+		GdhCallErrors.note(GdhPaths.nothing_under(holder, named, str(reached["called"])))
 
 
 static func _anything_asked(wanted: Dictionary[String, String]) -> bool:
@@ -329,7 +331,7 @@ func _serialize_node_tree(
 ) -> Dictionary:
 	var result: Dictionary = _serialize_node(node, include_properties)
 	if not named.is_empty():
-		var made: GdhCallErrors.GdhCollected = GdhCallErrors.GdhCollected.new()
+		var made: GdhCallErrors.GdhCollected = GdhCallErrors.collector()
 		var before: GdhCallErrors.GdhCollected = GdhCallErrors.bind(made)
 		result["properties"] = _named_properties_of(node, str(result["path"]), named)
 		var _rebound: GdhCallErrors.GdhCollected = GdhCallErrors.bind(before)
@@ -360,6 +362,8 @@ func _named_properties_of(node: Node, path: String, named: Array[String]) -> Dic
 		var name: String = reached["name"]
 		if GdhPaths.can_read(holder, name):
 			properties[wanted] = _values.serialize(GdhPaths.read_under(holder, name))
+		elif GdhCallErrors.reads_only():
+			GdhCallErrors.note(GdhPaths.nothing_under(holder, name, str(reached["called"])))
 	return properties
 
 

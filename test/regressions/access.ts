@@ -10,6 +10,11 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { get } from '../support/json.js';
+import { textOf } from '../support/json-rpc.js';
+import { ENGINE_CALL_TIMEOUT_MS } from '../support/regression/played-games.js';
+import { withAPlayingEditor } from '../support/regression/playing-editor.js';
+import { resolveGodotPath } from '../support/regression/scene-projects.js';
 import { withStdioServer } from '../support/regression/stdio-server.js';
 
 export async function testAReadOnlyServerRefusesWritesAndStillReads(): Promise<void> {
@@ -61,6 +66,76 @@ export async function testAPausedProjectIsReadAndNotWritten(): Promise<void> {
   } finally {
     rmSync(project, { recursive: true, force: true });
   }
+}
+
+export async function testAPausedGamesMethodsAreNotCalledByAPath(): Promise<void> {
+  const engine = resolveGodotPath();
+  if (!engine) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names no existing file.');
+    }
+    console.log('paused path call regression skipped (Godot not found)');
+    return;
+  }
+  await withAPlayingEditor(
+    ({ adapter }) =>
+      (tool) =>
+        tool === 'playing_status'
+          ? { ok: true, playing: false, scenePath: '', debugPort: adapter }
+          : { ok: true },
+    async ({ server, project }) => {
+      writeFileSync(
+        join(project, 'main.gd'),
+        'extends Node\n\nvar hits: int = 0\n\n\nfunc touch() -> int:\n\thits += 1\n\treturn hits\n',
+      );
+      writeFileSync(
+        join(project, 'main.tscn'),
+        '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://main.gd" id="1"]\n\n' +
+          '[node name="Main" type="Node"]\nscript = ExtResource("1")\n',
+      );
+      const call = async (name: string, args: Record<string, unknown>): Promise<string> =>
+        textOf(await server.request('tools/call', { name, arguments: args }, ENGINE_CALL_TIMEOUT_MS)) ?? '';
+      const read = async (property: string): Promise<string> =>
+        await call('runtime_inspect', { op: 'property', nodePath: '/root/Main', property });
+      const started = await call('editor_run', {
+        projectPath: project,
+        op: 'start',
+        headless: true,
+        engineArgs: ['--max-fps', '60'],
+        runtimeWaitMs: 30_000,
+      });
+      assert.match(started, /"listening": true/, started);
+
+      const marker = join(project, '.godot', 'gdharness', 'paused');
+      mkdirSync(join(project, '.godot', 'gdharness'), { recursive: true });
+      writeFileSync(marker, '');
+      const held = /Main\.touch is the game's own and nothing marks it as only reading/;
+      for (const answered of [
+        await read('touch()'),
+        await call('runtime_inspect', { op: 'find', namePattern: 'Main', property: 'touch()' }),
+        await call('runtime_inspect', { op: 'tree', properties: ['touch()'] }),
+        await call('runtime_wait', {
+          op: 'until',
+          nodePath: '/root/Main',
+          property: 'touch()',
+          compare: '>=',
+          value: 1,
+          timeoutMs: 200,
+        }),
+        await call('runtime_wait', { op: 'watch', nodePath: '/root/Main', property: 'touch()' }),
+      ]) {
+        assert.match(answered, held);
+      }
+      const hits = await read('hits');
+      assert.equal(get(JSON.parse(hits), 'value'), 0, `nothing was called: ${hits}`);
+
+      rmSync(marker);
+      const touched = await read('touch()');
+      assert.equal(get(JSON.parse(touched), 'value'), 1, touched);
+      await call('editor_run', { op: 'stop' });
+    },
+    { realAddon: true, engine },
+  );
 }
 
 export async function testAProtectedFolderIsNotWrittenByAWriteOrAMove(): Promise<void> {
