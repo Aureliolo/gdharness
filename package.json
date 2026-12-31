@@ -1,6 +1,6 @@
 {
   "name": "gdharness",
-  "version": "1.4.78",
+  "version": "1.4.79",
   "packageManager": "bun@1.5.0",
   "mcpName": "io.github.Aureliolo/gdharness",
   "description": "Free, open source Godot MCP server and CLI. An AI coding agent builds scenes, tilemaps and scripts in your Godot 4.7+ editor, then plays, tests and debugs the game: screenshots, simulate input, breakpoints, gdUnit4, GUT, C#, undo. No telemetry.",
