@@ -50,11 +50,11 @@ export function harnessNote(
     repinned.byHand === 0 &&
     (repinned.moved.length > 0 || repinned.written > 0)
   ) {
-    return `  2. Nothing for the harness: the server serving this project is gdharness ${running.server.version}\n     (pid ${running.server.pid}), which is already this version.`;
+    return `  1. Nothing for the harness: the server serving this project is gdharness ${running.server.version}\n     (pid ${running.server.pid}), which is already this version.`;
   }
   if (repinned.moved.length > 0) {
     return (
-      `  2. Your harness config held ${repinned.moved.join(', ')} before this upgrade.\n` +
+      `  1. Your harness config held ${repinned.moved.join(', ')} before this upgrade.\n` +
       `     It names ${now} now.\n` +
       serving +
       `     Reconnect the MCP server, or restart the harness.${alsoByHand}`
@@ -62,20 +62,20 @@ export function harnessNote(
   }
   if (repinned.written > 0) {
     return (
-      '  2. Your harness config already named this version.\n' +
+      '  1. Your harness config already named this version.\n' +
       serving +
       `     Reconnect the MCP server, or restart the harness.${alsoByHand}`
     );
   }
   if (repinned.byHand > 0) {
     return (
-      '  2. None of the harness configs found here can be written for you, so nothing was\n' +
+      '  1. None of the harness configs found here can be written for you, so nothing was\n' +
       `     re-pinned and a reconnect on its own would come back on the same server.\n` +
       '     Run what is printed above, then reconnect the MCP server or restart the harness.'
     );
   }
   return (
-    '  2. No harness config here names gdharness, so nothing was re-pinned and there is no\n' +
+    '  1. No harness config here names gdharness, so nothing was re-pinned and there is no\n' +
     '     config for a reconnect to read. Run the command below to write one, or point your\n' +
     `     harness at  ${now}  yourself, then restart it.\n     ${ownLine('setup')}`
   );

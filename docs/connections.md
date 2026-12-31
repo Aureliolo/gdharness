@@ -107,12 +107,15 @@ any older `servers.log.1`.
 | Runtime             | TCP loopback, server connects to the game     | assigned by the OS | `GDHARNESS_RUNTIME_DIR` for the announce file | Game running, autoload registered, debug build |
 | Headless operations | Process, one per call                         | none               | `GODOT_PATH` for the binary                   | Nothing                                        |
 
-The runtime and the editor bridge require a key on local connections, which a client reads from a
-file and sends back. The game's key is in its announce file. The bridge's key is in
+The runtime and the editor bridge require a key on local connections, and keep it in a file. The
+game's key is in its announce file, and the server or a script of your own sends it to the game.
+The bridge's key, which a script of your own may also send, is in
 `.godot/gdharness-bridge.json` inside the project. A server with no project keeps it in
 `.cache/gdharness/editor-bridge-<port>.json` in your home folder, and the editor addon reads it
-there. The bridge also takes no connection with an `Origin` header. Outside Windows only your user
-can read these files, and on Windows their folders decide.
+there. The addon does not send the bridge's key: it sends an HMAC proof of it for the port it dials,
+and runs no call until the server has proved the same key. The bridge also takes no connection with
+an `Origin` header. Outside Windows only your user can read these files, and on Windows their folders
+decide.
 
 One connection gets in without the key: an editor whose addon is from another release, so that
 `editor_launch` can restart or close it. It is asked nothing else, nothing it writes is passed on as

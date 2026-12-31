@@ -130,13 +130,17 @@ Then tell me what is left for me to do.
 
 `npx -y gdharness@1.4.79 doctor` checks the install and names each problem.
 
+For a shorter tool list, set `GDHARNESS_TOOLS` in the server's `env` to `lean` or to family names:
+[listing fewer tools](docs/install.md#listing-fewer-tools).
+
 ## Troubleshooting
 
 - **`setup` finds no Godot.** Set `GODOT_PATH` to the program's full path and run it again. In
   PowerShell that is `$env:GODOT_PATH = "C:\path\to\godot.exe"`, on macOS or Linux
   `export GODOT_PATH=/path/to/godot`.
 - **An addon fails to load, or the editor's is on another version.** Run
-  `npx -y gdharness@1.4.79 upgrade` in the project, then restart the editor.
+  `npx -y gdharness@1.4.79 upgrade` in the project, reconnect the MCP server, then restart the
+  editor.
 - **Script tools answer for another project.** Two editors opened by hand share Godot's ports. Close
   one, or let the agent open it with `editor_launch`.
   [Why](docs/connections.md#godots-three-editor-ports-are-per-machine).

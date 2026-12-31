@@ -73,11 +73,9 @@ export async function upgrade(): Promise<void> {
 
   console.log(`\nOn ${version}. What is left for you:`);
   const tree = await processTree();
-  console.log(
-    editorUpgradeNote(
-      digestBefore !== null && digestBefore === installedEditorDigest(projectPath),
-      tree === undefined ? null : editorsOfProjectIn(tree, projectPath),
-    ),
+  const editorNote = editorUpgradeNote(
+    digestBefore !== null && digestBefore === installedEditorDigest(projectPath),
+    tree === undefined ? null : editorsOfProjectIn(tree, projectPath),
   );
   const serving = await serverServing(projectPath);
   console.log(
@@ -87,6 +85,7 @@ export async function upgrade(): Promise<void> {
       serving === null ? null : { server: serving, isThisVersion: serving.version === version },
     ),
   );
+  console.log(editorNote);
   nameTrailingWorktrees(projectPath, version);
 }
 

@@ -412,7 +412,7 @@ already names gdharness. It touches no config that does not.
 
 ## After the upgrade
 
-The old version keeps answering until you do two more things:
+The old version keeps answering until you do two more things, in this order:
 
 1. Reconnect the MCP server so the harness re-spawns it. In Claude Code, run `/mcp` and reconnect,
    with no need to restart the harness.

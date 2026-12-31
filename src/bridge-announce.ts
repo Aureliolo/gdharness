@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { cacheHome } from './cache-home.js';
@@ -24,6 +24,14 @@ export const BRIDGE_ANNOUNCE_PROTOCOL = 1;
 
 export const BRIDGE_KEY = randomBytes(32).toString('hex');
 export const BRIDGE_KEY_HEADER = 'x-gdharness-key';
+export const BRIDGE_NONCE_HEADER = 'x-gdharness-nonce';
+export const BRIDGE_PROOF_HEADER = 'x-gdharness-proof';
+
+export function bridgeProof(side: 'editor' | 'server', nonce: string, port: number): string {
+  return createHmac('sha256', BRIDGE_KEY)
+    .update(`gdharness-${side}\n${nonce}\n${String(port)}`)
+    .digest('hex');
+}
 
 export function readAnnouncement(path: string): BridgeAnnouncement | null {
   try {

@@ -21,6 +21,16 @@ const ELSEWHERE_CLOSE_CODE: int = 4001
 const ONE_SHOT_CLOSE_CODE: int = 4002
 const TAKEN_CLOSE_CODE: int = 4000
 const KEYLESS_CLOSE_CODE: int = 4003
+const UNPROVEN_REMEDY: String = (
+	" Reconnect the MCP server, and if it already runs the same gdharness release as the addon,"
+	+ " restart the editor too."
+)
+const UNPROVEN_CALL: String = (
+	"The server did not show this project's key, so %s was not run." + UNPROVEN_REMEDY
+)
+const UNPROVEN_SERVER: String = (
+	"The server did not show this project's key, so nothing it asks is run." + UNPROVEN_REMEDY
+)
 const LSP_SETTING: String = "network/language_server/remote_port"
 const DAP_SETTING: String = "network/debug_adapter/remote_port"
 const DEBUGGER_SETTING: String = "network/debug/remote_port"
@@ -60,6 +70,10 @@ var _connecting_for: float = 0.0
 var _door: StreamPeerTCP = null
 var _door_held: int = 0
 var _started_by_an_editor: bool = false
+var _dialled_keys: PackedStringArray = PackedStringArray()
+var _server_proofs: PackedStringArray = PackedStringArray()
+var _proven: bool = false
+var _told_unproven: String = ""
 
 
 func _ready() -> void:
@@ -180,9 +194,13 @@ func _follow_whoever_is_newest(delta: float) -> void:
 	_since_looked = 0.0
 
 	var announced: String = announced_url()
+	# A server that takes the port behind an unproven one writes a key this dial did not know.
+	var rekeyed: bool = not _proven and _keys_for(server_url) != _dialled_keys
 	if announced == "" or announced == server_url or announced == _refused_url:
-		return
-	server_url = announced
+		if not rekeyed:
+			return
+	else:
+		server_url = announced
 	_is_connected = false
 	disconnected.emit()
 	_current_reconnect_delay = RECONNECT_DELAY
@@ -316,34 +334,66 @@ func _dial() -> void:
 	_connecting_for = 0.0
 	socket.outbound_buffer_size = ANSWER_BYTES
 	socket.inbound_buffer_size = REQUEST_BYTES
-	var keys: PackedStringArray = PackedStringArray()
-	for key: String in [str(_announcement().get("key", "")), _port_key(server_url)]:
-		if key != "":
-			var _added: bool = keys.append(key)
-	socket.handshake_headers = (
-		PackedStringArray()
-		if keys.is_empty()
-		else PackedStringArray(["x-gdharness-key: " + ", ".join(keys)])
-	)
+	socket.handshake_headers = _proving_headers()
 	var err: Error = socket.connect_to_url(server_url)
 	if err != OK:
 		push_error("[gdharness] Failed to connect to %s: %s" % [server_url, error_string(err)])
 		_schedule_reconnect()
 
 
-# The key of a server with no project, sent only to the address that server said it listens on.
-static func _port_key(url: String) -> String:
-	var address: RegEx = RegEx.create_from_string("^ws://\\[?(.*?)\\]?:(\\d+)/godot$")
-	var found: RegExMatch = address.search(url)
+# The keys themselves never travel: each side shows an HMAC of the nonce and the port dialled.
+func _proving_headers() -> PackedStringArray:
+	_proven = false
+	_server_proofs = PackedStringArray()
+	_dialled_keys = _keys_for(server_url)
+	var port: int = _port_of(server_url)
+	if _dialled_keys.is_empty() or port == 0:
+		return PackedStringArray()
+	var crypto: Crypto = Crypto.new()
+	var nonce: String = crypto.generate_random_bytes(32).hex_encode()
+	var proofs: PackedStringArray = PackedStringArray()
+	for key: String in _dialled_keys:
+		var _mine: bool = proofs.append(_proof(key, "editor", nonce, port))
+		var _theirs: bool = _server_proofs.append(_proof(key, "server", nonce, port))
+	return PackedStringArray(
+		["x-gdharness-nonce: " + nonce, "x-gdharness-proof: " + ", ".join(proofs)]
+	)
+
+
+static func _proof(key: String, side: String, nonce: String, port: int) -> String:
+	var said: String = "gdharness-%s\n%s\n%d" % [side, nonce, port]
+	var digest: PackedByteArray = Crypto.new().hmac_digest(
+		HashingContext.HASH_SHA256, key.to_utf8_buffer(), said.to_utf8_buffer()
+	)
+	return digest.hex_encode()
+
+
+static func _port_of(url: String) -> int:
+	var found: RegExMatch = RegEx.create_from_string(":(\\d+)/godot$").search(url)
+	return 0 if found == null else int(found.get_string(1))
+
+
+func _keys_for(url: String) -> PackedStringArray:
+	var port: int = _port_of(url)
 	var home: String = OS.get_environment("USERPROFILE" if OS.get_name() == "Windows" else "HOME")
-	if found == null or home == "":
-		return ""
-	var kept: Dictionary = _announcement_in(home.path_join(PORT_KEY % found.get_string(2)))
-	var bound: String = str(kept.get("host", ""))
-	var same: bool = url == server_address(bound, int(found.get_string(2)))
-	if not same and not (found.get_string(1) == "127.0.0.1" and bound in ["0.0.0.0", "::"]):
-		return ""
-	return str(kept.get("key", ""))
+	var kept: Array[Dictionary] = [_announcement()]
+	if port > 0 and home != "":
+		kept.append(_announcement_in(home.path_join(PORT_KEY % port)))
+	var keys: PackedStringArray = PackedStringArray()
+	for announcement: Dictionary in kept:
+		var key: String = str(announcement.get("key", ""))
+		if key != "" and _reaches(url, announcement):
+			var _added: bool = keys.append(key)
+	return keys
+
+
+# A key is proven only to the address its server said it listens on.
+static func _reaches(url: String, announcement: Dictionary) -> bool:
+	var host: String = str(announcement.get("host", ""))
+	var port: int = GdhRead.as_int(announcement.get("port", 0))
+	if url == server_address(host, port):
+		return true
+	return host in ["0.0.0.0", "::"] and url == server_address("127.0.0.1", port)
 
 
 func _refused() -> void:
@@ -471,12 +521,17 @@ func _handle_disconnect() -> void:
 	_said_elsewhere()
 	if socket.get_close_code() in [ELSEWHERE_CLOSE_CODE, TAKEN_CLOSE_CODE, KEYLESS_CLOSE_CODE]:
 		last_heard = _heard_before
-	if socket.get_close_code() == ONE_SHOT_CLOSE_CODE:
+	if socket.get_close_code() == ONE_SHOT_CLOSE_CODE and _closed_with_the_proof():
 		_should_reconnect = false
 	disconnected.emit()
 
 	if _should_reconnect:
 		_schedule_reconnect()
+
+
+# The proof comes in the close reason: Godot drops messages that arrive with a close unread.
+func _closed_with_the_proof() -> bool:
+	return socket.get_close_reason().get_slice(" ", 0) in _server_proofs
 
 
 func _said_elsewhere() -> void:
@@ -540,21 +595,42 @@ func _handle_message(json_string: String) -> void:
 			_send_message({ "type": "pong" })
 
 		"server_ready":
-			server_named.emit(str(message.get("version", "")))
+			if str(message.get("proof", "")) in _server_proofs:
+				_proven = true
+			if _proven:
+				server_named.emit(str(message.get("version", "")))
+			else:
+				_warn_unproven()
 
 		"activity":
-			last_heard = Time.get_unix_time_from_system()
+			if _proven:
+				last_heard = Time.get_unix_time_from_system()
 
 		"tool_invoke":
-			last_heard = Time.get_unix_time_from_system()
-			var request_id: String = message.get("id", "")
-			var tool_name: String = message.get("tool", "")
-			var args: Dictionary = message.get("args", {})
-			var asked: Dictionary = message.get("asked", {})
-			tool_requested.emit(request_id, tool_name, args, asked)
+			_take_call(message)
 
 		_:
 			pass
+
+
+func _take_call(message: Dictionary) -> void:
+	var request_id: String = message.get("id", "")
+	var tool_name: String = message.get("tool", "")
+	if not _proven:
+		_warn_unproven()
+		send_tool_result(request_id, false, null, UNPROVEN_CALL % tool_name)
+		return
+	last_heard = Time.get_unix_time_from_system()
+	var args: Dictionary = message.get("args", {})
+	var asked: Dictionary = message.get("asked", {})
+	tool_requested.emit(request_id, tool_name, args, asked)
+
+
+func _warn_unproven() -> void:
+	if _told_unproven == server_url:
+		return
+	_told_unproven = server_url
+	push_warning("[gdharness] %s: %s" % [server_url, UNPROVEN_SERVER])
 
 
 func send_busy(request_id: String, tool_name: String, doing: String, mark: String) -> void:

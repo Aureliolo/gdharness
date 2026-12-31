@@ -193,8 +193,8 @@ jobs:
             "npx -y gdharness@${VERSION} upgrade" \
             '```' \
             '' \
-            'Then restart the editor so it loads the new addons, and reconnect the MCP server so' \
-            'your harness spawns this version.' \
+            'Then reconnect the MCP server so your harness spawns this version, and after that' \
+            'restart the editor so it loads the new addons.' \
             '' \
             '[Install guide](https://aureliolo.github.io/gdharness/install.html)' \
             '· [What it writes](https://aureliolo.github.io/gdharness/what-install-writes.html)' \

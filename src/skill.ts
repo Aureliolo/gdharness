@@ -64,7 +64,8 @@ what it works on, such as \`scene_node\`.
   (an older \`addonVersion\` on the same code is not stale), and \`staleNote\` says which half is behind: an editor that
   needs restarting, a project that needs the upgrade command, or a server that needs reconnecting
   in your harness. A stale editor is asked nothing but to quit, and every other call to it is
-  refused with the same note. A game's runtime addon is judged the same way, under each entry in
+  refused with the same note. After an upgrade, reconnect the MCP server first and restart the
+  editor after it. A game's runtime addon is judged the same way, under each entry in
   \`runtimes\`, and a \`runtime_*\` call to a stale game is refused with its note.
 - Start the game with \`editor_run start\`, never by spawning an engine. Whether this server starts
   it or the editor plays it, the \`debug_*\` tools reach its debugger. Its answer

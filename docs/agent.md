@@ -102,8 +102,9 @@ npx -y gdharness@<new> upgrade
 ```
 
 `upgrade` re-pins every config that already names gdharness and touches no config that does not.
-Then reconnect the MCP server, and restart an open editor with `editor_launch restart` when the
-`upgrade` output asks for it. Confirm with `editor_status`: `addonIsStale` false.
+Then reconnect the MCP server. After that, and not before, restart an open editor with
+`editor_launch restart` when the `upgrade` output asks for it. Confirm with `editor_status`:
+`addonIsStale` false.
 Skipping either step when it is needed leaves the old version answering. `addonVersion` stays at
 the older number when the editor code did not change.
 

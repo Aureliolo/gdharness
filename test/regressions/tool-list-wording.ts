@@ -107,10 +107,9 @@ export function testTheLaunchAndRunWarningsAreInTheToolList(): void {
     listedText('editor_run'),
     /A start ends the run of its project and user:\/\/ folder, and goes beside any other\./,
   );
-  assert.match(
-    serverInstructions(),
-    /The gdharness skill's tool reference and the site say what each answer field means\./,
-  );
+  const last =
+    "The resource godot://guide/tools (the gdharness skill's tool reference) and the site say what each answer field means.";
+  assert.ok(serverInstructions().endsWith(` ${last}`), serverInstructions());
 }
 
 const SAID_BEFORE_THE_CALL: readonly (readonly [string, string | undefined, RegExp])[] = [

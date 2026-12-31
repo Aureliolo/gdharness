@@ -168,6 +168,7 @@ export type IncomingMessage = ToolResultMessage | PongMessage | GodotReadyMessag
 interface ServerReadyMessage {
   type: 'server_ready';
   version: string;
+  proof?: string | undefined;
 }
 
 export type OutgoingMessage = ToolInvokeMessage | PingMessage | ActivityMessage | ServerReadyMessage;

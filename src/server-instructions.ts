@@ -17,6 +17,6 @@ export function serverInstructions(listing = ''): string {
     'Scene and resource writes go through the editor when one serves the project, else a headless engine.',
     'writtenBy says which, and alsoSaved lists lines changed on other nodes.',
     'A refusal names what would have worked.',
-    "The gdharness skill's tool reference and the site say what each answer field means.",
+    "The resource godot://guide/tools (the gdharness skill's tool reference) and the site say what each answer field means.",
   ].join(' ');
 }

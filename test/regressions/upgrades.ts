@@ -114,7 +114,7 @@ export function testAnUpgradeReadsTheEngineOutOfTheConfigItRewrites(): void {
     );
     assert.match(
       upgraded.output,
-      /1\. Nothing for the editor: none of this project is running, and the next one opened loads\n\s+these addons\./,
+      /2\. Nothing for the editor: none of this project is running, and the next one opened loads\n\s+these addons\./,
       upgraded.output,
     );
     assert.doesNotMatch(upgraded.output, /Restart/, upgraded.output);
@@ -141,23 +141,23 @@ export function testAnUpgradeReadsTheEngineOutOfTheConfigItRewrites(): void {
 export function testAnUpgradeRestartsOnlyAnEditorThatIsOpen(): void {
   assert.match(
     editorUpgradeNote(true, [41]),
-    /^ {2}1\. Nothing for the editor: this upgrade left the editor addons the same code/,
+    /^ {2}2\. Nothing for the editor: this upgrade left the editor addons the same code/,
   );
   assert.equal(
     editorUpgradeNote(false, []),
-    '  1. Nothing for the editor: none of this project is running, and the next one opened loads\n     these addons.',
+    '  2. Nothing for the editor: none of this project is running, and the next one opened loads\n     these addons.',
   );
   assert.equal(
     editorUpgradeNote(false, [41]),
-    '  1. The open editor (pid 41) is still running the addons loaded at startup. Restart with the\n     editor_launch restart tool, which closes and reopens the window.',
+    '  2. The open editor (pid 41) is still running the addons loaded at startup. Once the MCP server is\n     reconnected, restart with the editor_launch restart tool, which closes and reopens\n     the window.',
   );
   assert.match(
     editorUpgradeNote(false, [41, 57]),
-    /^ {2}1\. The open editors \(pids 41, 57\) are still running/,
+    /^ {2}2\. The open editors \(pids 41, 57\) are still running/,
   );
   assert.match(
     editorUpgradeNote(false, null),
-    /^ {2}1\. An editor of this project that is open is still running/,
+    /^ {2}2\. An editor of this project that is open is still running/,
   );
 }
 

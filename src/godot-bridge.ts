@@ -109,12 +109,20 @@ function answerWaitMs(): number {
   return waitFromEnv('GDHARNESS_ANSWER_WAIT_MS', 30_000);
 }
 
+// The editor addon stops dialling on this code only for a reason that begins with the server's proof.
+// It is not sent as a message, since Godot drops one that arrives with the close.
+function closeOneShot(socket: WebSocket, proof: string | null, said: string): void {
+  const shown = proof === null ? said : `${proof} ${said}`;
+  socket.close(ONE_SHOT_CLOSE_CODE, closeReason(shown, 'start'));
+}
+
 export class GodotBridge extends EventEmitter {
   private listeningSince: Date | null = null;
   private httpServer: http.Server | null = null;
   private godotWss: WebSocketServer | null = null;
   private socket: WebSocket | null = null;
   private keyed = false;
+  private serverProof: string | null = null;
   private portKey: string | null = null;
   private boundHost = '';
   private pingInterval: NodeJS.Timeout | null = null;
@@ -202,8 +210,8 @@ export class GodotBridge extends EventEmitter {
 
   private listenOn(port: number): Promise<void> {
     return listenOn(this.host, port, {
-      connection: (socket, keyed) => {
-        this.handleConnection(socket, keyed);
+      connection: (socket, keyed, proof) => {
+        this.handleConnection(socket, keyed, proof);
       },
       listening: (server, sockets, bound) => {
         this.listeningSince = new Date();
@@ -384,11 +392,11 @@ export class GodotBridge extends EventEmitter {
     }
   }
 
-  private handleConnection(nextSocket: WebSocket, keyed: boolean): void {
+  private handleConnection(nextSocket: WebSocket, keyed: boolean, proof: string | null): void {
     if (this.socket && this.socket.readyState !== WebSocket.CLOSED) {
       if (this.keyed || !keyed) {
         this.log('warn', 'Rejecting second Godot connection');
-        this.refuseSecondConnection(nextSocket);
+        this.refuseSecondConnection(nextSocket, proof);
         return;
       }
       this.giveWayToTheKey(this.socket);
@@ -396,6 +404,7 @@ export class GodotBridge extends EventEmitter {
 
     this.socket = nextSocket;
     this.keyed = keyed;
+    this.serverProof = proof;
     this.connectionInfo = {
       connectedAt: new Date(),
     };
@@ -434,7 +443,7 @@ export class GodotBridge extends EventEmitter {
     closeWithin(unkeyed);
   }
 
-  private refuseSecondConnection(second: WebSocket): void {
+  private refuseSecondConnection(second: WebSocket, proof: string | null): void {
     const reader = this.oneShotReader;
     if (reader === null) {
       second.close(SECOND_CONNECTION_CLOSE_CODE, 'Godot already connected');
@@ -458,7 +467,7 @@ export class GodotBridge extends EventEmitter {
       const said = `pid ${pid} was started with ${option}, which does one job and quits, so it is not an editor`;
       this.log('info', `Turning away an engine run: ${said}`);
       this.turnedAway = { pid, option, at: new Date() };
-      second.close(ONE_SHOT_CLOSE_CODE, closeReason(said, 'start'));
+      closeOneShot(second, proof, said);
     };
     const giveUp = setTimeout(() => {
       decide(null);
@@ -530,6 +539,9 @@ export class GodotBridge extends EventEmitter {
       info.addonDigest = '';
       info.editorPid = typeof message.editor_pid === 'number' ? message.editor_pid : undefined;
       info.greeted = true;
+      if (this.serverProof !== null) {
+        this.sendReady();
+      }
       this.emit('godot_connected');
       return;
     }
@@ -549,14 +561,22 @@ export class GodotBridge extends EventEmitter {
 
   private welcome(info: GodotConnectionInfo, pid: number, openedByAServer: boolean): void {
     info.greeted = true;
-    if (this.socket?.readyState === WebSocket.OPEN) {
-      this.sendMessage({ type: 'server_ready', version: SERVER_VERSION });
-    }
+    this.sendReady();
     if (!openedByAServer && this.oneShotReader !== null) {
       this.identify(pid, info, this.oneShotReader);
       return;
     }
     this.emit('godot_connected');
+  }
+
+  private sendReady(): void {
+    if (this.socket?.readyState === WebSocket.OPEN) {
+      this.sendMessage({
+        type: 'server_ready',
+        version: SERVER_VERSION,
+        proof: this.serverProof ?? undefined,
+      });
+    }
   }
 
   // An editor on another release has no key, and is let in so that quit and restart bring it into step.
@@ -808,8 +828,11 @@ export class GodotBridge extends EventEmitter {
     const said = `pid ${pid} was started with ${option}, which does one job and quits, so it is not an editor`;
     this.log('info', `Turning away an engine run: ${said}`);
     this.turnedAway = { pid, option, at: new Date() };
+    const proof = this.serverProof;
     const run = this.releaseEditor();
-    run?.close(ONE_SHOT_CLOSE_CODE, closeReason(said, 'start'));
+    if (run !== null) {
+      closeOneShot(run, proof, said);
+    }
   }
 
   private handleDisconnect(disconnectedSocket: WebSocket, reason: Error): void {

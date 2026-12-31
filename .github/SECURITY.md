@@ -16,7 +16,8 @@ things worth reporting:
 
 - The runtime bridge or the editor bridge reachable from outside the machine, or from a
   release build rather than a debug one.
-- A web page, or a program without the key, getting a call through either bridge.
+- A web page, or a program without the key, getting a call through either bridge, or getting the
+  editor addon to run one.
 - A tool doing something the caller did not ask for. Path traversal out of the project directory,
   argument injection into the Godot command line and a file written outside the project all count.
 - Anything that makes the release archive differ from what was built and attested.

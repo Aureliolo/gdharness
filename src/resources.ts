@@ -7,6 +7,7 @@ import { Refusal } from './errors.js';
 import { resolveWithinProject } from './paths.js';
 import { projectFiles } from './project-scan.js';
 import type { ProtocolServer } from './prompts.js';
+import { isRecord } from './records.js';
 
 const STATIC_RESOURCES = [
   {
@@ -71,23 +72,26 @@ export interface ResourceSources {
   readonly call: (tool: string, op: string, args: Record<string, unknown>) => Promise<string>;
 }
 
+const listedBy = (kind: string, types: string): string =>
+  `project_search lists ${kind}: leave query out, pass path "res://" and fileTypes ${types}.`;
+
 const RESOURCE_TEMPLATES = [
   {
     uriTemplate: 'godot://scene/{path}',
     name: 'Scene File',
-    description: 'Read a Godot scene (.tscn) file from the current project.',
+    description: `Read a Godot scene (.tscn) file from the current project. ${listedBy('the scenes', '["tscn"]')}`,
     mimeType: 'text/plain',
   },
   {
     uriTemplate: 'godot://script/{path}',
     name: 'GDScript File',
-    description: 'Read a GDScript (.gd) file from the current project.',
+    description: `Read a GDScript (.gd) file from the current project. ${listedBy('the scripts', '["gd"]')}`,
     mimeType: 'text/x-gdscript',
   },
   {
     uriTemplate: 'godot://resource/{path}',
     name: 'Resource File',
-    description: 'Read a project resource file (.tres, .tscn, .gd).',
+    description: `Read a project resource file (.tres, .tscn, .gd). ${listedBy('them', '["tres", "tscn", "gd"]')}`,
     mimeType: 'text/plain',
   },
 ];
@@ -416,7 +420,7 @@ function readResourceText(parsedUri: ParsedGodotUri, projectPath: string): ReadR
 
     return {
       mimeType: 'application/json',
-      text: answerJson(parsedProject),
+      text: answerJson({ projectPath, ...parsedProject }),
     };
   }
 
@@ -428,6 +432,21 @@ function readResourceText(parsedUri: ParsedGodotUri, projectPath: string): ReadR
     mimeType: parsedUri.kind === 'script' ? 'text/x-gdscript' : 'text/plain',
     text,
   };
+}
+
+function namingTheProject(text: string, projectPath: string): string {
+  let answer: unknown;
+  try {
+    answer = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  if (!isRecord(answer) || 'projectPath' in answer) {
+    return text;
+  }
+  const comma = Object.keys(answer).length === 0 ? '' : ',';
+  const inside = text.indexOf('{') + 1;
+  return `${text.slice(0, inside)}"projectPath":${JSON.stringify(projectPath)}${comma}${text.slice(inside)}`;
 }
 
 async function readAnyResource(uri: string, sources: ResourceSources): Promise<ReadResource> {
@@ -444,7 +463,11 @@ async function readAnyResource(uri: string, sources: ResourceSources): Promise<R
     const projectPath = ensureProjectPath(sources.projectPath);
     args['projectPath'] = projectPath;
     const text = await sources.call(live.tool, live.op, args);
-    return { mimeType: 'application/json', text, _meta: { 'gdharness/project': projectPath } };
+    return {
+      mimeType: 'application/json',
+      text: namingTheProject(text, projectPath),
+      _meta: { 'gdharness/project': projectPath },
+    };
   }
   const parsedUri = parseGodotUri(uri);
   const projectPath = ensureProjectPath(sources.projectPath);
