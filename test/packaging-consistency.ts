@@ -114,6 +114,7 @@ const operationsModules = [
   'scene_connections.gd',
   'scene_file_reads.gd',
   'scene_laying.gd',
+  'scene_node_paths.gd',
   'script_check.gd',
   'serialisation.gd',
   'setting_reads.gd',
