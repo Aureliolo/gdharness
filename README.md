@@ -30,7 +30,8 @@ With gdharness and its four Godot addons, two of them editor plugins, the agent 
   run to a few steps.
 - **Debug it.** Set breakpoints, step through code, read the variables in scope, and get every error
   with its file, line and backtrace. Run a snippet in the running game, or stop at the first script
-  error.
+  error. Ask why an animation does not move. Add or remove nodes, set shader parameters and
+  theme overrides, paint tiles and travel state machines in the live game.
 - **Test it.** Run the project's gdUnit4 or GUT suites and get back every case that failed, and
   assert on nodes and text in a play. From the command line, `gdharness test` splits the gdUnit4
   suites over several engines, and `gdharness playtest` runs the plays you saved. Run several
@@ -176,7 +177,7 @@ Godot before 4.7 is not tested. CI runs 4.7 and 4.8.
 
 <!-- tools:start -->
 
-32 tools with 184 ops. Every argument and answer is in the
+32 tools with 185 ops. Every argument and answer is in the
 [full tool reference](https://aureliolo.github.io/gdharness/tools.md).
 
 ### Project tools
@@ -246,7 +247,7 @@ Godot before 4.7 is not tested. CI runs 4.7 and 4.8.
 ### Runtime tools
 
 - `runtime_inspect`: The live node tree of the running game, its text, properties and performance.
-  Ops: `tree`, `text`, `find`, `rect`, `property`, `metrics`, `accessibility`.
+  Ops: `tree`, `text`, `find`, `rect`, `property`, `metrics`, `animation`, `accessibility`.
 - `runtime_invoke`: Sets properties, calls methods and runs GDScript in the running game, freezes
   and steps it. Ops: `set`, `call`, `freeze`, `step`, `resume`, `run`, `commands`, `command`,
   `result`.

@@ -7,12 +7,13 @@ const GODOT = join('src', 'godot');
 
 export const SHARED_GDSCRIPT: Readonly<Record<string, readonly string[]>> = {
   'animation_reads.gd': ['gdharness_editor'],
+  'animation_tracks.gd': ['gdharness_editor', 'gdharness_runtime'],
   'declared_values.gd': ['gdharness_editor', 'gdharness_runtime'],
   'deserialisation.gd': ['gdharness_editor', 'gdharness_runtime'],
   'file_walk.gd': ['gdharness_editor'],
   'picture_saves.gd': ['gdharness_editor', 'gdharness_runtime'],
   'property_fitting.gd': ['gdharness_editor'],
-  'property_paths.gd': ['gdharness_editor'],
+  'property_paths.gd': ['gdharness_editor', 'gdharness_runtime'],
   'property_values.gd': ['gdharness_editor'],
   'reading.gd': ['gdharness_editor', 'gdharness_runtime'],
   'resource_reads.gd': ['gdharness_editor'],

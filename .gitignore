@@ -32,6 +32,8 @@ coverage/
 # Shared GDScript helpers. The build and the suites write each from src/godot/operations. The .uid
 # beside each is tracked.
 /src/godot/addons/gdharness_editor/animation_reads.gd
+/src/godot/addons/gdharness_editor/animation_tracks.gd
+/src/godot/addons/gdharness_runtime/animation_tracks.gd
 /src/godot/addons/gdharness_editor/declared_values.gd
 /src/godot/addons/gdharness_runtime/declared_values.gd
 /src/godot/addons/gdharness_editor/deserialisation.gd
@@ -41,6 +43,7 @@ coverage/
 /src/godot/addons/gdharness_runtime/picture_saves.gd
 /src/godot/addons/gdharness_editor/property_fitting.gd
 /src/godot/addons/gdharness_editor/property_paths.gd
+/src/godot/addons/gdharness_runtime/property_paths.gd
 /src/godot/addons/gdharness_editor/property_values.gd
 /src/godot/addons/gdharness_editor/reading.gd
 /src/godot/addons/gdharness_runtime/reading.gd

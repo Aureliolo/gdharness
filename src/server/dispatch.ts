@@ -633,6 +633,13 @@ async function inspectRuntimeMore(
         },
         { tool: 'runtime_inspect', op, patience },
       );
+    case 'animation':
+      return await handleRuntimeCommand(
+        server,
+        'get_animation',
+        { ...whichGame(args), path: readNonEmptyString(args, 'nodePath') ?? '' },
+        { tool: 'runtime_inspect', op, patience },
+      );
     case 'accessibility':
       return await handleRuntimeCommand(
         server,

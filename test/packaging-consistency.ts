@@ -71,6 +71,7 @@ assert.equal(
 const operationsModules = [
   'godot_operations.gd',
   'animation_reads.gd',
+  'animation_tracks.gd',
   'audio_buses.gd',
   'class_cache.gd',
   'classdb_queries.gd',

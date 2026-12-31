@@ -24,6 +24,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       "metrics counts frames and physics steps since the start under process_frames and physics_frames. physics_steps_per_second falls below physics_ticks_per_second when a frame needs more than max_physics_steps_per_frame or the editor's Game view slows it. fps, process_time_max and physics_time are the engine's monitors over the last second. memory_static is the engine's CPU-side allocation in bytes. render_video_mem_used, render_texture_mem_used and render_buffer_mem_used are the renderer's GPU memory in bytes.",
       'metrics with frames or seconds records that stretch and answers then: frames, seconds, frame_time_median, frame_time_p99 (one frame in a hundred is slower), frame_time_worst, memory_static at start and end, max_fps, vsync and the five slowest frames. Each has at (seconds into the recording), physics_steps and physics_time, nodes_added, nodes_removed, added (what was added most, by scene or class), objects_change and memory_change. Frames of a game frozen by runtime_invoke are left out. A recording ends after 120 seconds.',
       'To act while it records, give a small timeoutMs, make the calls, then collect with runtime_invoke result. A call made meanwhile takes its own time on the frame it lands in.',
+      'animation watches for 0.3 s and writes nothing. stopped_by lists what holds it: inactive, paused, stopped or speed zero. at_start and at_end give what plays and its time. missing_tracks, moved and not_moved name what the tracks reach. mesh_mismatches lists skinned MeshInstance3D and Polygon2D nodes at odds with the driven skeleton.',
       'accessibility answers windows, each element with its role, name, value, description and placeholder. role is text for static text, button, check_box, or group for a control holding others. value_text is a range\'s spoken words, such as "75%". bounds is in the window\'s pixels. actions lists what a reader is offered (click, focus, toggle, set_value, select, expand_collapse, scroll_into_view), and focused marks the focused one.',
       'accessibility names under node the node that made each element. A part a node made of itself has part_of, the node drawn around it that holds its words, or part_of_candidates where several are. part: announcement marks the text a window announces through. An empty name reads as nothing. Static text takes its name from accessibility_update_set_value, and _note counts the text elements on screen with none.',
       "accessibility answers tooltip, the node's tooltip_text, which a Windows reader is not told. With nothing focused, the engine calls GdharnessRuntime focused. A read stopped at its deadline says which step it had reached.",
@@ -34,15 +35,15 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       pid: RUNNING_PID,
       nodePath: {
         type: 'string',
-        ops: ['tree', 'text', 'find', 'rect', 'property', 'accessibility'],
+        ops: ['tree', 'text', 'find', 'rect', 'property', 'accessibility', 'animation'],
         description:
-          'tree, find, text: start here, default /root. rect, property, accessibility: the node, "%Player" works. property also takes an engine singleton, as runtime_invoke does.',
+          'tree, find, text: start here, default /root. rect, property, accessibility, animation: the node, "%Player" works. property also takes an engine singleton.',
       },
       property: {
         type: 'string',
         ops: ['property', 'find'],
         description:
-          'Property or script constant. A colon path reads through held objects: "_game:clock:speed", "_game:run:roster:0:traits", "size:x". A call step, "get_viewport():gui_get_focus_owner()", calls an engine method marked as only reading, with literal arguments, \'get_theme_constant("separation")\'. It also calls a game method taking no arguments unless declared -> void, even one that changes the game, and runtime_wait until calls it every frame. A negative index counts from the end, and a key holding a colon is quoted, \'stock:"base:water"\'.',
+          'Property or script constant. A colon path reads through held objects: "_game:run:roster:0:traits", "size:x". A call step, "get_viewport():gui_get_focus_owner()", calls an engine method marked as only reading, with literal arguments, \'get_theme_constant("separation")\'. It also calls a game method taking no arguments unless declared -> void, even one that changes the game, and runtime_wait until calls it every frame. A negative index counts from the end, and a key holding a colon is quoted, \'stock:"base:water"\'.',
       },
       depth: {
         type: 'integer',
@@ -72,7 +73,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         type: 'string',
         ops: ['find'],
         description:
-          'Case-insensitive glob on the node name, such as "Enemy*", or alternatives split at |, such as "Enemy*|Boss". Write \\| for a bar in a name.',
+          'Case-insensitive glob on the node name, or alternatives split at |, such as "Enemy*|Boss". Write \\| for a bar in a name.',
       },
       group: { type: 'string', ops: ['find'], description: 'Group name.' },
       says: {
@@ -117,7 +118,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         type: 'integer',
         minimum: 1,
         description:
-          'After this, answers pending with a requestId, which runtime_invoke op result collects. Default 10000, accessibility 75000, a recording 130000.',
+          'After this, answers pending with a requestId, which runtime_invoke result collects. Default 10000, accessibility 75000, a recording 130000.',
       },
     },
     requires: [],
@@ -152,6 +153,11 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
         summary: 'frame time, memory, draw calls, or a recording of stutter',
         requires: [],
       },
+      animation: {
+        effect: 'read',
+        summary: 'why an animation moves nothing',
+        requires: ['nodePath'],
+      },
       accessibility: {
         effect: 'read',
         summary:
@@ -172,6 +178,7 @@ export const RUNTIME_TOOLS: readonly ToolSpec[] = [
       'A game offers a command from its own script with var gdh: Node = get_node_or_null(^"/root/GdharnessRuntime") and if gdh: gdh.call(&"add_command", "save_state", "Saves the run", save_state). Without the addon the call is skipped. commands lists each with its description and the arguments of the method given. command runs one and answers its result. It fails, with what was reported, when the command\'s script raises a script error or calls push_error.',
       'Errors raised meanwhile come back under errors and warnings. When ended_by_error_at is given, result is not a value the method returned. At most 20 errors and warnings are given, with errors_not_shown and warnings_not_shown counting the rest.',
       'A game this server started that its debugger holds is said so, with where, before a call. heldAt, the object editor_output gives, says when a call reached a breakpoint.',
+      'run, call and set also change a live game. Add a node: run scene.add_child(Timer.new()). Remove: call queue_free on it. Shader parameter: call "material:set_shader_parameter", args ["amount", 0.5]. Theme override: call add_theme_color_override, args ["font_color", "#ff0000"]. TileMapLayer cell: call set_cell, args [{"x": 1, "y": 2}, 0, {"x": 0, "y": 0}]. AnimationTree: set active true, then call "parameters/playback:travel", args ["walk"].',
       'call names under result_named the result of a method declared to return an enum, such as PROCESS_MODE_INHERIT. An Error is named as the engine words it, such as Unavailable for 2. A path that reaches no object, or an object of another class than the parameter declares, is refused. So are too few or too many arguments.',
       "run takes code as a function body, such as var p := scene.get_node('Player') then return p.position. scene is the current scene, and get_tree() and /root paths work. The node running it is freed once it answers. Errors name the line of code. timeoutMs ends its loops, drops an await still waiting, and answers timedOut. A single engine call that blocks cannot be ended, and answers pending.",
       "call checks a parameter typed as a script class without class_name as the class it extends. An object of another script passes the check and the engine refuses the call. The answer then says the method did not run, with the engine's reason.",
