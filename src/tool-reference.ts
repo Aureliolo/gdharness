@@ -140,7 +140,7 @@ function whatItCanChange(tool: ToolSpec): string {
     return tool.changes;
   }
   if (tool.callsGameCode === true) {
-    return "Can change anything, by calling a method of the game's own while it reads. Read-only mode calls none.";
+    return "Reads the game. A property path can call one of the game's own methods, which may change it. Read-only mode calls none.";
   }
   if (effectsOf(tool).every((effect) => effect === 'read')) {
     return 'Changes nothing.';
