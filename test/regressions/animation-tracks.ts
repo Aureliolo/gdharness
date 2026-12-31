@@ -659,3 +659,74 @@ export async function testAMethodKeyIsJudgedAgainstItsMethodWithNoEditor(): Prom
     );
   });
 }
+
+export async function testATrackNamingWhatTheSceneLacksIsMarked(): Promise<void> {
+  const godotPath = resolveGodotPath();
+  if (!godotPath) {
+    if (process.env['GDHARNESS_REQUIRE_GODOT']) {
+      throw new Error('GDHARNESS_REQUIRE_GODOT is set and GODOT_PATH names no existing file.');
+    }
+    console.log('missing animation track regression skipped (Godot not found)');
+    return;
+  }
+  const paths = [
+    'Body:position',
+    'Body:position:x',
+    'Body:material:shader_parameter/flash',
+    'Body:script_speed',
+    '.:position',
+    'Body:sped',
+    'Body:material:shader_parameter/gone',
+    'Bare:material:shader_parameter/flash',
+    'Gone:position',
+  ];
+  const tracks = paths
+    .map(
+      (path, at) =>
+        `tracks/${at}/type = "value"\ntracks/${at}/path = NodePath("${path}")\ntracks/${at}/keys = {\n"times": PackedFloat32Array(0),\n"transitions": PackedFloat32Array(1),\n"update": 1,\n"values": [0]\n}\n`,
+    )
+    .join('');
+  const files = {
+    'body.gd': 'extends Sprite2D\n\n@export var script_speed: float = 1.0\n',
+    'walk.tscn':
+      '[gd_scene format=3]\n\n[ext_resource type="Script" path="res://body.gd" id="1_body"]\n\n' +
+      '[sub_resource type="Shader" id="Glow"]\ncode = "shader_type canvas_item;\nuniform float flash = 0.0;\n"\n\n' +
+      '[sub_resource type="ShaderMaterial" id="Lit"]\nshader = SubResource("Glow")\n\n' +
+      `[sub_resource type="Animation" id="Walk"]\n${tracks}\n` +
+      '[sub_resource type="AnimationLibrary" id="Library"]\n_data = {\n&"walk": SubResource("Walk")\n}\n\n' +
+      '[node name="Root" type="Node2D"]\n\n[node name="Body" type="Sprite2D" parent="."]\n' +
+      'material = SubResource("Lit")\nscript = ExtResource("1_body")\n\n[node name="Bare" type="Sprite2D" parent="."]\n\n' +
+      '[node name="Player" type="AnimationPlayer" parent="."]\nlibraries/ = SubResource("Library")\n',
+  };
+  await withAnAnimationProject(godotPath, files, async ({ server, project }) => {
+    const answered = await server.request(
+      'tools/call',
+      {
+        name: 'scene_animation',
+        arguments: {
+          projectPath: project,
+          scenePath: 'walk.tscn',
+          op: 'read',
+          playerNodePath: 'Player',
+          animationName: 'walk',
+        },
+      },
+      240_000,
+    );
+    assert.deepEqual(
+      asArray(get(parseTextContent(answered), 'tracks')).map((track) => get(track, 'missing')),
+      [
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        'property sped on Body',
+        'property material:shader_parameter/gone on Body',
+        'property material:shader_parameter/flash on Bare',
+        'node Gone',
+      ],
+      textOf(answered) ?? '',
+    );
+  });
+}

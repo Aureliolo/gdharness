@@ -243,7 +243,17 @@ func read_animations(args: Dictionary) -> Dictionary:
 	if opened[1] == null:
 		return opened[2]
 	var player: AnimationPlayer = opened[1]
-	return _read_in(scene, GdhAnimationReads.animations(player, animation_name))
+	var found: Callable = func(at: String) -> Array:
+		var node: Node = scene.root.get_node_or_null(at)
+		if node == null:
+			return []
+		if node is InstancePlaceholder:
+			return [null, null]
+		return [node, node.get_script()]
+	return _read_in(
+		scene,
+		GdhAnimationReads.animations(player, animation_name, scene.path_of(player), found),
+	)
 
 
 func _read_in(scene: GdhSceneFile, answer: Dictionary) -> Dictionary:

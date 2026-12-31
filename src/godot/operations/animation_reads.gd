@@ -1,6 +1,8 @@
 extends RefCounted
 
 const GdhSceneFileReads = preload("scene_file_reads.gd")
+const GdhSceneLaying = preload("scene_laying.gd")
+const GdhPropertyPaths = preload("property_paths.gd")
 const GdhRead = preload("reading.gd")
 const GdhSerialisation = preload("serialisation.gd")
 const LOOP_MODE_NAMES: Dictionary[int, String] = {
@@ -57,9 +59,31 @@ static func scene_animations(
 	if made[0] == null:
 		return made[1]
 	var player: AnimationPlayer = made[0]
-	var answer: Dictionary = animations(player, animation_name)
+	var nodes: Dictionary = GdhSceneLaying.laid(scene_path)["nodes"]
+	var at: String = str(GdhSceneFileReads.node_in(nodes, player_path)["path"])
+	var bare: Dictionary = {}
+	var answer: Dictionary = animations(player, animation_name, at, _bare_in.bind(nodes, bare))
+	for held: Array in bare.values():
+		var node: Object = held[0]
+		if node != null:
+			node.free()
 	player.free()
 	return answer
+
+
+static func _bare_in(path: String, nodes: Dictionary, made: Dictionary) -> Array:
+	if made.has(path):
+		return made[path]
+	var read: Dictionary = GdhSceneFileReads.node_in(nodes, path)
+	if read.is_empty():
+		return []
+	var held: Array = [null, null]
+	var type: String = str(read["type"])
+	if type != "InstancePlaceholder" and ClassDB.can_instantiate(type):
+		var given: Dictionary = read["properties"]
+		held = [_given(type, str(read["name"]), given), given.get("script")]
+	made[path] = held
+	return held
 
 
 static func scene_states(
@@ -94,16 +118,24 @@ static func _bare(scene_path: String, node_path: String, kind: String) -> Array:
 	var read: Dictionary = GdhSceneFileReads.scene_node_of_kind(scene_path, node_path, kind)
 	if not read.get("ok", false):
 		return [null, read]
-	var bare: Node = ClassDB.instantiate(str(read["type"]))
-	bare.name = str(read["name"])
 	var given: Dictionary = read["properties"]
+	return [_given(str(read["type"]), str(read["name"]), given), null]
+
+
+static func _given(type: String, called: String, given: Dictionary) -> Node:
+	var bare: Node = ClassDB.instantiate(type)
+	bare.name = called
 	for property: Variant in given:
 		if str(property) != "script":
 			bare.set(str(property), given[property])
-	return [bare, null]
+	return bare
 
 
-static func animations(player: AnimationPlayer, animation_name: String) -> Dictionary:
+# found takes a path from the scene's root and answers [node, script], [] for no node there, or
+# [null, null] for one that cannot be judged.
+static func animations(
+	player: AnimationPlayer, animation_name: String, player_at: String, found: Callable
+) -> Dictionary:
 	if animation_name.is_empty():
 		var listed: Array[Dictionary] = []
 		for called: String in player.get_animation_list():
@@ -122,9 +154,94 @@ static func animations(player: AnimationPlayer, animation_name: String) -> Dicti
 	var tracks: Array[Dictionary] = []
 	var values: GdhSerialisation = GdhSerialisation.new()
 	for track: int in anim.get_track_count():
-		tracks.append(_track(anim, track, values))
+		var shaped: Dictionary = _track(anim, track, values)
+		var missing: String = _missing(anim, track, [player_at, str(player.root_node)], found)
+		if not missing.is_empty():
+			shaped["missing"] = missing
+		tracks.append(shaped)
 	answer["tracks"] = tracks
 	return answer
+
+
+static func _missing(anim: Animation, track: int, from: Array, found: Callable) -> String:
+	var path: NodePath = anim.track_get_path(track)
+	var named: String = str(path.get_concatenated_names())
+	var at: String = _from_scene_root(from + [named])
+	if at.is_empty() or path.is_absolute():
+		return ""
+	var held: Array = found.call(at)
+	if held.is_empty():
+		return "node " + named
+	var node: Node = held[0]
+	if node == null or path.get_subname_count() == 0:
+		return ""
+	var kind: int = anim.track_get_type(track)
+	var first: String = str(path.get_subname(0))
+	if kind == Animation.TYPE_BLEND_SHAPE:
+		var mesh: MeshInstance3D = node as MeshInstance3D
+		if mesh != null and mesh.find_blend_shape_by_name(first) >= 0:
+			return ""
+		return "blend shape %s on %s" % [first, named]
+	if kind in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D]:
+		var skeleton: Skeleton3D = node as Skeleton3D
+		if skeleton != null and skeleton.find_bone(first) >= 0:
+			return ""
+		return "bone %s on %s" % [first, named]
+	if kind != Animation.TYPE_VALUE and kind != Animation.TYPE_BEZIER:
+		return ""
+	var property: String = _missing_property(node, held[1], path)
+	return "" if property.is_empty() else "property %s on %s" % [property, named]
+
+
+# Empty for a path that leaves the scene, which only the running game can follow.
+static func _from_scene_root(paths: Array) -> String:
+	var walked: PackedStringArray = []
+	for path: String in paths:
+		if path.begins_with("/"):
+			return ""
+		for part: String in path.split("/", false):
+			if part == "..":
+				if walked.is_empty():
+					return ""
+				walked.remove_at(walked.size() - 1)
+			elif part != ".":
+				var _added: bool = walked.append(part)
+	return "." if walked.is_empty() else "/".join(walked)
+
+
+static func _missing_property(node: Node, script: Variant, path: NodePath) -> String:
+	var holder: Object = node
+	var walked: PackedStringArray = []
+	for index: int in path.get_subname_count():
+		var property: String = str(path.get_subname(index))
+		var _walked: bool = walked.append(property)
+		var declared: Dictionary = GdhPropertyPaths.declared_on(holder, property)
+		var attached: Script = (script if holder == node else holder.get_script()) as Script
+		# A tree lists its parameters only once it runs.
+		if holder is AnimationTree and property.begins_with("parameters/"):
+			return ""
+		if declared.is_empty() and not _script_takes(attached, property):
+			return ":".join(walked)
+		var value: Variant = holder.get(property)
+		if value is Object and value != null:
+			holder = value
+			continue
+		var empty: bool = attached == null and declared.get("type") == TYPE_OBJECT
+		if empty and index + 1 < path.get_subname_count():
+			return str(path.get_concatenated_subnames())
+		return ""
+	return ""
+
+
+static func _script_takes(script: Script, property: String) -> bool:
+	if script == null:
+		return false
+	for method: Dictionary in script.get_script_method_list():
+		if str(method.get("name", "")) in ["_get", "_set"]:
+			return true
+	return script.get_script_property_list().any(
+		func(declared: Dictionary) -> bool: return str(declared.get("name", "")) == property
+	)
 
 
 static func no_animation(player: AnimationPlayer, called: String, animation_name: String) -> String:
