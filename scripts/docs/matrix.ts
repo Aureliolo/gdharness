@@ -65,10 +65,6 @@ function breakable(html: string): string {
   return html.replace(/>[^<]*/g, (text) => text.replaceAll('/', '/<wbr>'));
 }
 
-function sizedImages(html: string): string {
-  return html.replaceAll('<img ', '<img width="72" height="20" loading="lazy" ');
-}
-
 function renderCell(cell: Cell, ours: boolean): string {
   const classes = [cell.mark?.mark, ours ? 'us' : undefined].filter((name) => name !== undefined);
   const mark =
@@ -87,7 +83,7 @@ export function renderMatrix(matrix: Matrix, label: string): string {
   const ours = matrix.columns.map((column) => column.name === OURS);
   const heads = matrix.columns.map(
     (column, index) =>
-      `<th scope="col"${ours[index] === true ? ' class="us"' : ''}>${sizedImages(breakable(`>${inline(column.heading.replaceAll('**', ''))}`).slice(1))}</th>`,
+      `<th scope="col"${ours[index] === true ? ' class="us"' : ''}>${breakable(`>${inline(column.heading.replaceAll('**', ''))}`).slice(1)}</th>`,
   );
   const rows = matrix.rows.map(
     (row) =>

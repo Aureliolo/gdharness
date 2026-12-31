@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import process from 'node:process';
 import pkg from '../package.json' with { type: 'json' };
+import { withCompareCounts } from '../scripts/docs/compare-counts.js';
+import { withReadmeTools } from '../scripts/docs/readme-tools.js';
 import serverManifest from '../server.json' with { type: 'json' };
 import { HARNESSES } from '../src/harnesses.js';
 import { PROMPT_SPECS } from '../src/prompts.js';
@@ -92,6 +94,17 @@ assert.equal(
   `>=${claimed(/Runs under Bun ([\d.]+)/, 'the Bun version it runs under')}.0`,
   pkg.engines.bun,
   'the README Bun version should be the one package.json names',
+);
+assert.equal(
+  withReadmeTools(readme),
+  readme,
+  'the README tool list is stale: run bun scripts/docs/readme-tools.ts',
+);
+const compare = readFileSync(new URL('../docs/compare.md', import.meta.url), 'utf8');
+assert.equal(
+  withCompareCounts(compare),
+  compare,
+  'the counts in docs/compare.md are stale: run bun scripts/docs/compare-counts.ts',
 );
 const WRITTEN_COUNTS: readonly [string, RegExp, number][] = [
   [

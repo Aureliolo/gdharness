@@ -17,6 +17,8 @@ const archivePath = path.join(root, 'dist', archiveName);
 const checksumPath = `${archivePath}.sha256`;
 const mcpbName = `${pkg.name}-${pkg.version}.mcpb`;
 
+const addonZipName = `${pkg.name}-addons-${pkg.version}.zip`;
+
 // GNU tar reads "C:\..." as a remote host spec, so it is handed a relative posix path.
 const archiveArg = `dist/${archiveName}`;
 
@@ -28,7 +30,7 @@ assert.equal(
 assert.equal(await Bun.file(checksumPath).exists(), true, `${archiveName}.sha256 should exist`);
 assert.deepEqual(
   (await readdir(path.join(root, 'dist'))).toSorted(),
-  [mcpbName, archiveName, `${archiveName}.sha256`],
+  [addonZipName, `${addonZipName}.sha256`, mcpbName, archiveName, `${archiveName}.sha256`].toSorted(),
   'release packing should remove stale version artifacts',
 );
 
@@ -320,4 +322,33 @@ for (const needed of [
   'build/keeper.js',
 ]) {
   assert.ok(bundleFiles.has(needed), `the bundle should hold ${needed}`);
+}
+
+const addonZip = await readFile(path.join(root, 'dist', addonZipName));
+assert.equal(
+  (await readFile(path.join(root, 'dist', `${addonZipName}.sha256`), 'utf8')).trim(),
+  `${createHash('sha256').update(addonZip).digest('hex')}  ${addonZipName}`,
+  'SHA-256 sidecar should match the addon zip',
+);
+const stamped = ['auto_reload', 'gdharness_editor', 'gdharness_runtime', 'gdharness_tests'];
+assert.deepEqual(
+  bundled('-Z1', `dist/${addonZipName}`).trim().split('\n').toSorted(),
+  [
+    ...archiveEntries
+      .filter((entry) => entry.startsWith('package/build/godot/addons/') && !entry.endsWith('/'))
+      .map((entry) => entry.slice('package/build/godot/'.length)),
+    ...stamped.map((addon) => `addons/${addon}/.gdharness-version`),
+    'addons/gdharness_editor/.gdharness-digest',
+    'addons/gdharness_runtime/.gdharness-digest',
+    'addons/gdharness_editor/LICENSE',
+    'addons/gdharness_editor/README.md',
+  ].toSorted(),
+  "the addon zip should hold the package's addons, their marks, the licence and the README",
+);
+for (const addon of stamped) {
+  assert.equal(
+    bundled('-p', `dist/${addonZipName}`, `addons/${addon}/.gdharness-version`).trim(),
+    pkg.version,
+    `${addon} in the addon zip carries the release version`,
+  );
 }

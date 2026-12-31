@@ -49,14 +49,14 @@ sha256sum --check gdharness-<version>.tgz.sha256
 ## OpenSSF Scorecard
 
 The [published score](https://scorecard.dev/viewer/?uri=github.com/Aureliolo/gdharness) has
-checks that cannot reach 10 while gdharness has one maintainer. They stay low on
-purpose rather than being satisfied by an account that approves without reading:
+checks that need a second reviewer to reach 10. They stay low on purpose rather than being satisfied
+by an account that approves without reading:
 
 - **Code-Review** counts changesets approved by someone other than their author.
 - **Branch-Protection** scores in tiers. Every tier past the first needs required approvals.
 - **Contributors** counts the organisations behind recent committers.
 
-Everything else a single maintainer can enforce on `main` is on. It covers pull requests, the
+Everything else that needs no second reviewer is on for `main`. It covers pull requests, the
 required checks, up-to-date branches and dismissing stale reviews. Force pushes and deletion are
 refused, with administrators bound by all of it. Last-push approval is off, because it blocks a
 merge nobody else has approved even when no approvals are required.
