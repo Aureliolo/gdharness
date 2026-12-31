@@ -74,7 +74,7 @@ const COMMON = [
 const DIFFERENCES = 4;
 
 const SUM =
-  'Eight features, the most common first, for gdharness and the five others with the most GitHub stars of the {{servers}} servers compared, with Godot MCP Pro in its free edition.';
+  'Eight features, the most common first, for gdharness and the five other well known servers of the {{servers}} compared, with Godot MCP Pro in its free edition.';
 
 const FIRST_STEPS = [
   'Run the command in your project folder.',

@@ -45,7 +45,7 @@ const SAYS: Readonly<Record<string, string>> = {
   debug_objects: 'Memory leak checks: object snapshots that show what stays alive',
 };
 
-function wrapped(text: string): string {
+export function wrapped(text: string): string {
   const lines: string[] = [];
   let line = '-';
   for (const word of text.split(' ')) {

@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import { wrapped } from './readme-tools.js';
 
 const ROWS = [
   'Click a button by its text',
@@ -30,7 +31,12 @@ export function withCompareCounts(page: string): string {
   if (at !== ROWS.length) {
     throw new Error(`docs/compare.md states ${at} counts and ${ROWS.length} are expected`);
   }
-  return written;
+  const [head = '', rest = ''] = written.split('## Why gdharness');
+  const [why = '', ...after] = rest.split('\n## ');
+  const reflowed = why.replace(/^- [^\n]*(\n {2}[^\n]*)*/gm, (point) =>
+    wrapped(point.slice(2).split(/\s+/).join(' ')),
+  );
+  return [`${head}## Why gdharness${reflowed}`, ...after].join('\n## ');
 }
 
 if (import.meta.main) {
