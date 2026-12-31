@@ -143,7 +143,8 @@ Then tell me what is left for me to do.
   out of it, since it holds this PC's paths.
 - **You can hold it back.** Tools that only read are marked read-only. Allow those, and have your
   agent ask before the rest. `GDHARNESS_READ_ONLY=1` in the server's `env` refuses every change
-  ([read-only mode](docs/install.md#read-only-mode-and-protected-folders)). **Pause agent** in the
+  ([read-only mode](docs/install.md#read-only-mode-and-protected-folders),
+  [every setting](docs/install.md#settings)). **Pause agent** in the
   editor's gdharness dock refuses every call that writes or runs something in that project until you
   turn it off.
 - **It listens on your own machine only,** unless you set another address. A web page cannot
