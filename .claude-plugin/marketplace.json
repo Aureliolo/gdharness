@@ -8,7 +8,7 @@
     {
       "name": "gdharness",
       "source": "./plugins/gdharness",
-      "description": "Godot MCP server: agents read, run, test and debug a Godot 4.7 project, and each edit of a .gd file is compiled."
+      "description": "Godot MCP server: agents build, run, test and debug a Godot 4.7 project, and each edit of a .gd file is compiled."
     }
   ]
 }

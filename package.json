@@ -3,7 +3,7 @@
   "version": "1.4.77",
   "packageManager": "bun@1.5.0",
   "mcpName": "io.github.Aureliolo/gdharness",
-  "description": "Free, open source Godot MCP server and CLI. An AI coding agent can playtest and debug a Godot 4.7+ game: screenshots, simulate input, click, breakpoints, gdUnit4 and GUT tests, live editor plugin, C#, undo. No telemetry.",
+  "description": "Free, open source Godot MCP server and CLI. An AI coding agent builds scenes, tilemaps and scripts in your Godot 4.7+ editor, then plays, tests and debugs the game: screenshots, simulate input, breakpoints, gdUnit4, GUT, C#, undo. No telemetry.",
   "type": "module",
   "bin": {
     "gdharness": "build/cli.js"
@@ -124,6 +124,9 @@
     "tilemap",
     "csharp",
     "simulate-input",
-    "editor-plugin"
+    "editor-plugin",
+    "godot-ai",
+    "godot-editor",
+    "level-design"
   ]
 }

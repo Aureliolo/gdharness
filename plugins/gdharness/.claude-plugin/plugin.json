@@ -1,7 +1,7 @@
 {
   "name": "gdharness",
   "version": "1.4.77",
-  "description": "Godot MCP server: agents read, run, test and debug a Godot 4.7 project, and each edit of a .gd file is compiled.",
+  "description": "Godot MCP server: agents build, run, test and debug a Godot 4.7 project, and each edit of a .gd file is compiled.",
   "author": {
     "name": "Aureliolo",
     "url": "https://github.com/Aureliolo"
