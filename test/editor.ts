@@ -48,6 +48,7 @@ import {
   testValuesSurviveBeingRead,
 } from './editor/node-values-and-signals.js';
 import { testEditorSettingsMessagesAndThePanel } from './editor/panel.js';
+import { testCodeWithNoSceneReachesTheEditorAndItsPauseSwitch } from './editor/pause-and-run.js';
 import {
   testAnEditDoesNotReachTheRunningGame,
   testAPlayedGameIsProfiled,
@@ -238,6 +239,10 @@ async function main(): Promise<void> {
     ['testAutoReloadLeavesAGoneScene', testAutoReloadLeavesAGoneScene],
     ['testTheOpenEditorIsReadAndDriven', testTheOpenEditorIsReadAndDriven],
     ['testEditorSettingsMessagesAndThePanel', testEditorSettingsMessagesAndThePanel],
+    [
+      'testCodeWithNoSceneReachesTheEditorAndItsPauseSwitch',
+      testCodeWithNoSceneReachesTheEditorAndItsPauseSwitch,
+    ],
     ['testAShownSceneIsSavedAsTheEditorHoldsIt', testAShownSceneIsSavedAsTheEditorHoldsIt],
     ['testACaptureOfASceneThatDoesNotLoadIsRefusedFirst', testACaptureOfASceneThatDoesNotLoadIsRefusedFirst],
     ['testASaveFromTheEditorIsAskedByName', testASaveFromTheEditorIsAskedByName],

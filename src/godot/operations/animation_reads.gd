@@ -216,7 +216,10 @@ static func _missing_property(node: Node, script: Variant, path: NodePath) -> St
 		var property: String = str(path.get_subname(index))
 		var _walked: bool = walked.append(property)
 		var declared: Dictionary = GdhPropertyPaths.declared_on(holder, property)
-		var attached: Script = (script if holder == node else holder.get_script()) as Script
+		var held: Variant = script if holder == node else holder.get_script()
+		var attached: Script = null
+		if held is Script:
+			attached = held
 		# A tree lists its parameters only once it runs.
 		if holder is AnimationTree and property.begins_with("parameters/"):
 			return ""
