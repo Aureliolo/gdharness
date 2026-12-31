@@ -128,7 +128,12 @@ function scoreOf(cells: readonly (Cell | undefined)[]): number {
   }, 0);
 }
 
-export function commonOf(matrix: Matrix, common: readonly Common[], rivals: number): Matrix {
+export function commonOf(
+  matrix: Matrix,
+  common: readonly Common[],
+  rivals: number,
+  without: readonly string[],
+): Matrix {
   const ours = matrix.columns.findIndex((column) => column.name === OURS);
   const others = matrix.columns.map((_, index) => index).filter((index) => index !== ours);
   const rows = common.map(({ label, of, needs }) => {
@@ -148,7 +153,8 @@ export function commonOf(matrix: Matrix, common: readonly Common[], rivals: numb
     return { label, cells };
   });
   const spread = (row: Row): number => scoreOf(others.map((index) => row.cells[index]));
-  const kept = [ours, ...others.slice(0, rivals)].filter((index) => index >= 0);
+  const shown = others.filter((index) => !without.includes(matrix.columns[index]?.name ?? ''));
+  const kept = [ours, ...shown.slice(0, rivals)].filter((index) => index >= 0);
   return {
     corner: matrix.corner,
     columns: kept.flatMap((index) => matrix.columns[index] ?? []),
