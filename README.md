@@ -92,7 +92,7 @@ You need Godot 4.7 or newer, and Node 22 or newer. C# needs the .NET build of Go
 the .NET SDK, version 10 for Godot 4.8. In your project folder, run:
 
 ```bash
-npx -y gdharness@1.4.79 setup
+npx -y gdharness@1.4.80 setup
 ```
 
 It finds the harnesses you have and asks before writing their config.
@@ -128,7 +128,7 @@ https://aureliolo.github.io/gdharness/agent.md. Set it up for the agent you are.
 Then tell me what is left for me to do.
 ```
 
-`npx -y gdharness@1.4.79 doctor` checks the install and names each problem.
+`npx -y gdharness@1.4.80 doctor` checks the install and names each problem.
 
 For a shorter tool list, set `GDHARNESS_TOOLS` in the server's `env` to `lean` or to family names:
 [listing fewer tools](docs/install.md#listing-fewer-tools).
@@ -139,18 +139,18 @@ For a shorter tool list, set `GDHARNESS_TOOLS` in the server's `env` to `lean` o
   PowerShell that is `$env:GODOT_PATH = "C:\path\to\godot.exe"`, on macOS or Linux
   `export GODOT_PATH=/path/to/godot`.
 - **An addon fails to load, or the editor's is on another version.** Run
-  `npx -y gdharness@1.4.79 upgrade` in the project, reconnect the MCP server, then restart the
+  `npx -y gdharness@1.4.80 upgrade` in the project, reconnect the MCP server, then restart the
   editor.
 - **Script tools answer for another project.** Two editors opened by hand share Godot's ports. Close
   one, or let the agent open it with `editor_launch`.
   [Why](docs/connections.md#godots-three-editor-ports-are-per-machine).
-- **Anything else.** `npx -y gdharness@1.4.79 doctor --report` writes a report to put in an issue.
+- **Anything else.** `npx -y gdharness@1.4.80 doctor --report` writes a report to put in an issue.
 
 ## What it can reach on your machine
 
 - **Setup is one command, and so is taking it out.** `setup` writes no harness config outside
   the project without a flag or your yes. It keeps a cache folder of its own.
-  `npx -y gdharness@1.4.79 uninstall` removes the addons, the settings and its own config entries.
+  `npx -y gdharness@1.4.80 uninstall` removes the addons, the settings and its own config entries.
 - **It has the rights of your account.** The agent can change the project's files, start Godot and
   run your game's code. No tool runs a shell command, but code run in Godot can do what you can. Keep
   the project in git, as with any coding agent, and keep your agent's config, such as `.mcp.json`,
