@@ -496,3 +496,83 @@ export async function testAKeptSetOverItsCeilingLosesTheFilesWrittenLongestAgo()
     rmSync(scratch, { recursive: true, force: true });
   }
 }
+
+function keptFile(home: string, name: string): string {
+  const [key] = readdirSync(join(home, 'pipeline-caches'));
+  return join(home, 'pipeline-caches', key ?? '', 'shader_cache', name);
+}
+
+const SEEDED = join('Godot', 'app_userdata', 'Game', 'shader_cache', 'a.bin');
+
+export async function testASeededShaderFileIsTheKeptOneAndRemovingItLeavesIt(): Promise<void> {
+  const { scratch, home, project, godot } = pipelineScratch();
+  try {
+    await keepPipelineCache(shaderRunIn(join(scratch, 'one'), { 'a.bin': 'aaaa' }), project, godot, home);
+    const first = join(scratch, 'first', 'user');
+    const second = join(scratch, 'second', 'user');
+    await seedPipelineCache(first, project, godot, home);
+    await seedPipelineCache(second, project, godot, home);
+    const kept = statSync(keptFile(home, 'a.bin'), { bigint: true });
+    assert.equal(statSync(join(first, SEEDED), { bigint: true }).ino, kept.ino);
+    assert.equal(statSync(join(second, SEEDED), { bigint: true }).ino, kept.ino);
+    rmSync(first, { recursive: true, force: true });
+    assert.equal(readFileSync(keptFile(home, 'a.bin'), 'utf8'), 'aaaa');
+    assert.equal(readFileSync(join(second, SEEDED), 'utf8'), 'aaaa');
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+export async function testAShaderFileThatCannotBeLinkedIsCopied(): Promise<void> {
+  const { scratch, home, project, godot } = pipelineScratch();
+  try {
+    await keepPipelineCache(shaderRunIn(join(scratch, 'one'), { 'a.bin': 'aaaa' }), project, godot, home);
+    const user = join(scratch, 'next', 'user');
+    await seedPipelineCache(user, project, godot, home, undefined, () => {
+      throw Object.assign(new Error('another drive'), { code: 'EXDEV' });
+    });
+    assert.equal(readFileSync(join(user, SEEDED), 'utf8'), 'aaaa');
+    assert.notEqual(
+      statSync(join(user, SEEDED), { bigint: true }).ino,
+      statSync(keptFile(home, 'a.bin'), { bigint: true }).ino,
+    );
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+export async function testASwapRefusedPastItsWaitLeavesTheKeptCacheAsItWas(): Promise<void> {
+  const { scratch, home, project, godot } = pipelineScratch();
+  try {
+    await keepPipelineCache(shaderRunIn(join(scratch, 'one'), { 'a.bin': 'aaaa' }), project, godot, home);
+    const [key] = readdirSync(join(home, 'pipeline-caches'));
+    for (const refused of ['the kept folder', 'the new one'] as const) {
+      let old = '';
+      const kept = await keepPipelineCache(
+        shaderRunIn(join(scratch, 'two'), { 'a.bin': 'NEW', 'b.bin': 'bb' }),
+        project,
+        godot,
+        home,
+        {},
+        cpSync,
+        (from, to) => {
+          const aside = basename(from) === key;
+          old = aside ? to : old;
+          const building = basename(to) === key && from !== old;
+          if (refused === 'the kept folder' ? aside : building) {
+            throw Object.assign(new Error('held'), { code: 'EPERM' });
+          }
+          renameSync(from, to);
+        },
+      );
+      assert.equal(kept, null, refused);
+      assert.deepEqual(
+        await shadersSeededFor(scratch, refused, project, godot, home),
+        { 'a.bin': 'aaaa' },
+        refused,
+      );
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
