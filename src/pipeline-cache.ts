@@ -17,7 +17,7 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
-import { copyFile, cp, rm } from 'node:fs/promises';
+import { copyFile, rm } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { cacheHome } from './cache-home.js';
@@ -47,7 +47,7 @@ function pipelineFilesIn(folder: string): string[] {
 
 const DEPTH = 4;
 
-const SHADER_CEILING = 1024 ** 3;
+const SHADER_CEILING = 4 * 1024 ** 3;
 
 const RECORD = 'kept.json';
 
@@ -243,6 +243,7 @@ export async function seedPipelineCache(
   godotPath: string,
   home: string = cacheHome(),
   copy: SeedCopy = copyFile,
+  link: LinkFile = linkSync,
 ): Promise<SeededFiles> {
   const seeded: Record<string, Stamp> = {};
   const kept = keptFor(projectPath, home);
@@ -276,7 +277,7 @@ export async function seedPipelineCache(
     });
     if (taken !== null) {
       const shaders = join(user, taken.where);
-      await cp(join(taken.from, NAME), shaders, { recursive: true });
+      await seededTree(join(taken.from, NAME), shaders, link);
       const into = join(dirname(shaders), PIPELINES);
       for (const file of pipelineFilesIn(join(taken.from, PIPELINES))) {
         mkdirSync(into, { recursive: true });
@@ -316,14 +317,40 @@ function linkedTree(from: string, to: string): void {
     if (entry.isDirectory()) {
       linkedTree(source, target);
     } else if (entry.isFile()) {
+      linked(source, target);
+    }
+  }
+}
+
+function linked(source: string, target: string): void {
+  try {
+    linkSync(source, target);
+  } catch {
+    copyFileSync(source, target);
+  }
+}
+
+// Godot writes a shader file in place only after failing to load it, so a link is safe to hand a run.
+async function seededTree(from: string, to: string, link: LinkFile): Promise<void> {
+  mkdirSync(to, { recursive: true });
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const source = join(from, entry.name);
+    const target = join(to, entry.name);
+    if (entry.isDirectory()) {
+      await seededTree(source, target, link);
+    } else if (entry.isFile()) {
+      // Removed first: a copy onto a file already linked would write into the kept one.
+      rmSync(target, { force: true });
       try {
-        linkSync(source, target);
+        link(source, target);
       } catch {
-        copyFileSync(source, target);
+        await copyFile(source, target);
       }
     }
   }
 }
+
+type LinkFile = (from: string, to: string) => void;
 
 type SeedCopy = (from: string, to: string) => Promise<void>;
 
@@ -423,16 +450,7 @@ export async function keepPipelineCache(
     }
     const held = await underLock(`${kept}.lock`, () => {
       const run = { files, all, left, vulkan, copy, shaders, ceiling, complete: verdict.whole };
-      if (!settled(kept, building, made, run)) {
-        return true;
-      }
-      rmSync(kept, { recursive: true, force: true });
-      try {
-        renamed(building, kept, rename);
-      } catch {
-        return false;
-      }
-      return true;
+      return !settled(kept, building, made, run) || swapped(building, kept, rename);
     });
     rmSync(building, { recursive: true, force: true });
     forgetUnused(home);
@@ -441,6 +459,33 @@ export async function keepPipelineCache(
     // Not kept, so the next run builds its pipelines again.
     return null;
   }
+}
+
+// Windows refuses to rename a folder while a run reads a file linked into it.
+function swapped(building: string, kept: string, rename: RenameFile): boolean {
+  const old = `${building}0`;
+  const had = existsSync(kept);
+  try {
+    if (had) {
+      renamed(kept, old, rename);
+    }
+  } catch {
+    return false;
+  }
+  try {
+    renamed(building, kept, rename);
+  } catch {
+    if (had) {
+      renamed(old, kept, rename);
+    }
+    return false;
+  }
+  try {
+    rmSync(old, { recursive: true, force: true });
+  } catch {
+    // Left for a later keep to sweep.
+  }
+  return true;
 }
 
 const CLAIM = '.gdharness-seed';
@@ -582,12 +627,13 @@ function settled(kept: string, building: string, made: Kept, run: Run): boolean 
     return true;
   }
   const shaders = join(building, NAME);
-  renamed(join(kept, NAME), shaders);
+  linkedTree(join(kept, NAME), shaders);
   for (const path of verdict.add) {
     mkdirSync(dirname(join(shaders, path)), { recursive: true });
     if (existsSync(join(added, path))) {
       renamed(join(added, path), join(shaders, path));
     } else {
+      rmSync(join(shaders, path), { force: true });
       cpSync(join(run.left, path), join(shaders, path));
     }
   }
@@ -595,7 +641,7 @@ function settled(kept: string, building: string, made: Kept, run: Run): boolean 
   for (const file of pipelineFilesIn(join(kept, PIPELINES))) {
     if (!run.files.includes(file)) {
       mkdirSync(join(building, PIPELINES), { recursive: true });
-      renamed(join(kept, PIPELINES, file), join(building, PIPELINES, file));
+      linked(join(kept, PIPELINES, file), join(building, PIPELINES, file));
     }
   }
   const record = keptRecord(kept);

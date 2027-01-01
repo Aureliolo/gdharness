@@ -130,13 +130,15 @@ its shader cache there, in `user://shader_cache`, and the Vulkan driver's pipeli
 with the caches the project's last run left, when the same engine build made them, so a drawing
 suite does not build every shader and pipeline again. A headless suite's engine draws nothing, so
 it is given no cache and leaves none. The engines of a run seed at the same time,
-since each links the kept set's files aside under the cache's lock and copies them after. The build
+since each links the kept set's files aside under the cache's lock and seeds from those after. A run's
+shader files are hard links to the kept ones, or copies where a link cannot be made, and its
+pipeline files are copies. The build
 is the engine file's bytes, so a checkout that carries its own copy of the same Godot gets the seed
 too. Each release whose record
 reads differently keeps a set of its own, so a gate trying a newer release beside builders on an
 older one does not undo either. The shader files of every run are kept in gdharness's cache
 folder as a union: a run adds each shader file the kept set lacks, and a
-file both hold at different sizes is the run's copy. Past 1 GB of shader files, a keep drops the ones
+file both hold at different sizes is the run's copy. Past 4 GB of shader files, a keep drops the ones
 written longest ago. There is one set per project identity: the name
 and user folder settings the engine picks `user://` by.
 Two checkouts of one game, such as a fresh temporary folder each night, share one cache. A project
