@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "npx -y gdharness@1.4.80 hook",
+            "command": "npx -y gdharness@1.4.81 hook",
             "timeout": 120
           }
         ]
