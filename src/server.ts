@@ -51,6 +51,7 @@ import {
   tellTheEditorItIsInUse,
 } from './server/handover.js';
 import { HeadlessState } from './server/headless-ops.js';
+import { packUnreadRuns } from './server/idle-runs.js';
 import { ClassCacheState } from './server/import-scan.js';
 import { AdapterState } from './server/language-servers.js';
 import { ourProject } from './server/run-identity.js';
@@ -221,6 +222,7 @@ export class GodotServer {
     console.error('gdharness running on stdio');
     tellTheEditorItIsInUse(this);
     stopForgottenGames(this);
+    packUnreadRuns(this);
     void this.locator.find().then((located) => {
       console.error(
         located.ok
