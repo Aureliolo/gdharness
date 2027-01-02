@@ -517,8 +517,9 @@ set. Its `history` folder holds the copies `resource_edit restore` reads.
 
 `uninstall` also leaves what gdharness wrote to the system's temporary folder, `%TEMP%` on Windows.
 The `gdharness` folder there holds run logs and `servers.log`. Where `XDG_RUNTIME_DIR` is set, that
-folder is under it instead. On Windows `gdharness-desktop-<code>.exe` and
-`gdharness-processes-<code>.dll` sit in the temporary folder too. All of them are safe to delete once
+folder is under it instead. On Windows `gdharness-desktop-<code>.exe`,
+`gdharness-processes-<code>.exe` and `gdharness-processes-<code>.dll` sit in the temporary folder
+too. All of them are safe to delete once
 no gdharness server, game or editor is running.
 
 A machine-wide config may be serving another project, so it is named rather than edited:

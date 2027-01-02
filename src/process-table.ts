@@ -1,11 +1,13 @@
 import { tmpdir } from 'node:os';
 import { CompiledHelper, HELPER_COMPILE_MS } from './compiled-helper.js';
-import { askWindows } from './windows-ask.js';
+import { type ChildProcessWithoutNullStreams, spawnHidden } from './spawn.js';
+import { askWindows, LineHelper, WindowsAskRefused } from './windows-ask.js';
 
 const SOURCE = String.raw`
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -485,6 +487,61 @@ public static class GdhProcessTable
         return said;
     }
 
+    private static string Said(string call)
+    {
+        int open = call.IndexOf('(');
+        string name = call.Substring(0, open);
+        string[] given = call.Substring(open + 1, call.Length - open - 2).Split(new char[] { '\'' }, StringSplitOptions.RemoveEmptyEntries);
+        string listed = given.Length > 0 ? given[0] : "";
+        switch (name)
+        {
+            case "Table": return Table();
+            case "Starts": return Starts(listed);
+            case "One": return One(int.Parse(listed, CultureInfo.InvariantCulture));
+            case "HeldBy": return HeldBy(listed);
+            case "ProcessorSecondsOf": return ProcessorSecondsOf(listed);
+            case "CommitLeft": return CommitLeft();
+            case "HoldChildren": return HoldChildren(int.Parse(listed, CultureInfo.InvariantCulture));
+            case "WaitFor": return WaitFor(int.Parse(listed, CultureInfo.InvariantCulture));
+            case "ExitTimeOf":
+                string[] two = listed.Split(',');
+                return ExitTimeOf(int.Parse(two[0], CultureInfo.InvariantCulture), long.Parse(two[1], CultureInfo.InvariantCulture));
+            default: throw new InvalidOperationException("no question is called " + name);
+        }
+    }
+
+    private static void Reply(Stream output, string line)
+    {
+        byte[] bytes = Encoding.ASCII.GetBytes(line + "\n");
+        output.Write(bytes, 0, bytes.Length);
+        output.Flush();
+    }
+
+    // Each line in is a number and a call in base64, each line out the number, OK or ERR, and the
+    // answer in base64, as windows-ask.ts reads it. The first line says the program runs at all.
+    public static void Main()
+    {
+        StreamReader input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
+        Stream output = Console.OpenStandardOutput();
+        Reply(output, "0 READY");
+        for (string line = input.ReadLine(); line != null; line = input.ReadLine())
+        {
+            string[] parts = line.Split(' ');
+            string tag = "OK";
+            string said;
+            try
+            {
+                said = Said(Encoding.UTF8.GetString(Convert.FromBase64String(parts[1])));
+            }
+            catch (Exception e)
+            {
+                tag = "ERR";
+                said = e.Message;
+            }
+            Reply(output, parts[0] + " " + tag + " " + Convert.ToBase64String(new UTF8Encoding(false).GetBytes(said)));
+        }
+    }
+
     public static string WaitFor(int pid)
     {
         IntPtr handle;
@@ -501,14 +558,118 @@ public static class GdhProcessTable
 
 const TABLE = new CompiledHelper('process table', 'gdharness-processes', SOURCE, { cached: true });
 
+const PROGRAM = new CompiledHelper('process helper', 'gdharness-processes', SOURCE, {
+  program: true,
+  cached: true,
+});
+
+const PROGRAM_IDLE = { ms: 5000 };
+
 export class ProcessTableUnbuilt extends Error {}
 
+export function processHelperAssembly(directory = tmpdir()): string {
+  return PROGRAM.assembly(directory);
+}
+
 export function ensureProcessTable(wait = true): Promise<string | null> {
-  return TABLE.ensure(tmpdir(), HELPER_COMPILE_MS, wait);
+  return PROGRAM.ensure(tmpdir(), HELPER_COMPILE_MS, wait);
+}
+
+// A program that could not be compiled or was refused is not tried again by this process.
+let refused = false;
+
+async function tableProgram(): Promise<string | null> {
+  if (process.platform !== 'win32' || refused) {
+    return null;
+  }
+  refused = (await ensureProcessTable()) !== null;
+  return refused ? null : PROGRAM.assembly();
+}
+
+function startProgram(): ChildProcessWithoutNullStreams {
+  return spawnHidden(PROGRAM.assembly(), [], { cwd: tmpdir() });
+}
+
+const program = new LineHelper('the process helper', startProgram, PROGRAM_IDLE);
+
+export interface TableSession {
+  ask(call: string): Promise<string | null>;
+  end(): void;
+  kill(): void;
+}
+
+// A program of its own for calls that block until a process ends, and for what it holds between them.
+export async function tableSession(): Promise<TableSession | null> {
+  if ((await tableProgram()) === null) {
+    return null;
+  }
+  let child: ChildProcessWithoutNullStreams;
+  try {
+    child = startProgram();
+  } catch {
+    refused = true;
+    return null;
+  }
+  let buffered = '';
+  let waiting: ((line: string | null) => void) | null = null;
+  const lines: string[] = [];
+  let closed = false;
+  const heard = (): Promise<string | null> =>
+    new Promise((resolve) => {
+      const line = lines.shift();
+      if (line !== undefined || closed) {
+        resolve(line ?? null);
+      } else {
+        waiting = resolve;
+      }
+    });
+  const wake = (): void => {
+    const take = waiting;
+    if (take !== null) {
+      waiting = null;
+      take(lines.shift() ?? null);
+    }
+  };
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (chunk: string) => {
+    buffered += chunk;
+    for (let end = buffered.indexOf('\n'); end !== -1; end = buffered.indexOf('\n')) {
+      lines.push(buffered.slice(0, end).trim());
+      buffered = buffered.slice(end + 1);
+      wake();
+    }
+  });
+  child.stderr.resume();
+  child.stdin.on('error', () => {
+    // Its exit answers the call.
+  });
+  const gone = (): void => {
+    closed = true;
+    wake();
+  };
+  child.once('close', gone);
+  child.once('error', gone);
+  if ((await heard()) === null) {
+    refused = true;
+    return null;
+  }
+  return {
+    async ask(call) {
+      child.stdin.write(`1 ${Buffer.from(call, 'utf8').toString('base64')}\n`);
+      const [, tag, body] = (await heard())?.split(' ') ?? [];
+      return tag === 'OK' ? Buffer.from(body ?? '', 'base64').toString('utf8') : null;
+    },
+    end() {
+      child.stdin.end();
+    },
+    kill() {
+      child.kill();
+    },
+  };
 }
 
 export async function loadingTheTable(): Promise<string> {
-  const failed = await ensureProcessTable();
+  const failed = await TABLE.ensure(tmpdir(), HELPER_COMPILE_MS);
   if (failed !== null) {
     throw new ProcessTableUnbuilt(failed);
   }
@@ -516,5 +677,15 @@ export async function loadingTheTable(): Promise<string> {
 }
 
 export async function askProcessTable(call: string, withinMs: number): Promise<string> {
+  if ((await tableProgram()) !== null) {
+    try {
+      return await program.ask(call, withinMs);
+    } catch (error) {
+      if (!(error instanceof WindowsAskRefused)) {
+        throw error;
+      }
+      refused = true;
+    }
+  }
   return await askWindows(`${await loadingTheTable()}; [GdhProcessTable]::${call}`, withinMs);
 }

@@ -592,7 +592,7 @@ function printedInAFreshTemp(
 
 function cachedProcessTable(root: string): string {
   const store = join(root, 'cache', 'gdharness', 'helpers');
-  const table = readdirSync(store).find((name) => /^gdharness-processes-[\da-f]+\.dll$/.test(name));
+  const table = readdirSync(store).find((name) => /^gdharness-processes-[\da-f]+\.exe$/.test(name));
   assert.ok(table !== undefined, `the cache holds the process table: ${readdirSync(store).join(', ')}`);
   return join(store, table);
 }
@@ -643,7 +643,10 @@ export async function testCleanupEndsAFixturesProcessesWhenTheTableCannotBeRead(
   try {
     printedInAFreshTemp(root, 'filled', TABLE_IMPORTS, ASK_THE_TABLE);
     mkdirSync(join(root, 'blind'));
-    writeFileSync(join(root, 'blind', basename(cachedProcessTable(root))), 'not an assembly');
+    const program = basename(cachedProcessTable(root));
+    for (const name of [program, program.replace(/exe$/, 'dll')]) {
+      writeFileSync(join(root, 'blind', name), 'not an assembly');
+    }
     assert.ok(
       (await answeredWithin(() => (alive(target.pid ?? 0) ? true : undefined), 5_000)) === true,
       'the stand-in runs',

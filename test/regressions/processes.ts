@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { alive } from '../../src/alive.js';
 import { machineSeconds, processorSecondsOf, Spent, secondsFromClock } from '../../src/engine-spent.js';
 import {
@@ -11,17 +15,18 @@ import {
   startTimesOf,
   whyTheProcessTreeFailed,
 } from '../../src/process-children.js';
-import { askProcessTable } from '../../src/process-table.js';
+import { askProcessTable, loadingTheTable, tableSession } from '../../src/process-table.js';
 import { runningAs } from '../../src/run-record.js';
 import { beganBy } from '../../src/server/run-facts.js';
 import { spawnHidden, spawnSyncHidden } from '../../src/spawn.js';
 import { followSuccessor } from '../../src/successor.js';
-import { askWindows } from '../../src/windows-ask.js';
+import { askWindows, LineHelper, WindowsAskFailure, WindowsAskRefused } from '../../src/windows-ask.js';
 import { HIDDEN_SPAWN_PRELUDE } from '../support/hidden-spawn.js';
 import { MetProcesses } from '../support/met.js';
 import { ONE_SAMPLE_STAND_IN } from '../support/one-sample-stand-in.js';
 import { cameTrue } from '../support/regression/stand-in-engines.js';
 import { delay } from '../support/regression/waiting.js';
+import { sweep } from '../support/sweep.js';
 
 export function testACommandLineIsReadTheWayTheEngineReadsIt(): void {
   const windows = readCommandLine(
@@ -228,6 +233,92 @@ export async function testACommandLineOutsideAsciiIsListedWhole(): Promise<void>
     assert.ok(recorded.text.includes(named), `and reads the argument as it is: ${JSON.stringify(recorded)}`);
   } finally {
     probe.kill();
+  }
+}
+
+export async function testTheProcessHelperAnswersAsPowerShellDoes(): Promise<void> {
+  if (process.platform !== 'win32') {
+    console.log('process helper regression skipped (only Windows reads the table)');
+    return;
+  }
+  const ended = spawnSyncHidden(process.execPath, ['-e', '']).pid;
+  const pids = [process.pid, ended, 4];
+  const ofThose = (said: string): string[] =>
+    said.split('\n').filter((line) => pids.includes(Number(line.split(' ')[0])));
+  const calls = [
+    `Starts('${pids.join(',')}')`,
+    ...pids.map((pid) => `One(${String(pid)})`),
+    `ExitTimeOf(${String(ended)}, 0)`,
+  ];
+  const loading = await loadingTheTable();
+  for (const call of calls) {
+    const powerShell = await askWindows(`${loading}; [GdhProcessTable]::${call}`, 60_000);
+    assert.equal((await askProcessTable(call, 60_000)).trim(), powerShell.trim(), call);
+  }
+  assert.deepEqual(
+    ofThose(await askProcessTable('Table()', 60_000)),
+    ofThose(await askWindows(`${loading}; [GdhProcessTable]::Table()`, 60_000)),
+    'the listing holds the same lines',
+  );
+  const session = await tableSession();
+  assert.ok(session !== null, 'the program runs here, so these answers were its own');
+  assert.match((await session.ask(`One(${String(process.pid)})`)) ?? '', /^\d+\n/);
+  session.end();
+}
+
+export async function testAHelperThatDiesFailsOneQuestionAndTheNextIsAnswered(): Promise<void> {
+  const standIn = (ready: boolean): LineHelper =>
+    new LineHelper(
+      'the stand-in',
+      () =>
+        spawnHidden(process.execPath, [
+          '-e',
+          `${ready ? "process.stdout.write('0 READY\\n');" : 'process.exit(1);'}
+          process.stdin.on('data', (chunk) => {
+            const [id, asked] = String(chunk).trim().split(' ');
+            if (Buffer.from(asked, 'base64').toString() === 'die') process.exit(1);
+            process.stdout.write(id + ' OK ' + asked + '\\n');
+          });`,
+        ]),
+      { ms: 1000 },
+    );
+  const helper = standIn(true);
+  const died = await helper.ask('die', 30_000).catch((error: unknown) => error);
+  assert.ok(died instanceof WindowsAskFailure && !(died instanceof WindowsAskRefused), String(died));
+  assert.equal(died.message, 'the stand-in exited before it answered');
+  assert.equal(await helper.ask('after', 30_000), 'after');
+  const never = await standIn(false)
+    .ask('one', 30_000)
+    .catch((error: unknown) => error);
+  assert.ok(never instanceof WindowsAskRefused, `one that never ran is told apart: ${String(never)}`);
+}
+
+export function testARefusedProcessHelperLeavesPowerShellToAnswer(): void {
+  if (process.platform !== 'win32') {
+    console.log('refused process helper regression skipped (only Windows compiles one)');
+    return;
+  }
+  const temporary = mkdtempSync(join(tmpdir(), 'gdharness-refused-helper-'));
+  try {
+    const table = pathToFileURL(resolve('build', 'process-table.js')).href;
+    const script = `const t = await import(${JSON.stringify(table)});
+      const { mkdirSync, readdirSync, rmSync } = await import('node:fs');
+      const { tmpdir } = await import('node:os');
+      await t.ensureProcessTable();
+      for (const name of readdirSync(tmpdir()).filter((one) => one.endsWith('.exe'))) {
+        rmSync(tmpdir() + '/' + name);
+        mkdirSync(tmpdir() + '/' + name);
+      }
+      console.log((await t.askProcessTable('Starts(\\'' + process.pid + '\\')', 60000)).trim().split(' ')[0] === String(process.pid));
+      console.log(await t.tableSession());
+      process.exit(0);`;
+    const said = spawnSyncHidden(process.execPath, ['-e', script], {
+      encoding: 'utf8',
+      env: { ...process.env, TEMP: temporary, TMP: temporary },
+    });
+    assert.deepEqual(said.stdout.trim().split(/\r?\n/), ['true', 'null'], said.stderr);
+  } finally {
+    sweep(temporary);
   }
 }
 

@@ -112,8 +112,8 @@ function testAt(startedAt: number | undefined): string | null {
 
 const LISTING_SKEW_MS = 1_000;
 
-const SHARED_POWERSHELL =
-  /^powershell\.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand /i;
+const SHARED_HELPER =
+  /^powershell\.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand |gdharness-processes-[0-9a-f]{16}\.exe"?$/i;
 
 async function posixTableWithStarts(): Promise<ProcessTree | undefined> {
   try {
@@ -145,7 +145,7 @@ export async function openChildren(): Promise<OpenHandle[]> {
   }
   return descendantsIn(tree, process.pid)
     .filter((pid) => (tree.get(pid)?.startedAt ?? 0) < asked - LISTING_SKEW_MS)
-    .filter((pid) => !SHARED_POWERSHELL.test(tree.get(pid)?.command ?? ''))
+    .filter((pid) => !SHARED_HELPER.test(tree.get(pid)?.command ?? ''))
     .map((pid) => {
       const listed = tree.get(pid);
       return {

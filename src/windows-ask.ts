@@ -1,5 +1,6 @@
 import { tmpdir } from 'node:os';
 import process from 'node:process';
+import { errorMessage } from './errors.js';
 import { type ChildProcessWithoutNullStreams, spawnHidden } from './spawn.js';
 
 // UTF-8 out, because Windows PowerShell writes a pipe in the console's code page and garbles non-ASCII.
@@ -22,10 +23,13 @@ const SCRIPT = [
 ].join('\n');
 
 export class WindowsAskFailure extends Error {
-  constructor(how: string) {
-    super(`PowerShell ${how}`);
+  constructor(how: string, who = 'PowerShell') {
+    super(`${who} ${how}`);
   }
 }
+
+// The helper could not be started, or ended before it wrote a line.
+export class WindowsAskRefused extends WindowsAskFailure {}
 
 interface Question {
   readonly script: string;
@@ -43,33 +47,6 @@ interface Asked {
 const START_ALLOWANCE_MS = 15_000;
 
 export const helperIdle = { ms: 60_000 };
-let idleTimer: NodeJS.Timeout | null = null;
-
-function stopIdleTimer(): void {
-  if (idleTimer !== null) {
-    clearTimeout(idleTimer);
-    idleTimer = null;
-  }
-}
-
-function endWhenIdle(child: ChildProcessWithoutNullStreams): void {
-  stopIdleTimer();
-  idleTimer = setTimeout(() => {
-    idleTimer = null;
-    if (helper === child && out === null && queued.length === 0) {
-      helper = null;
-      child.kill();
-    }
-  }, helperIdle.ms);
-  idleTimer.unref();
-}
-
-let helper: ChildProcessWithoutNullStreams | null = null;
-let helperSpawnedAt = 0;
-let helperAnswered = false;
-let next = 1;
-let out: Asked | null = null;
-const queued: Question[] = [];
 
 function holdOn(pipe: object, wanted: boolean): void {
   const call: unknown = Reflect.get(pipe, wanted ? 'ref' : 'unref');
@@ -78,132 +55,190 @@ function holdOn(pipe: object, wanted: boolean): void {
   }
 }
 
-let held = false;
+export class LineHelper {
+  private readonly named: string;
+  private readonly start: () => ChildProcessWithoutNullStreams;
+  private readonly idle: { readonly ms: number };
+  private idleTimer: NodeJS.Timeout | null = null;
+  private helper: ChildProcessWithoutNullStreams | null = null;
+  private spawnedAt = 0;
+  private heard = false;
+  private held = false;
+  private next = 1;
+  private out: Asked | null = null;
+  private readonly queued: Question[] = [];
 
-function holding(child: ChildProcessWithoutNullStreams, wanted: boolean): void {
-  if (held === wanted) {
-    return;
+  constructor(named: string, start: () => ChildProcessWithoutNullStreams, idle: { readonly ms: number }) {
+    this.named = named;
+    this.start = start;
+    this.idle = idle;
   }
-  held = wanted;
-  holdOn(child.stdout, wanted);
-}
 
-function running(): ChildProcessWithoutNullStreams {
-  if (helper?.exitCode === null && helper.signalCode === null) {
-    return helper;
-  }
-  const child = spawnHidden(
-    'powershell.exe',
-    [
-      '-NoProfile',
-      '-NonInteractive',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-EncodedCommand',
-      Buffer.from(SCRIPT, 'utf16le').toString('base64'),
-    ],
-    // Not the server's directory: Windows PowerShell saves its module cache relative to where it runs
-    // when the profile's local application data does not resolve.
-    { cwd: tmpdir() },
-  );
-  let buffered = '';
-  child.stdout.setEncoding('utf8');
-  child.stdout.on('data', (chunk: string) => {
-    buffered += chunk;
-    for (let end = buffered.indexOf('\n'); end !== -1; end = buffered.indexOf('\n')) {
-      const line = buffered.slice(0, end).trim();
-      buffered = buffered.slice(end + 1);
-      if (helper === child) {
-        helperAnswered = true;
-        answered(line);
+  ask(script: string, withinMs: number): Promise<string> {
+    return new Promise<string>((resolve, reject) => {
+      this.queued.push({ script, withinMs, resolve, reject });
+      if (this.out === null) {
+        this.sendNext();
       }
+    });
+  }
+
+  private stopIdleTimer(): void {
+    if (this.idleTimer !== null) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
     }
-  });
-  child.stderr.resume();
-  child.stdin.on('error', () => {
-    // Its exit answers the question.
-  });
-  const gone = (): void => {
-    if (helper !== child) {
+  }
+
+  private endWhenIdle(child: ChildProcessWithoutNullStreams): void {
+    this.stopIdleTimer();
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      if (this.helper === child && this.out === null && this.queued.length === 0) {
+        this.helper = null;
+        child.kill();
+      }
+    }, this.idle.ms);
+    this.idleTimer.unref();
+  }
+
+  private holding(child: ChildProcessWithoutNullStreams, wanted: boolean): void {
+    if (this.held === wanted) {
       return;
     }
-    helper = null;
-    if (out !== null) {
-      clearTimeout(out.timer);
-      out.question.reject(new WindowsAskFailure('exited before it answered'));
-      out = null;
-    }
-    sendNext();
-  };
-  child.once('exit', gone);
-  child.once('error', gone);
-  child.unref();
-  holdOn(child.stdin, false);
-  holdOn(child.stderr, false);
-  held = true;
-  holding(child, false);
-  helper = child;
-  helperSpawnedAt = Date.now();
-  helperAnswered = false;
-  return child;
-}
+    this.held = wanted;
+    holdOn(child.stdout, wanted);
+  }
 
-function answered(line: string): void {
-  const [id, tag, body] = line.split(' ');
-  if (out === null || out.id !== Number(id)) {
-    return;
-  }
-  const { question, timer } = out;
-  clearTimeout(timer);
-  out = null;
-  const said = Buffer.from(body ?? '', 'base64').toString('utf8');
-  if (tag === 'OK') {
-    question.resolve(said);
-  } else {
-    question.reject(new WindowsAskFailure(`refused the question: ${said.trim() || 'no reason given'}`));
-  }
-  sendNext();
-}
-
-function sendNext(): void {
-  const question = queued.shift();
-  if (question === undefined) {
-    if (helper !== null) {
-      holding(helper, false);
-      endWhenIdle(helper);
+  private running(): ChildProcessWithoutNullStreams {
+    if (this.helper?.exitCode === null && this.helper.signalCode === null) {
+      return this.helper;
     }
-    return;
+    const child = this.start();
+    let buffered = '';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      buffered += chunk;
+      for (let end = buffered.indexOf('\n'); end !== -1; end = buffered.indexOf('\n')) {
+        const line = buffered.slice(0, end).trim();
+        buffered = buffered.slice(end + 1);
+        if (this.helper === child) {
+          this.heard = true;
+          this.answered(line);
+        }
+      }
+    });
+    child.stderr.resume();
+    child.stdin.on('error', () => {
+      // Its exit answers the question.
+    });
+    const gone = (): void => {
+      if (this.helper !== child) {
+        return;
+      }
+      this.helper = null;
+      if (this.out !== null) {
+        clearTimeout(this.out.timer);
+        const Failure = this.heard ? WindowsAskFailure : WindowsAskRefused;
+        this.out.question.reject(new Failure('exited before it answered', this.named));
+        this.out = null;
+      }
+      this.sendNext();
+    };
+    child.once('exit', gone);
+    child.once('error', gone);
+    child.unref();
+    holdOn(child.stdin, false);
+    holdOn(child.stderr, false);
+    this.held = true;
+    this.holding(child, false);
+    this.helper = child;
+    this.spawnedAt = Date.now();
+    this.heard = false;
+    return child;
   }
-  stopIdleTimer();
-  const child = running();
-  holding(child, true);
-  const id = next;
-  next += 1;
-  const timer = setTimeout(() => {
-    if (out?.id !== id) {
+
+  private answered(line: string): void {
+    const [id, tag, body] = line.split(' ');
+    if (this.out === null || this.out.id !== Number(id)) {
       return;
     }
-    out = null;
-    question.reject(new WindowsAskFailure(`did not answer within ${question.withinMs}ms`));
-    const starting = !helperAnswered && Date.now() - helperSpawnedAt < START_ALLOWANCE_MS;
-    if (helper === child && !starting) {
-      helper = null;
-      child.kill();
+    const { question, timer } = this.out;
+    clearTimeout(timer);
+    this.out = null;
+    const said = Buffer.from(body ?? '', 'base64').toString('utf8');
+    if (tag === 'OK') {
+      question.resolve(said);
+    } else {
+      question.reject(
+        new WindowsAskFailure(`refused the question: ${said.trim() || 'no reason given'}`, this.named),
+      );
     }
-    sendNext();
-  }, question.withinMs);
-  out = { id, question, timer };
-  child.stdin.write(`${id} ${Buffer.from(question.script, 'utf8').toString('base64')}\n`);
+    this.sendNext();
+  }
+
+  private sendNext(): void {
+    const question = this.queued.shift();
+    if (question === undefined) {
+      if (this.helper !== null) {
+        this.holding(this.helper, false);
+        this.endWhenIdle(this.helper);
+      }
+      return;
+    }
+    this.stopIdleTimer();
+    let child: ChildProcessWithoutNullStreams;
+    try {
+      child = this.running();
+    } catch (error) {
+      question.reject(new WindowsAskRefused(`did not start: ${errorMessage(error)}`, this.named));
+      this.sendNext();
+      return;
+    }
+    this.holding(child, true);
+    const id = this.next;
+    this.next += 1;
+    const timer = setTimeout(() => {
+      if (this.out?.id !== id) {
+        return;
+      }
+      this.out = null;
+      question.reject(new WindowsAskFailure(`did not answer within ${question.withinMs}ms`, this.named));
+      const starting = !this.heard && Date.now() - this.spawnedAt < START_ALLOWANCE_MS;
+      if (this.helper === child && !starting) {
+        this.helper = null;
+        child.kill();
+      }
+      this.sendNext();
+    }, question.withinMs);
+    this.out = { id, question, timer };
+    child.stdin.write(`${id} ${Buffer.from(question.script, 'utf8').toString('base64')}\n`);
+  }
 }
+
+const powerShell = new LineHelper(
+  'PowerShell',
+  () =>
+    spawnHidden(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-EncodedCommand',
+        Buffer.from(SCRIPT, 'utf16le').toString('base64'),
+      ],
+      // Not the server's directory: Windows PowerShell saves its module cache relative to where it runs
+      // when the profile's local application data does not resolve.
+      { cwd: tmpdir() },
+    ),
+  helperIdle,
+);
 
 export function askWindows(script: string, withinMs: number): Promise<string> {
   if (process.platform !== 'win32') {
     return Promise.reject(new WindowsAskFailure('is asked only on Windows'));
   }
-  return new Promise<string>((resolve, reject) => {
-    queued.push({ script, withinMs, resolve, reject });
-    if (out === null) {
-      sendNext();
-    }
-  });
+  return powerShell.ask(script, withinMs);
 }
