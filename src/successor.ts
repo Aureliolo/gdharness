@@ -3,7 +3,7 @@ import { basename } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { alive } from './alive.js';
 import { linuxStartEarliest, processTree, startTimesOf } from './process-children.js';
-import { loadingTheTable } from './process-table.js';
+import { loadingTheTable, type TableSession, tableSession } from './process-table.js';
 import { runHidden, spawnHidden } from './spawn.js';
 
 export const RESTARTED_WITHIN_MS = 2000;
@@ -31,44 +31,57 @@ export function watchExit(pid: number, spawnedAt: number): ExitWatch {
     return { endedBy: (seenAt) => Promise.resolve(seenAt) };
   }
   const told = (async (): Promise<number | null> => {
-    let loading: string;
-    try {
-      loading = await loadingTheTable();
-    } catch {
-      return null;
+    const call = `ExitTimeOf(${String(pid)}, ${String(spawnedAt - 1000)})`;
+    const session = await tableSession();
+    let said: string;
+    if (session === null) {
+      said = await exitTimeThroughPowerShell(call);
+    } else {
+      said = (await session.ask(call)) ?? '';
+      session.end();
     }
-    const script = [
-      '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
-      loading,
-      `[Console]::Out.Write([GdhProcessTable]::ExitTimeOf(${String(pid)}, ${String(spawnedAt - 1000)}))`,
-    ].join('\n');
-    const started = spawnHidden(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-ExecutionPolicy',
-        'Bypass',
-        '-EncodedCommand',
-        Buffer.from(script, 'utf16le').toString('base64'),
-      ],
-      { stdio: ['ignore', 'pipe', 'ignore'] },
-    );
-    let said = '';
-    started.stdout.on('data', (chunk: Buffer) => {
-      said += chunk.toString('utf8');
-    });
-    await new Promise<void>((resolve) => {
-      started.once('close', () => {
-        resolve();
-      });
-      started.once('error', () => {
-        resolve();
-      });
-    });
     return /^\d+$/.test(said.trim()) ? Number(said.trim()) : null;
   })();
   return { endedBy: (seenAt) => exitDateOf(told, spawnedAt, seenAt) };
+}
+
+async function exitTimeThroughPowerShell(call: string): Promise<string> {
+  let loading: string;
+  try {
+    loading = await loadingTheTable();
+  } catch {
+    return '';
+  }
+  const script = [
+    '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
+    loading,
+    `[Console]::Out.Write([GdhProcessTable]::${call})`,
+  ].join('\n');
+  const started = spawnHidden(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-EncodedCommand',
+      Buffer.from(script, 'utf16le').toString('base64'),
+    ],
+    { stdio: ['ignore', 'pipe', 'ignore'] },
+  );
+  let said = '';
+  started.stdout.on('data', (chunk: Buffer) => {
+    said += chunk.toString('utf8');
+  });
+  await new Promise<void>((resolve) => {
+    started.once('close', () => {
+      resolve();
+    });
+    started.once('error', () => {
+      resolve();
+    });
+  });
+  return said;
 }
 
 const POLL_MS = 250;
@@ -131,12 +144,31 @@ export async function followSuccessor(
     : await followOnPosix(exitedPid, engine, notBefore, exitedAt, transcript);
 }
 
-async function followOnWindows(
-  exitedPid: number,
-  engine: string,
-  notBefore: number,
-  exitedAt: number,
-): Promise<Followed | null> {
+interface HeldChildren {
+  readonly listed: string;
+  choose(pid: number | null): Promise<string>;
+}
+
+async function heldByTheProgram(session: TableSession, exitedPid: number): Promise<HeldChildren | null> {
+  const listed = await Promise.race([
+    session.ask(`HoldChildren(${String(exitedPid)})`),
+    delay(LIST_WITHIN_MS, null, { ref: false }),
+  ]);
+  if (listed === null) {
+    session.kill();
+    return null;
+  }
+  return {
+    listed,
+    async choose(pid) {
+      const said = pid === null ? null : await session.ask(`WaitFor(${String(pid)})`);
+      session.end();
+      return said ?? '';
+    },
+  };
+}
+
+async function heldByPowerShell(exitedPid: number): Promise<HeldChildren | null> {
   let loading: string;
   try {
     loading = await loadingTheTable();
@@ -192,19 +224,43 @@ async function followOnWindows(
     holder.kill();
     return null;
   }
+  return {
+    listed: said,
+    async choose(pid) {
+      holder.stdin.end(pid === null ? '\n' : `${String(pid)}\n`);
+      if (pid !== null) {
+        await closed;
+      }
+      return said;
+    },
+  };
+}
+
+async function followOnWindows(
+  exitedPid: number,
+  engine: string,
+  notBefore: number,
+  exitedAt: number,
+): Promise<Followed | null> {
+  const session = await tableSession();
+  const held =
+    session === null ? await heldByPowerShell(exitedPid) : await heldByTheProgram(session, exitedPid);
+  if (held === null) {
+    return null;
+  }
   const candidates: ListedSuccessor[] = [];
-  for (const line of said.split(/\r?\n/)) {
+  for (const line of held.listed.split(/\r?\n/)) {
     const fields = /^(\d+)\s+(\d+)\s+(.*)$/.exec(line);
     if (fields?.[1] !== undefined && fields[2] !== undefined && fields[3] !== undefined) {
       candidates.push({ pid: Number(fields[1]), startedAt: Number(fields[2]), command: fields[3].trim() });
     }
   }
   const successor = successorAmong(candidates, exitedPid, engine, notBefore, exitedAt, 0);
-  holder.stdin.end(successor === null ? '\n' : `${String(successor.pid)}\n`);
+  const waited = held.choose(successor?.pid ?? null);
   if (successor === null) {
     return null;
   }
-  const ended = closed.then(() => {
+  const ended = waited.then((said) => {
     const told = /^exit (-?\d+)\r?$/m.exec(said);
     return { code: told?.[1] === undefined ? null : Number(told[1]) };
   });

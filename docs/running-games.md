@@ -284,7 +284,7 @@ uses the handle the Windows helper holds. A handle cannot reach a later process 
 
 ### Ending by pid
 
-Ending by pid needs proof that the pid is still the run. On Windows that proof is a PowerShell query
+Ending by pid needs proof that the pid is still the run. On Windows that proof is a process table query
 and `tasklist`, and on a loaded machine neither may start in time. The pid and that proof remain for
 a keeper that does not answer. Whatever the keeper says, the stop waits on the process itself before
 it calls the run ended.
@@ -313,7 +313,7 @@ settling the run as ended. When the keeper finds the successor, it writes it int
 game's place, with `restartedFrom`. It then follows the successor, ends it on a stop, and records
 its end as the run's. A successor that ends before the keeper's listing sees it is not followed.
 
-On Windows the exit code is read through a handle a PowerShell opened as it listed the process.
+On Windows the exit code is read through a handle a helper opened as it listed the process.
 POSIX tells only a process's parent its exit code. So there the run ends with `exitNotTold`. A stop
 that closes the game like a player can set off the restart itself. The stop then ends the successor
 too.

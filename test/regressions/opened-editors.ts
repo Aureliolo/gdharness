@@ -21,6 +21,7 @@ import {
   startTimesOf,
   whyTheProcessTreeFailed,
 } from '../../src/process-children.js';
+import { processHelperAssembly } from '../../src/process-table.js';
 import { installAddons } from '../../src/setup.js';
 import type { ChildProcess } from '../../src/spawn.js';
 import { spawnHidden } from '../../src/spawn.js';
@@ -181,6 +182,10 @@ export async function testACallWaitsForTheEditorThisServerOpened(): Promise<void
     GDHARNESS_RUNTIME_DIR: join(home, 'runtime'),
     ...(windows ? { USERPROFILE: home, TEMP: temp, TMP: temp } : {}),
   };
+  // Only a refused process helper leaves the server a PowerShell that lasts long enough to save a cache.
+  if (windows) {
+    mkdirSync(processHelperAssembly(temp));
+  }
   const port = await reservePort();
   const waitMs = 8_000;
   // Named, PowerShell saves its cache at that path. Set empty, it saves none. So it is removed from the inherited environment.

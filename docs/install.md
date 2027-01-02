@@ -326,6 +326,7 @@ in the environment a command runs in. Waits are whole milliseconds above 0.
 | `GDHARNESS_GREETING_WAIT_MS`          | 10000                                                    | A newly connected editor saying who it is.                             |
 | `GDHARNESS_RUNTIME_TIMEOUT_MS`        | 10000                                                    | A running game's answer to a call with no `timeoutMs`.                 |
 | `GDHARNESS_ACTIVITY_MS`               | 30000                                                    | How often the editor is told a long call still uses it.                |
+| `GDHARNESS_IDLE_PACK_MS`              | 300000                                                   | How long an ended run's log goes unread before it is compressed.       |
 | `GDHARNESS_CALL_SLOT_WAIT_MS`         | 180000                                                   | A call's wait for [an engine slot](engine-slots.md).                   |
 | `GDHARNESS_HELPER_ANSWER_MS`          | 30000                                                    | The Windows desktop helper's answer.                                   |
 | `GDHARNESS_ORPHANED_AFTER_MS`         | 600000                                                   | How long a run outlives the server that started it.                    |
@@ -517,8 +518,9 @@ set. Its `history` folder holds the copies `resource_edit restore` reads.
 
 `uninstall` also leaves what gdharness wrote to the system's temporary folder, `%TEMP%` on Windows.
 The `gdharness` folder there holds run logs and `servers.log`. Where `XDG_RUNTIME_DIR` is set, that
-folder is under it instead. On Windows `gdharness-desktop-<code>.exe` and
-`gdharness-processes-<code>.dll` sit in the temporary folder too. All of them are safe to delete once
+folder is under it instead. On Windows `gdharness-desktop-<code>.exe`,
+`gdharness-processes-<code>.exe` and `gdharness-processes-<code>.dll` sit in the temporary folder
+too. All of them are safe to delete once
 no gdharness server, game or editor is running.
 
 A machine-wide config may be serving another project, so it is named rather than edited:
