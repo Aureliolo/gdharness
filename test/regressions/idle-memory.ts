@@ -11,7 +11,7 @@ import { delay } from '../support/regression/waiting.js';
 import { ServerProcess } from '../support/server.js';
 import { sweep } from '../support/sweep.js';
 
-export function testAPackedLogAnswersAsItDidBefore(): void {
+export async function testAPackedLogAnswersAsItDidBefore(): Promise<void> {
   const printed = [
     'first',
     'WARNING: careful',
@@ -30,18 +30,28 @@ export function testAPackedLogAnswersAsItDidBefore(): void {
   };
   const kept = log();
   const packed = log();
-  assert.equal(packed.pack(), true, 'it held something to pack');
-  assert.equal(packed.pack(), false, 'and is not packed twice');
+  assert.equal(await packed.pack(), true, 'it held something to pack');
+  for (const severity of ['error', 'warning', 'info'] as const) {
+    assert.equal(packed.count(severity), kept.count(severity));
+  }
+  assert.deepEqual(packed.crashReport(), kept.crashReport());
+  assert.deepEqual(packed.heldFrom(25_003), kept.heldFrom(25_003));
+  assert.equal(await packed.pack(), false, 'none of which unpacked it');
   for (const sinceLastCall of [true, false]) {
     const asked = { severity: 'info', sinceLastCall, limit: 100_000 } as const;
     assert.deepEqual(packed.select(asked), kept.select(asked));
   }
   assert.deepEqual(packed.all, kept.all);
   assert.equal(packed.count('error'), 1);
-  assert.equal(packed.pack(), true, 'a log read again can be packed again');
+  const meanwhile = packed.pack();
+  assert.deepEqual(packed.all, kept.all);
+  assert.equal(await meanwhile, false, 'a log read while it is being packed stays as it is');
+  assert.deepEqual(packed.all, kept.all);
+  assert.equal(await packed.pack(), true, 'and one read again can be packed again');
+  assert.deepEqual(packed.all, kept.all);
 }
 
-export async function testAnIdleServerPacksAnEndedRunAndAnswersForItTheSame(): Promise<void> {
+export async function testAServerPacksAnUnreadRunWhileCalledAndAnswersForItTheSame(): Promise<void> {
   const project = mkdtempSync(join(realpathSync(tmpdir()), 'gdharness-idle-memory-'));
   writeTree(project, {
     'project.godot': '; Engine configuration file.\nconfig_version=5\n',
@@ -76,6 +86,7 @@ export async function testAnIdleServerPacksAnEndedRunAndAnswersForItTheSame(): P
     assert.match(before, /"running":false/);
     assert.match(before, /Statistics: 1 test cases/);
     for (let waited = 0; !server.stderr.includes('Packed the logs of 1') && waited < 20_000; waited += 200) {
+      await call('editor_status', { projectPath: project });
       await delay(200);
     }
     assert.match(server.stderr, /Packed the logs of 1 ended runs/);

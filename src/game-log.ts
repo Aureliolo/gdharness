@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { gunzipSync, gzip } from 'node:zlib';
 import { owned } from './log-read.js';
 
 export type Severity = 'error' | 'warning' | 'info';
@@ -315,9 +316,25 @@ type Held = LogEntry & { index: number };
 
 const PACKED_TOGETHER = 10_000;
 
+const compressed = promisify(gzip);
+
+interface Packed {
+  readonly parts: readonly Buffer[];
+  readonly length: number;
+  readonly counts: Readonly<Record<Severity, number>>;
+  readonly crash: LogEntry | undefined;
+}
+
+function crashIn(entries: readonly LogEntry[]): LogEntry | undefined {
+  return entries.find((entry) => CRASH_HEADER.test(entry.text));
+}
+
 export class GameLog {
   private unpacked: Held[] = [];
-  private packed: Buffer[] | null = null;
+  private packed: Packed | null = null;
+  private packing = false;
+  private uses = 0;
+  private usedAt = Date.now();
   private gone = 0;
   private readonly goneSeen: Record<Severity, number> = { error: 0, warning: 0, info: 0 };
   private readonly crashIndex: Record<Stream, number | null> = {
@@ -351,9 +368,19 @@ export class GameLog {
   private readonly awaitedRaised: { readonly by: RaisedBy; readonly text: string; readonly file: string }[] =
     [];
 
+  private use(): void {
+    this.uses += 1;
+    this.usedAt = Date.now();
+  }
+
+  get unusedForMs(): number {
+    return Date.now() - this.usedAt;
+  }
+
   private get entries(): Held[] {
+    this.use();
     if (this.packed !== null) {
-      this.unpacked = this.packed.flatMap(
+      this.unpacked = this.packed.parts.flatMap(
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- these are the bytes pack wrote
         (part) => JSON.parse(gunzipSync(part).toString('utf8')) as Held[],
       );
@@ -362,21 +389,33 @@ export class GameLog {
     return this.unpacked;
   }
 
-  /** For a log nothing more is printed into: the next read of it unpacks it. */
-  pack(): boolean {
-    if (this.packed !== null || this.unpacked.length === 0) {
+  async pack(): Promise<boolean> {
+    const held = this.unpacked;
+    const uses = this.uses;
+    if (this.packing || this.packed !== null || held.length === 0) {
       return false;
     }
+    this.packing = true;
     const parts: Buffer[] = [];
-    for (let from = 0; from < this.unpacked.length; from += PACKED_TOGETHER) {
-      const part = JSON.stringify(this.unpacked.slice(from, from + PACKED_TOGETHER));
-      parts.push(gzipSync(part, { level: 1 }));
+    try {
+      for (let from = 0; from < held.length && this.uses === uses; from += PACKED_TOGETHER) {
+        parts.push(await compressed(JSON.stringify(held.slice(from, from + PACKED_TOGETHER)), { level: 1 }));
+      }
+    } finally {
+      this.packing = false;
+    }
+    if (this.uses !== uses) {
+      return false;
+    }
+    const counts = { error: 0, warning: 0, info: 0 };
+    for (const entry of held) {
+      counts[entry.severity] += 1;
     }
     for (const source of STREAMS) {
       this.lastHeadline[source] = null;
       this.crashed[source] = null;
     }
-    this.packed = parts;
+    this.packed = { parts, length: held.length, counts, crash: crashIn(held) };
     this.unpacked = [];
     return true;
   }
@@ -442,6 +481,7 @@ export class GameLog {
   }
 
   private line(source: Stream, raw: string): void {
+    this.use();
     const line = raw.replace(CONTROL_SEQUENCE, '');
     if (line.trim() === '') {
       return;
@@ -622,6 +662,9 @@ export class GameLog {
   }
 
   heldFrom(read: number): { readonly entries: readonly LogEntry[]; readonly next: number } {
+    if (this.packed !== null && read - this.gone >= this.packed.length) {
+      return { entries: [], next: this.gone + this.packed.length };
+    }
     return {
       entries: this.entries.slice(Math.max(0, read - this.gone)),
       next: this.gone + this.entries.length,
@@ -629,12 +672,14 @@ export class GameLog {
   }
 
   count(severity: Severity): number {
-    return this.goneSeen[severity] + this.entries.filter((entry) => entry.severity === severity).length;
+    const held =
+      this.packed?.counts[severity] ?? this.entries.filter((entry) => entry.severity === severity).length;
+    return this.goneSeen[severity] + held;
   }
 
   /** An engine can exit 0 after crashing, so the exit code alone does not say a run crashed. */
   crashReport(): LogEntry | undefined {
-    return this.entries.find((entry) => CRASH_HEADER.test(entry.text));
+    return this.packed === null ? crashIn(this.entries) : this.packed.crash;
   }
 
   everything(): readonly LogEntry[] {

@@ -51,7 +51,7 @@ import {
   tellTheEditorItIsInUse,
 } from './server/handover.js';
 import { HeadlessState } from './server/headless-ops.js';
-import { packTheRunsWhenIdle } from './server/idle-runs.js';
+import { packUnreadRuns } from './server/idle-runs.js';
 import { ClassCacheState } from './server/import-scan.js';
 import { AdapterState } from './server/language-servers.js';
 import { ourProject } from './server/run-identity.js';
@@ -131,7 +131,6 @@ export class GodotServer {
   }
 
   private noteGameUse(tool: string): void {
-    this.calledAt = Date.now();
     if (usesTheGame(tool)) {
       this.gameUsedAt = Date.now();
     }
@@ -139,7 +138,6 @@ export class GodotServer {
 
   readonly inFlight = new Map<number, CallInFlight>();
   gameUsedAt = Date.now();
-  calledAt = Date.now();
   private callsTaken = 0;
   editorCallsTaken = 0;
   private clientNoted: string | null = null;
@@ -224,7 +222,7 @@ export class GodotServer {
     console.error('gdharness running on stdio');
     tellTheEditorItIsInUse(this);
     stopForgottenGames(this);
-    packTheRunsWhenIdle(this);
+    packUnreadRuns(this);
     void this.locator.find().then((located) => {
       console.error(
         located.ok
