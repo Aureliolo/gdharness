@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { owned } from './log-read.js';
 
 export type Severity = 'error' | 'warning' | 'info';
@@ -310,8 +311,13 @@ interface LogBound {
   readonly retired: (entry: LogEntry, byScript: boolean) => void;
 }
 
+type Held = LogEntry & { index: number };
+
+const PACKED_TOGETHER = 10_000;
+
 export class GameLog {
-  private readonly entries: (LogEntry & { index: number })[] = [];
+  private unpacked: Held[] = [];
+  private packed: Buffer[] | null = null;
   private gone = 0;
   private readonly goneSeen: Record<Severity, number> = { error: 0, warning: 0, info: 0 };
   private readonly crashIndex: Record<Stream, number | null> = {
@@ -344,6 +350,36 @@ export class GameLog {
   private readonly byScript = new Set<number>();
   private readonly awaitedRaised: { readonly by: RaisedBy; readonly text: string; readonly file: string }[] =
     [];
+
+  private get entries(): Held[] {
+    if (this.packed !== null) {
+      this.unpacked = this.packed.flatMap(
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- these are the bytes pack wrote
+        (part) => JSON.parse(gunzipSync(part).toString('utf8')) as Held[],
+      );
+      this.packed = null;
+    }
+    return this.unpacked;
+  }
+
+  /** For a log nothing more is printed into: the next read of it unpacks it. */
+  pack(): boolean {
+    if (this.packed !== null || this.unpacked.length === 0) {
+      return false;
+    }
+    const parts: Buffer[] = [];
+    for (let from = 0; from < this.unpacked.length; from += PACKED_TOGETHER) {
+      const part = JSON.stringify(this.unpacked.slice(from, from + PACKED_TOGETHER));
+      parts.push(gzipSync(part, { level: 1 }));
+    }
+    for (const source of STREAMS) {
+      this.lastHeadline[source] = null;
+      this.crashed[source] = null;
+    }
+    this.packed = parts;
+    this.unpacked = [];
+    return true;
+  }
 
   append(source: Stream, chunk: Buffer | string): void {
     const decoded = typeof chunk === 'string' ? chunk : this.decoders[source].write(chunk);

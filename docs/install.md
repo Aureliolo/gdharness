@@ -326,6 +326,7 @@ in the environment a command runs in. Waits are whole milliseconds above 0.
 | `GDHARNESS_GREETING_WAIT_MS`          | 10000                                                    | A newly connected editor saying who it is.                             |
 | `GDHARNESS_RUNTIME_TIMEOUT_MS`        | 10000                                                    | A running game's answer to a call with no `timeoutMs`.                 |
 | `GDHARNESS_ACTIVITY_MS`               | 30000                                                    | How often the editor is told a long call still uses it.                |
+| `GDHARNESS_IDLE_PACK_MS`              | 1800000                                                  | How long without a call before the logs of ended runs are compressed.  |
 | `GDHARNESS_CALL_SLOT_WAIT_MS`         | 180000                                                   | A call's wait for [an engine slot](engine-slots.md).                   |
 | `GDHARNESS_HELPER_ANSWER_MS`          | 30000                                                    | The Windows desktop helper's answer.                                   |
 | `GDHARNESS_ORPHANED_AFTER_MS`         | 600000                                                   | How long a run outlives the server that started it.                    |
